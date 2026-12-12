@@ -1,0 +1,20 @@
+# systemd unit: keeps OCTO running, restarts it if it crashes, starts it after a reboot.
+# Install: sudo cp deploy/octo.service /etc/systemd/system/ && sudo systemctl enable --now octo
+[Unit]
+Description=OCTO (website, admin, owner portal, WhatsApp backend)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/octo
+# .env is read by the app itself; NODE_ENV only switches libraries to production mode.
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node apps/api/dist/main.js
+Restart=always
+RestartSec=3
+# Node gets at most ~1.2 GB heap on a 2 GB machine; the rest is left for the OS and image work.
+Environment=NODE_OPTIONS=--max-old-space-size=1200
+
+[Install]
+WantedBy=multi-user.target

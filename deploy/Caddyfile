@@ -1,0 +1,17 @@
+# Caddy: free HTTPS certificate (auto-renewed) in front of OCTO on port 3000.
+# Replace octo.example.in with your domain (its DNS A record must point at the server's IP first).
+# Install: see docs/deploy.md step 13 (copies this file with your domain filled in).
+
+octo.example.in {
+	encode zstd gzip
+	# Photos, voice notes and bills sent from WhatsApp / the simulator can be large.
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy 127.0.0.1:3000
+}
+
+# Send www to the main address.
+www.octo.example.in {
+	redir https://octo.example.in{uri} permanent
+}
