@@ -8,11 +8,12 @@ import { LedgerEntry, MaterialReceipt, Payee, ReceiptStatus, UpiPayment } from '
 import { itemsText } from './material.flow';
 import { Turn } from './turn';
 
-const PERIOD_LABEL: Record<QueryPeriod, string> = {
+export const PERIOD_LABEL: Record<QueryPeriod, string> = {
   ALL: 'ab tak',
   TODAY: 'aaj',
   YESTERDAY: 'kal',
   WEEK: 'is hafte',
+  LAST_WEEK: 'pichle hafte',
   MONTH: 'is mahine',
   LAST_MONTH: 'pichle mahine',
 };
@@ -30,6 +31,11 @@ export function periodRange(p: QueryPeriod, now = new Date()): { from: Date | nu
       // Week starts Monday (IST).
       const dow = (new Date(today.start.getTime() + 5.5 * 3600_000).getUTCDay() + 6) % 7;
       return { from: new Date(today.start.getTime() - dow * day), to: null };
+    }
+    case 'LAST_WEEK': {
+      const dow = (new Date(today.start.getTime() + 5.5 * 3600_000).getUTCDay() + 6) % 7;
+      const monday = today.start.getTime() - dow * day;
+      return { from: new Date(monday - 7 * day), to: new Date(monday) };
     }
     case 'MONTH':
       return { from: istDayRange(`${istDateKey(now).slice(0, 7)}-01`).start, to: null };

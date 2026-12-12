@@ -3,7 +3,7 @@ import { Store } from '../../store';
 import { Icon } from '../../ui/icon';
 import { Ui } from '../../ui/ui.service';
 
-type Job = 'progress-prompt' | 'pending-upi' | 'daily-summary';
+type Job = 'haazri-prompt' | 'progress-prompt' | 'pending-upi' | 'daily-summary';
 
 @Component({
   selector: 'octo-operations',
@@ -189,6 +189,7 @@ export class OperationsPage {
   readonly openWindows = computed(() => this.store.people().filter((p) => this.store.windowOpen(p.phone)));
 
   readonly jobs: { id: Job; time: string; title: string; desc: string }[] = [
+    { id: 'haazri-prompt', time: '9:00 AM', title: 'Haazri (attendance) prompt', desc: 'Asks each site engineer for the labour group photo and live location.' },
     { id: 'progress-prompt', time: '6:00 PM', title: 'Progress & labour prompt', desc: 'Asks each site engineer for work done, labour count and photos.' },
     { id: 'pending-upi', time: '7:00 PM', title: 'Unknown-payee question', desc: 'Asks the owner to tag UPI payments OCTO could not match.' },
     { id: 'daily-summary', time: '7:00 PM', title: 'Malik Summary PDF', desc: 'Sends the owner the day’s spend, cash in hand and deliveries.' },

@@ -4,14 +4,15 @@ import { Types } from 'mongoose';
 import { IST_TZ } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { EventsService } from '../core/events.service';
+import { LabourFlow } from './labour.flow';
 import { ProgressFlow } from './progress.flow';
 import { ReportFlow } from './report.flow';
 import { UpiFlow } from './upi.flow';
 
-export type JobName = 'progress-prompt' | 'daily-summary' | 'pending-upi';
+export type JobName = 'progress-prompt' | 'daily-summary' | 'pending-upi' | 'haazri-prompt';
 
 /**
- * Daily jobs in IST. 6 PM: progress prompt to supervisors. 7 PM: unknown-payee question
+ * Daily jobs in IST. 9 AM: haazri prompt to supervisors. 6 PM: progress prompt to supervisors. 7 PM: unknown-payee question
  * and the Malik Summary PDF to owners. Each can also be run on demand from the simulator.
  */
 @Injectable()
@@ -25,7 +26,13 @@ export class SchedulerService {
     private readonly report: ReportFlow,
     private readonly upi: UpiFlow,
     private readonly events: EventsService,
+    private readonly labour: LabourFlow,
   ) {}
+
+  @Cron('0 9 * * *', { timeZone: IST_TZ, name: 'haazri-prompt' })
+  async nineAm() {
+    if (this.enabled) await this.run('haazri-prompt');
+  }
 
   @Cron('0 18 * * *', { timeZone: IST_TZ, name: 'progress-prompt' })
   async sixPm() {
@@ -45,12 +52,13 @@ export class SchedulerService {
     let sent = 0;
     for (const company of companies) {
       try {
-        if (job === 'progress-prompt') {
+        if (job === 'progress-prompt' || job === 'haazri-prompt') {
           const sites = await this.dir.sites.find({ companyId: company._id, active: true }).lean();
           const sups = await this.dir.companySupervisors(company._id);
           for (const site of sites) {
             for (const sup of sups.filter((u) => u.siteIds.some((id) => String(id) === String(site._id)))) {
-              await this.progress.promptSupervisor(sup, site);
+              if (job === 'progress-prompt') await this.progress.promptSupervisor(sup, site);
+              else await this.labour.promptSupervisor(sup, site);
               sent++;
             }
           }

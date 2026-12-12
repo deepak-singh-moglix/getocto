@@ -43,7 +43,31 @@ export class AuthService {
     }
   }
 
-  private mac(payload: string) {
+  /**
+   * Signed link for a page opened from WhatsApp without a login (dealer khata share,
+   * dashboard magic link). Uses its own key, so a link can never act as a session.
+   */
+  signLink(data: Record<string, any>, ttlHours: number): string {
+    const payload = b64(JSON.stringify({ ...data, exp: Date.now() + ttlHours * 3600_000 }));
+    return `${payload}.${this.mac(payload, 'link')}`;
+  }
+
+  verifyLink<T = Record<string, any>>(token: string | undefined | null): (T & { exp: number }) | null {
+    if (!token) return null;
+    const [payload, sig] = token.split('.');
+    if (!payload || !sig) return null;
+    const expected = this.mac(payload, 'link');
+    if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+    try {
+      const d = JSON.parse(Buffer.from(payload, 'base64url').toString());
+      return d.exp > Date.now() ? d : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private mac(payload: string, purpose = 'session') {
+    if (purpose !== 'session') return createHmac('sha256', `${this.secret}:${purpose}`).update(payload).digest('base64url');
     return createHmac('sha256', this.secret).update(payload).digest('base64url');
   }
 

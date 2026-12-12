@@ -1,7 +1,7 @@
 import { Interpretation } from '../common/types';
 
 export interface AiContext {
-  role: 'OWNER' | 'SUPERVISOR' | 'DEALER' | 'UNKNOWN';
+  role: 'OWNER' | 'SUPERVISOR' | 'TRADE' | 'DEALER' | 'UNKNOWN';
   userName?: string;
   sites: string[];
   activeSite?: string | null;

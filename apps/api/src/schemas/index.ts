@@ -395,6 +395,8 @@ export interface MaterialReceipt {
   disputedAt?: Date | null;
   disputeNote?: string | null;
   sourceMessageId?: Id | null;
+  /** Flow 12: the approved indent this delivery fulfils. */
+  indentId?: Id | null;
   createdAt: Date;
 }
 export const MaterialReceiptSchema = new Schema<MaterialReceipt>(
@@ -418,6 +420,7 @@ export const MaterialReceiptSchema = new Schema<MaterialReceipt>(
     disputedAt: { type: Date, default: null },
     disputeNote: { type: String, default: null },
     sourceMessageId: { type: ObjectId, default: null },
+    indentId: { type: ObjectId, default: null },
   },
   ts,
 );
@@ -478,6 +481,241 @@ export const AlertSchema = new Schema<Alert>(
   ts,
 );
 
+/* ───────────────────────── Labour (Flow 10) ───────────────────────── */
+
+/** A daily-wage worker (mistri, beldar …) with a rate, at a site. */
+export interface Worker {
+  _id: Id;
+  companyId: Id;
+  siteId?: Id | null;
+  name: string;
+  kind: string;
+  dailyRate: number;
+  active: boolean;
+  createdAt: Date;
+}
+export const WorkerSchema = new Schema<Worker>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    siteId: { type: ObjectId, default: null },
+    name: { type: String, required: true },
+    kind: { type: String, default: 'Labour' },
+    dailyRate: { type: Number, default: 0 },
+    active: { type: Boolean, default: true },
+  },
+  ts,
+);
+
+/** Morning haazri for one site and day: labour photo, live location, head count, who came. */
+export interface Attendance {
+  _id: Id;
+  companyId: Id;
+  siteId: Id;
+  dateKey: string;
+  headCount?: number | null;
+  present: Id[];
+  mediaIds: Id[];
+  location?: { latitude: number; longitude: number } | null;
+  reportedBy: Id;
+  createdAt: Date;
+}
+export const AttendanceSchema = new Schema<Attendance>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    siteId: { type: ObjectId, required: true },
+    dateKey: { type: String, required: true },
+    headCount: { type: Number, default: null },
+    present: { type: [ObjectId], default: [] },
+    mediaIds: { type: [ObjectId], default: [] },
+    location: { type: Schema.Types.Mixed, default: null },
+    reportedBy: { type: ObjectId, required: true },
+  },
+  ts,
+);
+AttendanceSchema.index({ siteId: 1, dateKey: 1 }, { unique: true });
+
+/* ───────────────────────── Indent (Flow 12) ───────────────────────── */
+
+export type IndentStatus = 'PENDING_APPROVAL' | 'ORDERED' | 'HOLD' | 'DELIVERED';
+export interface Indent {
+  _id: Id;
+  companyId: Id;
+  siteId: Id;
+  number: number;
+  items: { material: string; brand?: string | null; qty?: number | null; unit?: string | null }[];
+  dealerId?: Id | null;
+  dealerName?: string | null;
+  requestedBy: Id;
+  status: IndentStatus;
+  approvedAt?: Date | null;
+  orderedAt?: Date | null;
+  deliveredAt?: Date | null;
+  receiptIds: Id[];
+  createdAt: Date;
+}
+export const IndentSchema = new Schema<Indent>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    siteId: { type: ObjectId, required: true },
+    number: { type: Number, required: true },
+    items: {
+      type: [new Schema({ material: String, brand: String, qty: Number, unit: String }, { _id: false })],
+      default: [],
+    },
+    dealerId: { type: ObjectId, default: null },
+    dealerName: { type: String, default: null },
+    requestedBy: { type: ObjectId, required: true },
+    status: { type: String, required: true },
+    approvedAt: { type: Date, default: null },
+    orderedAt: { type: Date, default: null },
+    deliveredAt: { type: Date, default: null },
+    receiptIds: { type: [ObjectId], default: [] },
+  },
+  ts,
+);
+
+/* ───────────────────────── Trades (Flow 13) ───────────────────────── */
+
+/** A subcontractor's work update or payout request, verified on site, then paid. */
+export type TradeJobStatus = 'PENDING_VERIFY' | 'VERIFIED' | 'REJECTED' | 'PAID';
+export interface TradeJob {
+  _id: Id;
+  companyId: Id;
+  siteId: Id;
+  tradeId: Id;
+  kind: 'WORK' | 'PAYOUT';
+  work?: string | null;
+  qty?: number | null;
+  unit?: string | null;
+  amount?: number | null;
+  mediaIds: Id[];
+  status: TradeJobStatus;
+  verifiedBy?: Id | null;
+  verifiedAt?: Date | null;
+  paidAt?: Date | null;
+  paidAmount?: number | null;
+  advanceDeducted?: number | null;
+  ledgerGroupId?: string | null;
+  createdAt: Date;
+}
+export const TradeJobSchema = new Schema<TradeJob>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    siteId: { type: ObjectId, required: true },
+    tradeId: { type: ObjectId, required: true, index: true },
+    kind: { type: String, required: true },
+    work: { type: String, default: null },
+    qty: { type: Number, default: null },
+    unit: { type: String, default: null },
+    amount: { type: Number, default: null },
+    mediaIds: { type: [ObjectId], default: [] },
+    status: { type: String, required: true },
+    verifiedBy: { type: ObjectId, default: null },
+    verifiedAt: { type: Date, default: null },
+    paidAt: { type: Date, default: null },
+    paidAmount: { type: Number, default: null },
+    advanceDeducted: { type: Number, default: null },
+    ledgerGroupId: { type: String, default: null },
+  },
+  ts,
+);
+
+/* ───────────────────────── Transfers & rentals (Flow 14) ───────────────────────── */
+
+export interface Transfer {
+  _id: Id;
+  companyId: Id;
+  fromSiteId: Id;
+  toSiteId: Id;
+  items: { material: string; brand?: string | null; qty?: number | null; unit?: string | null }[];
+  sentBy: Id;
+  status: 'IN_TRANSIT' | 'RECEIVED';
+  receivedBy?: Id | null;
+  receivedAt?: Date | null;
+  mediaIds: Id[];
+  createdAt: Date;
+}
+export const TransferSchema = new Schema<Transfer>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    fromSiteId: { type: ObjectId, required: true },
+    toSiteId: { type: ObjectId, required: true },
+    items: {
+      type: [new Schema({ material: String, brand: String, qty: Number, unit: String }, { _id: false })],
+      default: [],
+    },
+    sentBy: { type: ObjectId, required: true },
+    status: { type: String, default: 'IN_TRANSIT' },
+    receivedBy: { type: ObjectId, default: null },
+    receivedAt: { type: Date, default: null },
+    mediaIds: { type: [ObjectId], default: [] },
+  },
+  ts,
+);
+
+/** Shuttering / equipment on hire: the rent clock runs until it is returned. */
+export interface Rental {
+  _id: Id;
+  companyId: Id;
+  siteId: Id;
+  item: string;
+  qty: number;
+  unit?: string | null;
+  ratePerDay: number;
+  vendor?: string | null;
+  startedAt: Date;
+  returnedAt?: Date | null;
+  loggedBy: Id;
+  lastNudgedAt?: Date | null;
+  createdAt: Date;
+}
+export const RentalSchema = new Schema<Rental>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    siteId: { type: ObjectId, required: true },
+    item: { type: String, required: true },
+    qty: { type: Number, default: 1 },
+    unit: { type: String, default: null },
+    ratePerDay: { type: Number, default: 0 },
+    vendor: { type: String, default: null },
+    startedAt: { type: Date, default: () => new Date() },
+    returnedAt: { type: Date, default: null },
+    loggedBy: { type: ObjectId, required: true },
+    lastNudgedAt: { type: Date, default: null },
+  },
+  ts,
+);
+
+/* ───────────────────────── Client RA bill (Flow 9) ───────────────────────── */
+
+export interface RaBill {
+  _id: Id;
+  companyId: Id;
+  siteId: Id;
+  number: number;
+  from: Date;
+  to: Date;
+  previousClaim: number;
+  currentClaim: number;
+  mediaId?: Id | null;
+  createdBy: Id;
+  createdAt: Date;
+}
+export const RaBillSchema = new Schema<RaBill>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    siteId: { type: ObjectId, required: true },
+    number: { type: Number, required: true },
+    from: { type: Date, required: true },
+    to: { type: Date, required: true },
+    previousClaim: { type: Number, default: 0 },
+    currentClaim: { type: Number, default: 0 },
+    mediaId: { type: ObjectId, default: null },
+    createdBy: { type: ObjectId, required: true },
+  },
+  ts,
+);
+
 export const MODELS = [
   { name: 'Company', schema: CompanySchema },
   { name: 'Site', schema: SiteSchema },
@@ -494,4 +732,11 @@ export const MODELS = [
   { name: 'MaterialReceipt', schema: MaterialReceiptSchema },
   { name: 'DailyProgress', schema: DailyProgressSchema },
   { name: 'Alert', schema: AlertSchema },
+  { name: 'Worker', schema: WorkerSchema },
+  { name: 'Attendance', schema: AttendanceSchema },
+  { name: 'Indent', schema: IndentSchema },
+  { name: 'TradeJob', schema: TradeJobSchema },
+  { name: 'Transfer', schema: TransferSchema },
+  { name: 'Rental', schema: RentalSchema },
+  { name: 'RaBill', schema: RaBillSchema },
 ];

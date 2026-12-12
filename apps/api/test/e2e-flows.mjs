@@ -284,6 +284,7 @@ async function dashboard(companyId) {
   expect(d.summary.materialCounts.VERIFIED === 1 && d.summary.materialCounts.DISPUTED === 1, 'material: 1 verified, 1 disputed');
 
   await phaseA();
+  await phaseB();
 
   console.log(failures ? `\n${failures} FAILED` : '\nALL CHECKS PASSED');
   process.exit(failures ? 1 : 0);
@@ -342,4 +343,69 @@ async function phaseA() {
   await send(OWNER, { text: 'Sector 57 mein kis kis ko kitna diya' });
   r = await lastOut(OWNER);
   expect(r.text.includes('Sector 57') && !r.text.includes('Ramu'), 'payee breakdown scoped to one site');
+}
+
+/* ═══════════════ Phase B: dealer khata, haazri + hafta, indent ═══════════════ */
+async function phaseB() {
+  console.log('\n═══ FLOW 11: dealer khata ═══');
+  await send(OWNER, { text: 'Rakesh Traders bill 76000' });
+  expect((await lastOut(OWNER)).text.includes('Rs. 76,000 likh diya'), 'bill value set on the verified challan');
+  await send(OWNER, { text: 'Rakesh Traders ko 40000 diye Jhatikara' });
+  expect((await lastOut(OWNER)).text.includes('40,000'), 'payment to dealer saved');
+  await send(OWNER, { text: 'Rakesh Traders hisaab' });
+  let r = await lastOut(OWNER);
+  expect(r.text.includes('khata') && r.text.includes('Balance Due: Rs. 36,000') && r.payload.buttons?.[0]?.title.includes('Share'), 'khata: bill − paid = balance due, with share button');
+  await send(OWNER, { interactive: r.payload.buttons[0] });
+  r = await lastOut(OWNER);
+  const token = r.text.match(/\/k\/([A-Za-z0-9_.-]+)/)?.[1];
+  expect(!!token, 'share link generated');
+  const page = await fetch(`${API}/public/khata/${token}`);
+  const pj = page.ok ? await page.json() : null;
+  expect(pj?.due === 36000 && pj.rows.length === 2, 'public khata page shows the statement without login');
+  expect((await fetch(`${API}/public/khata/${token}x`)).status === 404, 'tampered khata link rejected');
+  await send(RAKESH, { text: 'hisaab' });
+  expect((await lastOut(RAKESH)).text.includes('Balance Due: Rs. 36,000'), 'dealer sees own khata by typing "hisaab"');
+
+  console.log('\n═══ FLOW 10: haazri + hafta ═══');
+  await send(SUNIL, { text: 'Raju mistri 900 roz' });
+  expect((await lastOut(SUNIL)).text.includes('Raju (Mistri) · Rs. 900/din'), 'worker with daily rate added');
+  await send(SUNIL, { text: 'Shyam beldar 600 roz' });
+  await j('/admin/run/haazri-prompt', json({}));
+  await flush();
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('haazri') && r.payload.buttons?.[0]?.title === 'Photo bhejta hoon', '9 AM haazri prompt');
+  await send(SUNIL, { file: { buf: await png('labour group', '99ccff'), type: 'image/png', name: 'haazri.png' } });
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('Haazri') && r.payload.buttons?.[0]?.title.startsWith('Sab aaye'), 'labour photo → haazri, asks who came');
+  await send(SUNIL, { interactive: r.payload.buttons[0] });
+  expect((await lastOut(SUNIL)).text.includes('Present: Raju, Shyam'), '"Sab aaye" marks the site workers present');
+  await send(SUNIL, { location: { latitude: 28.5, longitude: 77.0 } });
+  expect((await lastOut(SUNIL)).text.includes('location save'), 'live location attached to haazri');
+  await send(SUNIL, { text: 'Raju ko 500 kharchi diye' });
+  await send(OWNER, { text: 'Raju mistri hafta' });
+  r = await lastOut(OWNER);
+  expect(r.text.includes('1 din × Rs. 900') && r.text.includes('−Rs. 500') && r.text.includes('Net Payable: Rs. 400'), 'hafta = days × rate − kharchi');
+  await send(OWNER, { interactive: r.payload.buttons[0] });
+  expect((await lastOut(OWNER)).text.includes('hafta Rs. 400 diya'), 'hafta paid and booked');
+  await send(OWNER, { text: 'Raju mistri hafta' });
+  expect((await lastOut(OWNER)).text.includes('Net Payable: Rs. 0'), 'paid hafta is not owed again');
+
+  console.log('\n═══ FLOW 12: material indent ═══');
+  await send(SUNIL, { text: '50 bori cement chahiye Rakesh Traders se' });
+  expect((await lastOut(SUNIL)).text.includes('Indent #1'), 'supervisor indent logged');
+  r = await lastOut(OWNER);
+  expect(r.text.includes('Indent #1') && r.payload.buttons.map((b) => b.title).join('|') === '✅ Approve & Send|✏️ Edit Qty|⏸️ Hold', 'owner gets [Approve & Send] [Edit Qty] [Hold]');
+  await send(OWNER, { interactive: r.payload.buttons[1] });
+  await send(OWNER, { text: '40' });
+  r = await lastOut(OWNER);
+  expect(r.text.includes('40 bori Cement'), 'quantity edited');
+  await send(OWNER, { interactive: r.payload.buttons[0] });
+  expect((await lastOut(RAKESH)).text.includes('Order') && (await lastOut(RAKESH)).text.includes('40 bori Cement'), 'order sent to the dealer');
+  expect((await lastOut(SUNIL)).text.includes('approve ho gaya'), 'supervisor told the indent is approved');
+  await send(SUNIL, { text: '40 bori cement aaya Rakesh Traders se' });
+  expect((await history(SUNIL)).some((m) => m.text?.includes('Indent #1 ka maal')), 'delivery linked to the indent');
+  await send(SUNIL, { text: '3 trolley ret bhejo' });
+  r = await lastOut(OWNER);
+  await send(OWNER, { interactive: r.payload.buttons.find((b) => b.title.includes('Hold')) });
+  expect((await lastOut(SUNIL)).text.includes('hold par'), 'held indent tells the supervisor');
 }

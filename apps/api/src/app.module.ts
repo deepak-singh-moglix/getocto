@@ -22,6 +22,9 @@ import { DevController } from './dev/dev.controller';
 import { AdminFlow } from './flows/admin.flow';
 import { ExpenseFlow } from './flows/expense.flow';
 import { GuardService } from './flows/guard.service';
+import { IndentFlow } from './flows/indent.flow';
+import { KhataFlow } from './flows/khata.flow';
+import { LabourFlow } from './flows/labour.flow';
 import { MaterialFlow } from './flows/material.flow';
 import { ProgressFlow } from './flows/progress.flow';
 import { QueryFlow } from './flows/query.flow';
@@ -32,6 +35,7 @@ import { SchedulerService } from './flows/scheduler.service';
 import { SiteResolver } from './flows/site.resolver';
 import { UpiFlow } from './flows/upi.flow';
 import { MODELS } from './schemas';
+import { PublicController } from './public/public.controller';
 
 const ROOT = findRepoRoot();
 
@@ -47,7 +51,7 @@ const ROOT = findRepoRoot();
       exclude: ['/api/{*path}'],
     }),
   ],
-  controllers: [AuthController, WebChannelController, WhatsAppController, DevController],
+  controllers: [AuthController, WebChannelController, WhatsAppController, DevController, PublicController],
   providers: [
     AuthService,
     EventsService,
@@ -64,7 +68,10 @@ const ROOT = findRepoRoot();
     AdminFlow,
     ExpenseFlow,
     UpiFlow,
+    IndentFlow,
     MaterialFlow,
+    KhataFlow,
+    LabourFlow,
     ProgressFlow,
     ReportService,
     ReportFlow,

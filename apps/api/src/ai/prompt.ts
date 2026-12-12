@@ -19,6 +19,18 @@ export const INTENTS = [
   'PENDING_TAGS',
   'PAYEE_TOTAL',
   'MATERIAL_TOTAL',
+  'DEALER_KHATA',
+  'ADD_WORKER',
+  'ATTENDANCE',
+  'HAFTA',
+  'INDENT',
+  'TRADE_UPDATE',
+  'PAYOUT_REQUEST',
+  'TRANSFER',
+  'RENTAL_START',
+  'RENTAL_RETURN',
+  'RA_BILL',
+  'DASHBOARD',
   'HELP',
   'UNKNOWN',
 ];
@@ -106,6 +118,22 @@ export const SCHEMA = {
         period: { type: ['string', 'null'], enum: [...QUERY_PERIODS, null], description: 'ALL unless a time range is asked' },
       },
     },
+    worker: { type: ['object', 'null'], properties: { name: { type: 'string' }, kind: { ...str, description: 'Mistri, Beldar, Helper, Carpenter…' }, dailyRate: num }, required: ['name'] },
+    attendance: {
+      type: ['object', 'null'],
+      properties: {
+        headCount: { ...num, description: 'People counted in the labour photo, or the number said' },
+        names: { type: ['array', 'null'], items: { type: 'string' }, description: 'Worker names said to be present' },
+        all: { type: ['boolean', 'null'], description: 'true for "sab aaye" (all regular workers present)' },
+      },
+    },
+    transfer: { type: ['object', 'null'], properties: { fromSite: str, toSite: str } },
+    rental: {
+      type: ['object', 'null'],
+      properties: { item: { type: 'string' }, qty: num, unit: str, ratePerDay: { ...num, description: 'Rent per unit per day' }, vendor: str },
+      required: ['item'],
+    },
+    trade: { type: ['object', 'null'], properties: { work: str, qty: num, unit: str, amount: num } },
     reply: { ...str, description: 'Only for HELP/UNKNOWN: a short friendly Hinglish reply' },
   },
   required: ['intent', 'confidence'],
@@ -139,6 +167,16 @@ Questions:
 - PAYEE_TOTAL: money paid to a person or shop ("ab tak Ramu ko kitne bheje?", "is mahine Rakesh Traders ko kitna diya", "how much paid to Ramu"). query.name = that person; query.period = TODAY/YESTERDAY/WEEK/MONTH/LAST_MONTH, else ALL.
   Who all was paid how much ("kis kis ko kitna diya", "kisko kitna de diye", "sabko kitna diya, kab diya", "report btao kisko kitna diya", "payee wise hisaab") → PAYEE_TOTAL with query.name = null, NOT REPORT.
 - MATERIAL_TOTAL: material received so far ("rakesh se ab tak kitna maal le chuke?", "kitna saman aaya", "is mahine kitna cement aaya", "kya kya maal aaya", "Rakesh Traders se kitna sariya liya"). query.name = dealer if named, else null; query.material = the material if named, else null; query.period as above. Asking about maal/saman/material/a material name is MATERIAL_TOTAL, not PAYEE_TOTAL.
+- DEALER_KHATA: a dealer's running account ("Rakesh Traders hisaab", "rakesh ka khata", "Gupta Hardware ka kitna baaki hai"). query.name = dealer. When the name is a known dealer and the question is about their account/baaki/hisaab, prefer DEALER_KHATA over PAYEE_TOTAL.
+- ADD_WORKER: daily-wage worker with a rate ("Raju mistri 900 roz", "Shyam beldar 600 dihadi Jhatikara"). worker {name, kind, dailyRate}.
+- ATTENDANCE: morning haazri ("aaj 8 log aaye", "haazri: Raju, Shyam, Mohan", "sab aaye", a labour group photo with caption "haazri"). attendance {headCount, names, all}. For a labour group photo count the people.
+- HAFTA: weekly wage calculation for a worker ("Raju mistri hafta", "Shyam ka hafta kitna bana", "pichle hafte ka Raju hisaab"). query.name = worker, query.period WEEK by default, LAST_WEEK for "pichle hafte".
+- INDENT: material REQUESTED, not yet arrived ("50 bori cement chahiye", "kal tak 2 ton sariya mangwana hai Rakesh se", "ret khatam, 3 trolley bhejo"). material {items, dealerName}. Arrived/aaya = MATERIAL_RECEIPT; chahiye/mangwana/bhejo/order = INDENT.
+- TRANSFER: material moved between sites ("40 bori cement Jhatikara se Sector 57 bheja"). material.items + transfer {fromSite, toSite}.
+- RENTAL_START: equipment on hire ("120 shuttering plate kiraye pe aayi 5 rupaye roz Sharma Shuttering se", "mixer machine 800 roz"). rental {item, qty, unit, ratePerDay, vendor}. RENTAL_RETURN: hired equipment sent back ("shuttering plate wapas kar di", "mixer return").
+- TRADE_UPDATE: a subcontractor reporting work done or measurement ("bathroom fitting complete 2nd floor", "tile 450 sqft laga"). trade {work, qty, unit}. PAYOUT_REQUEST: subcontractor asking for payment ("40000 payment chahiye", "bill 40000 ka"). trade {amount, work}.
+- RA_BILL: owner asks for the client running bill ("Jhatikara client bill bana de", "RA bill"). siteName.
+- DASHBOARD: asks for the web dashboard / login link ("dashboard", "website link", "login link bhejo").
 - REPORT: the overall summary/hisaab/report for the day. BALANCE: remaining cash with engineers ("Raju ke paas kitna cash bacha hai aur aaj total kharcha?" → BALANCE, query.name "Raju"; "engineers ke paas kitna cash" → BALANCE, query.name null).
 - Questions about ONE site ("Jhatikara mein ab tak cement kitna laga?", "Sector 57 ka kharcha") set siteName to that site; the site is never part of query.name. "cement kitna laga" is MATERIAL_TOTAL, material "Cement". LIST_SITES: asks sites. PENDING_TAGS: wants to tag pending UPI payments.
 Other:

@@ -25,7 +25,7 @@ export const CATEGORY_LABEL: Record<ExpenseCategory, string> = {
   PERSONAL: 'Personal',
 };
 
-export const QUERY_PERIODS = ['ALL', 'TODAY', 'YESTERDAY', 'WEEK', 'MONTH', 'LAST_MONTH'] as const;
+export const QUERY_PERIODS = ['ALL', 'TODAY', 'YESTERDAY', 'WEEK', 'LAST_WEEK', 'MONTH', 'LAST_MONTH'] as const;
 export type QueryPeriod = (typeof QUERY_PERIODS)[number];
 
 export type ImageKind = 'PARCHI' | 'UPI_SCREENSHOT' | 'CHALLAN' | 'SITE_PHOTO' | 'OTHER';
@@ -48,6 +48,18 @@ export type Intent =
   | 'PENDING_TAGS'
   | 'PAYEE_TOTAL'
   | 'MATERIAL_TOTAL'
+  | 'DEALER_KHATA'
+  | 'ADD_WORKER'
+  | 'ATTENDANCE'
+  | 'HAFTA'
+  | 'INDENT'
+  | 'TRADE_UPDATE'
+  | 'PAYOUT_REQUEST'
+  | 'TRANSFER'
+  | 'RENTAL_START'
+  | 'RENTAL_RETURN'
+  | 'RA_BILL'
+  | 'DASHBOARD'
   | 'HELP'
   | 'UNKNOWN';
 
@@ -105,6 +117,16 @@ export interface Interpretation {
   /** PAYEE_TOTAL: "how much have we paid <name> (in <period>)". */
   /** name null = everyone ("kis kis ko kitna diya"). */
   query?: { name: string | null; period?: QueryPeriod | null; material?: string | null } | null;
+  /** ADD_WORKER: "Raju mistri 900 roz". */
+  worker?: { name: string; kind?: string | null; dailyRate?: number | null } | null;
+  /** ATTENDANCE: labour photo head count and/or names present. */
+  attendance?: { headCount?: number | null; names?: string[] | null; all?: boolean | null } | null;
+  /** TRANSFER: material moved between sites (items in `material`). */
+  transfer?: { fromSite?: string | null; toSite?: string | null } | null;
+  /** RENTAL_START / RENTAL_RETURN: shuttering plates, props, mixer… on hire. */
+  rental?: { item: string; qty?: number | null; unit?: string | null; ratePerDay?: number | null; vendor?: string | null } | null;
+  /** TRADE_UPDATE / PAYOUT_REQUEST from a subcontractor. */
+  trade?: { work?: string | null; qty?: number | null; unit?: string | null; amount?: number | null } | null;
   reply?: string | null;
   /** Which engine produced this (llm:<model> | heuristic). */
   engine?: string;

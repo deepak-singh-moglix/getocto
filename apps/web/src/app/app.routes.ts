@@ -5,6 +5,7 @@ export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'login' },
   { path: 'login', loadComponent: () => import('./pages/phone-login').then((m) => m.PhoneLogin), title: 'OCTO · Login' },
   { path: 'chat', canActivate: [userGuard], loadComponent: () => import('./pages/user-chat').then((m) => m.UserChat), title: 'OCTO' },
+  { path: 'k/:token', loadComponent: () => import('./pages/khata-page').then((m) => m.KhataPage), title: 'Khata · OCTO' },
   { path: 'admin/login', loadComponent: () => import('./pages/admin-login').then((m) => m.AdminLogin), title: 'OCTO Console · Sign in' },
   {
     path: 'admin',

@@ -144,3 +144,23 @@ export function extractName(text: string): string {
   // Keep deliberate casing ("ABC Infra"); fix all-lowercase input.
   return name === name.toLowerCase() ? titleCase(name) : name;
 }
+
+let lastOrigin: string | null = null;
+
+/** Notes the public origin of an incoming request (behind a tunnel: x-forwarded-*). */
+export function rememberOrigin(req: { headers: Record<string, any> }) {
+  const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '');
+  if (!host || /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(host)) return;
+  const proto = String(req.headers['x-forwarded-proto'] ?? 'https').split(',')[0];
+  lastOrigin = `${proto}://${host}`;
+}
+
+/** Base URL for links sent on WhatsApp: PUBLIC_URL, else the last public origin seen. */
+export function publicUrl(): string {
+  return (process.env.PUBLIC_URL?.trim() || lastOrigin || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '');
+}
+
+/** "200 bags Ultratech Cement, 2 ton Sariya" */
+export function itemsText(r: { items: { material: string; qty?: number | null; unit?: string | null }[] }): string {
+  return r.items.map((i) => [i.qty, i.unit, i.material].filter((x) => x != null && x !== '').join(' ')).join(', ');
+}

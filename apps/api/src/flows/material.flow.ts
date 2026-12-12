@@ -2,18 +2,17 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Interpretation } from '../common/types';
-import { istTime, normalizePhone, titleCase } from '../common/util';
+import { itemsText, istTime, normalizePhone, titleCase } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
 import { Dealer, MaterialReceipt } from '../schemas';
 import { GuardService } from './guard.service';
+import { IndentFlow } from './indent.flow';
 import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
 
-export function itemsText(r: Pick<MaterialReceipt, 'items'>): string {
-  return r.items.map((i) => [i.qty, i.unit, i.material].filter((x) => x != null && x !== '').join(' ')).join(', ');
-}
+export { itemsText } from '../common/util';
 
 /** Flow B: material receiving and dealer verification (Confirm / Dispute). */
 @Injectable()
@@ -25,6 +24,7 @@ export class MaterialFlow {
     private readonly messaging: MessagingService,
     private readonly media: MediaService,
     private readonly guard: GuardService,
+    private readonly indents: IndentFlow,
   ) {}
 
   async receive(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
@@ -54,7 +54,9 @@ export class MaterialFlow {
       sourceMessageId: turn.logId,
     });
     await this.dir.setLastAction(turn.user.phone, 'MATERIAL', String(receipt._id));
-    const line = `📦 *Logged:* ${itemsText(receipt)} from ${receipt.dealerName} · ${res.site.name}`;
+    const indentNo = await this.indents.linkReceipt(receipt.toObject());
+    if (indentNo) await this.receipts.updateOne({ _id: receipt._id }, { $set: { indentId: (await this.indents.indents.findOne({ companyId: turn.company._id, number: indentNo }).lean())?._id } });
+    const line = `📦 *Logged:* ${itemsText(receipt)} from ${receipt.dealerName} · ${res.site.name}${indentNo ? `\n🔗 Indent #${indentNo} ka maal — indent DELIVERED` : ''}`;
 
     if (!dealer) {
       await turn.reply(`${line}\nDealer ka naam bhi bata dein (jaise "Rakesh Traders se").`);
@@ -162,10 +164,14 @@ export class MaterialFlow {
     const site = await this.dir.sites.findById(r.siteId).lean();
     const msg = `✅ *VERIFIED* — ${dealer.name} ne confirm kiya: ${itemsText(r)} · ${site?.name}`;
     const supervisor = await this.dir.users.findById(r.loggedBy).lean();
-    if (supervisor)
-      await this.messaging.sendProactive(supervisor.phone, { kind: 'text', text: msg }, {
+    if (supervisor) {
+      // Khata needs the bill value: ask whoever logged it, if the challan didn't say.
+      const ask = r.amount == null ? `\n💰 Is challan ka bill amount kitna hai? (${dealer.name} ke khate ke liye — ya "skip")` : '';
+      await this.messaging.sendProactive(supervisor.phone, { kind: 'text', text: msg + ask }, {
         kind: 'template', name: 'octo_delivery_status', language: 'hi', params: [dealer.name, itemsText(r), 'VERIFIED'], preview: msg,
       });
+      if (ask) await this.dir.setAwaiting(supervisor.phone, 'RECEIPT_AMOUNT', { receiptId: String(r._id) }, 24 * 60);
+    }
   }
 
   async dealerDispute(phone: string, receiptId: string) {

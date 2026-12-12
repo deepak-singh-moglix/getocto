@@ -14,6 +14,9 @@ import { MessagingService } from '../core/messaging.service';
 import { ConversationState, Group, Media, MessageLog } from '../schemas';
 import { AdminFlow } from './admin.flow';
 import { GuardService } from './guard.service';
+import { IndentFlow } from './indent.flow';
+import { KhataFlow } from './khata.flow';
+import { LabourFlow } from './labour.flow';
 import { ExpenseFlow } from './expense.flow';
 import { MaterialFlow } from './material.flow';
 import { ProgressFlow } from './progress.flow';
@@ -23,13 +26,13 @@ import { PendingIntent, Turn } from './turn';
 import { UpiFlow } from './upi.flow';
 
 /** In a group, these are acted on even without "@octo": they are the site's bookkeeping. */
-const GROUP_ENTRY_INTENTS: Intent[] = ['EXPENSE', 'UPI_PAYMENT', 'MATERIAL_RECEIPT', 'PROGRESS_UPDATE', 'IMPREST_CREDIT', 'UNDO', 'CORRECTION'];
+const GROUP_ENTRY_INTENTS: Intent[] = ['EXPENSE', 'UPI_PAYMENT', 'MATERIAL_RECEIPT', 'PROGRESS_UPDATE', 'IMPREST_CREDIT', 'UNDO', 'CORRECTION', 'ATTENDANCE', 'INDENT', 'TRANSFER', 'RENTAL_START', 'RENTAL_RETURN'];
 /** Answered in the sender's private chat when asked in a group (cash positions, admin). */
 /** A question, not an answer: "kitna", "kya", "kab", "?"… */
 const QUESTION_RE = /\?|\b(kitna|kitne|kitni|kya|kab|kaise|kaun|kahan|kyu|kyun|how|what|when|which|batao|btao|bata do)\b/i;
 /** Words that say what a new contact is; without one, "Raj 8737836035" gets asked about. */
 const ROLE_WORD = /\b(dealer|supplier|vendor|dukaan|dukan|shop|traders?|hardware|store|supervisor|engineer|munshi|incharge|in-charge|site wala)\b/i;
-const PRIVATE_INTENTS: Intent[] = ['BALANCE', 'REPORT', 'PENDING_TAGS', 'LIST_SITES', 'ADD_SITE', 'ADD_SUPERVISOR', 'ADD_DEALER', 'SWITCH_SITE'];
+const PRIVATE_INTENTS: Intent[] = ['BALANCE', 'REPORT', 'PENDING_TAGS', 'LIST_SITES', 'ADD_SITE', 'ADD_SUPERVISOR', 'ADD_DEALER', 'SWITCH_SITE', 'DEALER_KHATA', 'HAFTA', 'ADD_WORKER', 'RA_BILL', 'DASHBOARD'];
 const MENTION_RE = /@\s?octo\b/i;
 
 type Extras = { transcriptHint?: string };
@@ -66,6 +69,9 @@ export class RouterService {
     private readonly query: QueryFlow,
     private readonly groups: GroupService,
     private readonly guard: GuardService,
+    private readonly khata: KhataFlow,
+    private readonly labour: LabourFlow,
+    private readonly indent: IndentFlow,
   ) {}
 
   /**
@@ -207,6 +213,7 @@ export class RouterService {
 
     const awaiting = turn.state.awaiting;
     if (awaiting && awaiting.conv === conv && (await this.onAwaiting(turn, awaiting, extras))) return;
+    if (turn.msg.location && !turn.msg.text && !media) return this.labour.onLocation(turn);
     if (!turn.msg.text && !media) {
       if (mentioned) return this.admin.groupHelp(turn);
       return;
@@ -281,9 +288,10 @@ export class RouterService {
         }
         return this.material.dealerNote(phone, awaiting.data.receiptId, note || '(photo)');
       }
+      if (text && /\b(hisaab|hisab|khata|khaata|baaki|baki|balance|statement|ledger)\b/i.test(text)) return this.khata.dealerSelf(phone, actor.dealers);
       return this.messaging.send(phone, {
         kind: 'text',
-        text: `🙏 Namaste! Ye OCTO hai — ${actor.dealers.map((d) => d.name).join(', ')} ke deliveries yahan confirm hote hain. Delivery message aane par Confirm / Dispute dabayein.`,
+        text: `🙏 Namaste! Ye OCTO hai — ${actor.dealers.map((d) => d.name).join(', ')} ke deliveries yahan confirm hote hain. Delivery message aane par Confirm / Dispute dabayein. Apna khata dekhne ke liye "hisaab" likhein.`,
       });
     }
 
@@ -314,11 +322,24 @@ export class RouterService {
       return;
     }
     if (awaiting && (await this.onAwaiting(turn, awaiting, extras))) return;
+    if (await this.preRoute(turn)) return;
 
     const interp = await this.interpret(turn, media, extras);
     await this.logs.updateOne({ _id: log._id }, { $set: { 'meta.interpretation': interp } });
     this.events.emit({ type: 'message', message: { ...log, status: 'read', meta: { ...(log.meta ?? {}), interpretation: interp } } });
     return this.route(turn, interp);
+  }
+
+  /** Deterministic messages that need no AI: a live-location pin, "Rakesh Traders bill 76000". */
+  private async preRoute(turn: Turn): Promise<boolean> {
+    const text = turn.msg.text?.trim() ?? '';
+    if (turn.msg.location && !text && !turn.media) {
+      await this.labour.onLocation(turn);
+      return true;
+    }
+    const bill = !turn.media && text.match(/^(.{3,40}?)\s+(?:ka\s+)?(?:bill|bill amount|challan amount)\s*(?:rs\.?|₹)?\s*(\d[\d,]*)\s*(?:rs|rupaye|\/-)?$/i);
+    if (bill && (await this.khata.setBill(turn, bill[1], Number(bill[2].replace(/,/g, ''))))) return true;
+    return false;
   }
 
   private dealerCtx() {
@@ -360,6 +381,9 @@ export class RouterService {
     }
 
     // Image with no understood intent: progress window → site photo; else ask.
+    if (isImage && (turn.state.awaiting?.type === 'HAAZRI' || interp.intent === 'ATTENDANCE') && interp.intent !== 'UPI_PAYMENT' && interp.intent !== 'MATERIAL_RECEIPT') {
+      return this.labour.record(turn, { ...interp, intent: 'ATTENDANCE', attendance: interp.attendance ?? { headCount: headsOf(interp) } }, forcedSiteId);
+    }
     if (isImage && interp.intent === 'UNKNOWN') {
       if (turn.state.awaiting?.type === 'PROGRESS' || interp.imageKind === 'SITE_PHOTO') {
         return this.progress.update(turn, { ...interp, intent: 'PROGRESS_UPDATE', progress: { work: [] } }, forcedSiteId);
@@ -416,8 +440,22 @@ export class RouterService {
         return interp.intent === 'ADD_SUPERVISOR' ? this.admin.addSupervisor(turn, interp) : this.admin.addDealer(turn, interp);
       case 'LIST_SITES':
         return this.admin.listSites(turn);
-      case 'PAYEE_TOTAL':
+      case 'PAYEE_TOTAL': {
+        // "Rakesh Traders ka hisaab" names a dealer: that is their khata.
+        const dealer = interp.query?.name ? await this.khata.findDealer(turn.company._id, interp.query.name) : null;
+        if (dealer && /\b(hisaab|hisab|khata|khaata|baaki|baki|due)\b/i.test(turn.msg.text ?? '')) return this.khata.show(turn, interp, dealer);
         return this.query.payeeTotal(turn, interp);
+      }
+      case 'DEALER_KHATA':
+        return this.khata.show(turn, interp);
+      case 'ADD_WORKER':
+        return this.labour.addWorker(turn, interp, forcedSiteId);
+      case 'ATTENDANCE':
+        return this.labour.record(turn, interp, forcedSiteId);
+      case 'HAFTA':
+        return this.labour.hafta(turn, interp);
+      case 'INDENT':
+        return this.indent.create(turn, interp, forcedSiteId);
       case 'MATERIAL_TOTAL':
         return this.query.materialTotal(turn, interp);
       case 'PENDING_TAGS':
@@ -498,6 +536,22 @@ export class RouterService {
         return this.admin.onTradeType(turn, id.slice('add_trade:'.length));
       case 'add_site_for':
         return this.admin.onPersonSite(turn, a);
+      case 'khata_link':
+        return this.khata.shareLink(turn, a);
+      case 'haazri_start':
+        return this.labour.start(turn, a);
+      case 'haazri_all':
+        return this.labour.markAll(turn, a);
+      case 'hafta_pay':
+        return this.labour.pay(turn, a, Number(b));
+      case 'indent_ok':
+        return this.indent.approve(turn, a);
+      case 'indent_dealer':
+        return this.indent.approve(turn, a, b);
+      case 'indent_edit':
+        return this.indent.editQty(turn, a);
+      case 'indent_hold':
+        return this.indent.hold(turn, a);
       case 'fraud_view':
         return this.fraudView(turn, a);
       case 'fraud_ok': {
@@ -622,6 +676,28 @@ export class RouterService {
       case 'PROGRESS':
         return false; // handled by interpretation (awaiting hint + site default)
 
+      case 'HAAZRI':
+        return false; // a photo is routed to haazri in route(); text goes through the AI
+
+      case 'INDENT_QTY':
+        if (!text || turn.media) return false;
+        if (isSkip) {
+          await this.dir.setAwaiting(turn.user.phone, null);
+          return true;
+        }
+        return this.indent.onQty(turn, awaiting.data.indentId, text);
+
+      case 'RECEIPT_AMOUNT': {
+        if (!text || turn.media) return false;
+        const amt = text.match(/^(?:rs\.?|₹)?\s*(\d[\d,]*)\s*(?:rs|rupaye|\/-|ka bill|bill)?\s*$/i);
+        if (isSkip || !amt) {
+          await this.dir.setAwaiting(turn.user.phone, null);
+          return isSkip;
+        }
+        await this.khata.onReceiptAmount(turn, awaiting.data.receiptId, Number(amt[1].replace(/,/g, '')));
+        return true;
+      }
+
       default:
         return false;
     }
@@ -647,4 +723,12 @@ export class RouterService {
   send(phone: string, m: OutboundMessage) {
     return this.messaging.send(phone, m);
   }
+}
+
+/** Head count from whatever the photo reading gave (attendance, or progress labour counts). */
+function headsOf(i: Interpretation): number | null {
+  if (i.attendance?.headCount) return i.attendance.headCount;
+  const p = i.progress;
+  const n = (p?.mistriCount ?? 0) + (p?.beldarCount ?? 0) + (p?.otherLabourCount ?? 0);
+  return n || null;
 }
