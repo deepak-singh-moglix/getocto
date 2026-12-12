@@ -1,11 +1,14 @@
 import { Routes } from '@angular/router';
-import { adminGuard, userGuard } from './auth';
+import { adminGuard, dashGuard, userGuard } from './auth';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'login' },
   { path: 'login', loadComponent: () => import('./pages/phone-login').then((m) => m.PhoneLogin), title: 'OCTO · Login' },
   { path: 'chat', canActivate: [userGuard], loadComponent: () => import('./pages/user-chat').then((m) => m.UserChat), title: 'OCTO' },
   { path: 'k/:token', loadComponent: () => import('./pages/khata-page').then((m) => m.KhataPage), title: 'Khata · OCTO' },
+  { path: 'd/:token', loadComponent: () => import('./pages/dash-login').then((m) => m.DashLogin), title: 'OCTO Dashboard' },
+  { path: 'dash/login', loadComponent: () => import('./pages/dash-login').then((m) => m.DashLogin), title: 'OCTO Dashboard · Login' },
+  { path: 'dash', canActivate: [dashGuard], loadComponent: () => import('./pages/dashboard').then((m) => m.Dashboard), title: 'OCTO Dashboard' },
   { path: 'admin/login', loadComponent: () => import('./pages/admin-login').then((m) => m.AdminLogin), title: 'OCTO Console · Sign in' },
   {
     path: 'admin',

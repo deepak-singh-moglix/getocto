@@ -6,10 +6,11 @@ import { DirectoryService } from '../core/directory.service';
 import { EventsService } from '../core/events.service';
 import { LabourFlow } from './labour.flow';
 import { ProgressFlow } from './progress.flow';
+import { SiteOpsFlow } from './site-ops.flow';
 import { ReportFlow } from './report.flow';
 import { UpiFlow } from './upi.flow';
 
-export type JobName = 'progress-prompt' | 'daily-summary' | 'pending-upi' | 'haazri-prompt';
+export type JobName = 'progress-prompt' | 'daily-summary' | 'pending-upi' | 'haazri-prompt' | 'rental-nudge';
 
 /**
  * Daily jobs in IST. 9 AM: haazri prompt to supervisors. 6 PM: progress prompt to supervisors. 7 PM: unknown-payee question
@@ -27,11 +28,18 @@ export class SchedulerService {
     private readonly upi: UpiFlow,
     private readonly events: EventsService,
     private readonly labour: LabourFlow,
+    private readonly siteOps: SiteOpsFlow,
   ) {}
 
   @Cron('0 9 * * *', { timeZone: IST_TZ, name: 'haazri-prompt' })
   async nineAm() {
     if (this.enabled) await this.run('haazri-prompt');
+  }
+
+  /** Monday 10 AM: what each piece of hired equipment has cost so far. */
+  @Cron('0 10 * * 1', { timeZone: IST_TZ, name: 'rental-nudge' })
+  async mondayTen() {
+    if (this.enabled) await this.run('rental-nudge');
   }
 
   @Cron('0 18 * * *', { timeZone: IST_TZ, name: 'progress-prompt' })
@@ -62,6 +70,8 @@ export class SchedulerService {
               sent++;
             }
           }
+        } else if (job === 'rental-nudge') {
+          sent += await this.siteOps.nudge(company._id);
         } else {
           const owner = await this.dir.owner(company._id);
           if (!owner) continue;

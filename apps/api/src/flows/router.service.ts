@@ -17,6 +17,10 @@ import { GuardService } from './guard.service';
 import { IndentFlow } from './indent.flow';
 import { KhataFlow } from './khata.flow';
 import { LabourFlow } from './labour.flow';
+import { RaBillFlow } from './ra-bill.flow';
+import { SiteOpsFlow } from './site-ops.flow';
+import { TradeFlow } from './trade.flow';
+import { DashboardService } from '../dashboard/dashboard.service';
 import { ExpenseFlow } from './expense.flow';
 import { MaterialFlow } from './material.flow';
 import { ProgressFlow } from './progress.flow';
@@ -72,6 +76,10 @@ export class RouterService {
     private readonly khata: KhataFlow,
     private readonly labour: LabourFlow,
     private readonly indent: IndentFlow,
+    private readonly trade: TradeFlow,
+    private readonly siteOps: SiteOpsFlow,
+    private readonly raBill: RaBillFlow,
+    private readonly dash: DashboardService,
   ) {}
 
   /**
@@ -297,7 +305,7 @@ export class RouterService {
 
     /* ── Trade subcontractor: work updates and payout requests ── */
     if (actor.kind === 'trade') {
-      return this.messaging.send(phone, { kind: 'text', text: `🙏 Namaste ${actor.trade.name}! Kaam ki photo, naap ya payment request yahan bhejein.` });
+      return this.trade.onMessage(actor.trade, actor.company, actor.sites, msg, media, extras.transcriptHint);
     }
 
     /* ── Owner / supervisor ── */
@@ -350,6 +358,8 @@ export class RouterService {
     const engineers = (await this.dir.companySupervisors(turn.company._id)).map((u) => u.name);
     const dealers = (await this.dir.companyDealers(turn.company._id)).map((d) => d.name);
     const active = turn.sites.find((s) => String(s._id) === String(turn.state.activeSiteId));
+    const mine = new Set(turn.sites.map((s) => String(s._id)));
+    const otherSites = (await this.dir.sites.find({ companyId: turn.company._id, active: true }, { name: 1 }).lean()).filter((s) => !mine.has(String(s._id))).map((s) => s.name);
     const progressAwait = turn.state.awaiting?.type === 'PROGRESS';
     return this.ai.interpret(
       {
@@ -362,6 +372,7 @@ export class RouterService {
         role: turn.user.role,
         userName: turn.user.name,
         sites: turn.sites.map((s) => s.name),
+        otherSites,
         activeSite: active?.name ?? null,
         engineers,
         dealers,
@@ -412,6 +423,13 @@ export class RouterService {
       case 'IMPREST_CREDIT':
         return this.expense.imprest(turn, interp, forcedSiteId);
       case 'EXPENSE':
+        // "Raju Plumber ko 5000 advance" — a known trade / worker is the payee.
+        if (interp.expense && !interp.expense.paidTo) {
+          const t = (turn.msg.text ?? '').toLowerCase();
+          const names = [...(await this.dir.companyTrades(turn.company._id)).map((x) => x.name), ...(await this.labour.workerNames(turn.company._id))].sort((a, b) => b.length - a.length);
+          const hit = names.find((n) => new RegExp(`(^|\\s)${n.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\s+(ko|ku)\\b`).test(t));
+          if (hit) interp.expense.paidTo = hit;
+        }
         return this.expense.expense(turn, interp, forcedSiteId);
       case 'UPI_PAYMENT':
         return this.upi.capture(turn, interp);
@@ -444,10 +462,22 @@ export class RouterService {
         // "Rakesh Traders ka hisaab" names a dealer: that is their khata.
         const dealer = interp.query?.name ? await this.khata.findDealer(turn.company._id, interp.query.name) : null;
         if (dealer && /\b(hisaab|hisab|khata|khaata|baaki|baki|due)\b/i.test(turn.msg.text ?? '')) return this.khata.show(turn, interp, dealer);
+        if (!dealer && interp.query?.name && /\b(hisaab|hisab|khata)\b/i.test(turn.msg.text ?? '') && (await this.trade.ownerStatement(turn, interp.query.name))) return;
         return this.query.payeeTotal(turn, interp);
       }
       case 'DEALER_KHATA':
+        if (interp.query?.name && !(await this.khata.findDealer(turn.company._id, interp.query.name)) && (await this.trade.ownerStatement(turn, interp.query.name))) return;
         return this.khata.show(turn, interp);
+      case 'TRANSFER':
+        return this.siteOps.transfer(turn, interp);
+      case 'RENTAL_START':
+        return this.siteOps.rentalStart(turn, interp, forcedSiteId);
+      case 'RENTAL_RETURN':
+        return this.siteOps.rentalReturn(turn, interp);
+      case 'RA_BILL':
+        return this.raBill.generate(turn, interp, forcedSiteId);
+      case 'DASHBOARD':
+        return this.dash.sendLink(turn);
       case 'ADD_WORKER':
         return this.labour.addWorker(turn, interp, forcedSiteId);
       case 'ATTENDANCE':
@@ -552,6 +582,20 @@ export class RouterService {
         return this.indent.editQty(turn, a);
       case 'indent_hold':
         return this.indent.hold(turn, a);
+      case 'tj_ok':
+        return this.trade.verify(turn, a);
+      case 'tj_no':
+        return this.trade.reject(turn, a);
+      case 'tj_pay':
+        return this.trade.pay(turn, a);
+      case 'tj_later':
+        return this.trade.later(turn, a);
+      case 'tr_ok':
+        return this.siteOps.received(turn, a);
+      case 'tr_short':
+        return this.siteOps.short(turn, a);
+      case 'rent_ret':
+        return this.siteOps.rentalReturn(turn, { intent: 'RENTAL_RETURN', confidence: 1 }, a);
       case 'fraud_view':
         return this.fraudView(turn, a);
       case 'fraud_ok': {
@@ -678,6 +722,13 @@ export class RouterService {
 
       case 'HAAZRI':
         return false; // a photo is routed to haazri in route(); text goes through the AI
+
+      case 'TRANSFER_NOTE':
+        if (!text || turn.media) return false;
+        await this.dir.setAwaiting(turn.user.phone, null);
+        if (isSkip) return true;
+        await this.siteOps.received(turn, awaiting.data.transferId, text);
+        return true;
 
       case 'INDENT_QTY':
         if (!text || turn.media) return false;

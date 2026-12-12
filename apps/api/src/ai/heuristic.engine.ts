@@ -424,7 +424,7 @@ export class HeuristicEngine implements AiEngine {
     if (hasImage && /\b(haazri|hazri|haziri|hajri|attendance|labour photo)\b/.test(t)) return out({ intent: 'ATTENDANCE', imageKind: 'SITE_PHOTO', attendance: parseAttendance(t) });
 
     // ── Inter-site transfer: "40 bori cement Jhatikara se Sector 57 bheja" ──
-    const sitesIn = ctx.sites.filter((s) => new RegExp(`\\b${s.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\b`).test(t));
+    const sitesIn = [...ctx.sites, ...(ctx.otherSites ?? [])].filter((s) => new RegExp(`\\b${s.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\b`).test(t));
     if (sitesIn.length >= 2 && /\b(bheja|bheji|bheje|bhej diya|bhej diye|bhijwaya|shift|shifted|transfer|le gaye|le gaya|gaya|gayi)\b/.test(t)) {
       const order = sitesIn.sort((a, b) => t.indexOf(a.toLowerCase()) - t.indexOf(b.toLowerCase()));
       const fromSe = t.match(new RegExp(`(${sitesIn.map((x) => x.toLowerCase().replace(/[^a-z0-9 ]/g, '.')).join('|')})\\s+se\\b`))?.[1];

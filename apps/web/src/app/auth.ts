@@ -6,6 +6,8 @@ import { catchError, throwError } from 'rxjs';
 const ADMIN_KEY = 'octo.adminToken';
 // Per tab: lets you be the owner in one tab and a supervisor in another.
 const USER_KEY = 'octo.userToken';
+// Dashboard session (from the WhatsApp magic link or OTP): kept across tabs.
+const DASH_KEY = 'octo.dashToken';
 
 /** Marks a request as an admin-console call (uses the admin token instead of the user one). */
 export const AS_ADMIN = new HttpContextToken<boolean>(() => false);
@@ -24,6 +26,13 @@ export class Auth {
   }
   set userToken(t: string | null) {
     t ? sessionStorage.setItem(USER_KEY, t) : sessionStorage.removeItem(USER_KEY);
+  }
+
+  get dashToken(): string | null {
+    return localStorage.getItem(DASH_KEY);
+  }
+  set dashToken(t: string | null) {
+    t ? localStorage.setItem(DASH_KEY, t) : localStorage.removeItem(DASH_KEY);
   }
 
   /** Phone the user token belongs to (read from the unsigned payload; the server re-verifies). */
@@ -48,11 +57,15 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(Auth);
   const router = inject(Router);
   const admin = req.context.get(AS_ADMIN);
-  const token = admin ? auth.adminToken : auth.userToken;
+  const dash = req.url.startsWith('/api/dash/') && !/\/dash\/(magic|otp)/.test(req.url);
+  const token = admin ? auth.adminToken : dash ? auth.dashToken : auth.userToken;
   const r = token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
   return next(r).pipe(
     catchError((e) => {
-      if (e?.status === 401 && !req.url.includes('/login')) {
+      if (dash && (e?.status === 401 || e?.status === 403)) {
+        auth.dashToken = null;
+        router.navigateByUrl('/dash/login');
+      } else if (e?.status === 401 && !req.url.includes('/login') && !req.url.startsWith('/api/public/') && !req.url.startsWith('/api/dash/')) {
         if (admin) {
           auth.adminToken = null;
           router.navigateByUrl('/admin/login');
@@ -75,3 +88,5 @@ export const userGuard: CanActivateFn = (route) => {
 };
 
 export const adminGuard: CanActivateFn = () => (inject(Auth).adminToken ? true : inject(Router).parseUrl('/admin/login'));
+
+export const dashGuard: CanActivateFn = () => (inject(Auth).dashToken ? true : inject(Router).parseUrl('/dash/login'));

@@ -37,6 +37,10 @@ export class LabourFlow {
 
   /* ───────── Workers ───────── */
 
+  async workerNames(companyId: Types.ObjectId) {
+    return (await this.workers.find({ companyId, active: { $ne: false } }, { name: 1 }).lean()).map((w) => w.name);
+  }
+
   async addWorker(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
     const w = interp.worker;
     if (!w?.name || !(Number(w.dailyRate) > 0)) return turn.reply('Format: "Raju mistri 900 roz" (naam, kaam, roz ki dihadi)');
@@ -159,7 +163,12 @@ export class LabourFlow {
     const first = normName(worker.name).split(' ')[0];
     const re = new RegExp(`(^|[^a-z])${escapeRe(first)}`, 'i');
     const when = from || to ? { occurredAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {};
-    const paidRows = await this.entries.find({ companyId, kind: 'EXPENSE', status: 'ACTIVE', paidTo: re, ...when }).lean();
+    const all = await this.entries.find({ companyId, kind: 'EXPENSE', status: 'ACTIVE', paidTo: re, ...when }).lean();
+    // "Raju Plumber" (a trade) or "Raju Kumar" (another worker) are not this Raju.
+    const others = [...(await this.dir.companyTrades(companyId)).map((t) => t.name), ...(await this.workers.find({ companyId, _id: { $ne: worker._id } }).lean()).map((w) => w.name)]
+      .map(normName)
+      .filter((n) => n !== normName(worker.name));
+    const paidRows = all.filter((e) => !others.includes(normName(e.paidTo ?? '')) && !/^Trade payout/.test(e.item ?? ''));
     const kharchi = paidRows.filter((e) => e.item !== HAFTA_ITEM);
     const settled = paidRows.filter((e) => e.item === HAFTA_ITEM);
     const gross = days * worker.dailyRate;

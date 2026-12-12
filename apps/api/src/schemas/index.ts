@@ -632,6 +632,7 @@ export interface Transfer {
   status: 'IN_TRANSIT' | 'RECEIVED';
   receivedBy?: Id | null;
   receivedAt?: Date | null;
+  note?: string | null;
   mediaIds: Id[];
   createdAt: Date;
 }
@@ -648,6 +649,7 @@ export const TransferSchema = new Schema<Transfer>(
     status: { type: String, default: 'IN_TRANSIT' },
     receivedBy: { type: ObjectId, default: null },
     receivedAt: { type: Date, default: null },
+    note: { type: String, default: null },
     mediaIds: { type: [ObjectId], default: [] },
   },
   ts,

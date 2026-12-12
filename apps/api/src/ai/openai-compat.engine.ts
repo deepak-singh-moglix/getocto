@@ -124,7 +124,7 @@ export function normalizeInterpretation(p: any, engine: string): Interpretation 
 export function contextOf(ctx: AiContext): string {
   return (
       `Context:\n- Today (IST): ${ctx.today}\n- Sender role: ${ctx.role}${ctx.userName ? ` (${ctx.userName})` : ''}\n` +
-      `- Known sites: ${ctx.sites.join(', ') || 'none'}\n- Active site: ${ctx.activeSite ?? 'none'}\n` +
+      `- Known sites: ${ctx.sites.join(', ') || 'none'}\n${ctx.otherSites?.length ? `- Other company sites (only as a transfer destination): ${ctx.otherSites.join(', ')}\n` : ''}- Active site: ${ctx.activeSite ?? 'none'}\n` +
       `- Engineers/supervisors: ${ctx.engineers.join(', ') || 'none'}\n- Known dealers: ${ctx.dealers.join(', ') || 'none'}\n` +
       (ctx.awaiting ? `- Bot is currently waiting for: ${ctx.awaiting}\n` : '')
   );

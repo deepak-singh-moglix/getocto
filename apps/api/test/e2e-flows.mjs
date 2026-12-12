@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import sharp from 'sharp';
+import { createRequire } from 'module';
 
 const envFile = join(dirname(fileURLToPath(import.meta.url)), '../../../.env');
 const dotenv = existsSync(envFile)
@@ -285,6 +286,7 @@ async function dashboard(companyId) {
 
   await phaseA();
   await phaseB();
+  await phaseC();
 
   console.log(failures ? `\n${failures} FAILED` : '\nALL CHECKS PASSED');
   process.exit(failures ? 1 : 0);
@@ -408,4 +410,88 @@ async function phaseB() {
   r = await lastOut(OWNER);
   await send(OWNER, { interactive: r.payload.buttons.find((b) => b.title.includes('Hold')) });
   expect((await lastOut(SUNIL)).text.includes('hold par'), 'held indent tells the supervisor');
+}
+
+/* ═══════════════ Phase C: trades, transfers, rentals, RA bill, dashboard ═══════════════ */
+async function phaseC() {
+  console.log('\n═══ FLOW 13: trade subcontractor ═══');
+  await send(RAJU, { file: { buf: await png('bathroom done', 'c0ffee'), type: 'image/png', name: 'bath.png' }, text: '2nd floor bathroom fitting complete' });
+  expect((await lastOut(RAJU)).text.includes('Kaam ki update mili'), 'trade work update received');
+  let r = await lastOut(SUNIL);
+  expect(r.payload?.buttons?.[0]?.title === '✅ Verified on Site' && r.text.includes('Raju Plumber'), 'site supervisor asked [Verified on Site]');
+  await send(SUNIL, { interactive: r.payload.buttons[0] });
+  expect((await lastOut(RAJU)).text.includes('verify kar diya'), 'trade told work is verified');
+  await send(OWNER, { text: 'Raju Plumber ko 5000 advance diye Jhatikara' });
+  expect((await lastOut(OWNER)).text.includes('5,000'), 'advance to trade saved');
+  await send(RAJU, { text: '40000 payment chahiye bathroom fitting ka' });
+  expect((await lastOut(RAJU)).text.includes('payment request mili'), 'payout request received');
+  r = await lastOut(SUNIL);
+  await send(SUNIL, { interactive: r.payload.buttons[0] });
+  r = await lastOut(OWNER);
+  expect(r.text.includes('Advance pehle diya: −Rs. 5,000') && r.text.includes('Net Payable: Rs. 35,000'), 'owner sees request minus advance');
+  await send(OWNER, { interactive: r.payload.buttons[0] });
+  expect((await lastOut(RAJU)).text.includes('Rs. 35,000'), 'trade told payment approved');
+  await send(RAJU, { text: 'mera hisaab' });
+  expect((await lastOut(RAJU)).text.includes('Mili: Rs. 35,000'), 'trade statement');
+  await send(OWNER, { text: 'Raju mistri hafta' });
+  expect((await lastOut(OWNER)).text.includes('Net Payable: Rs. 0'), "trade's advance is not the mistri's kharchi");
+
+  console.log('\n═══ FLOW 14: inter-site transfer + rentals ═══');
+  await send(SUNIL, { text: '40 bori cement Jhatikara se Sector 57 bheja' });
+  expect((await lastOut(SUNIL)).text.includes('Jhatikara → Sector 57'), 'transfer logged');
+  r = await lastOut(VIKAS);
+  expect(r.payload?.buttons?.[0]?.title === '✅ Received', 'receiving supervisor gets [Received]');
+  await send(VIKAS, { interactive: r.payload.buttons[0] });
+  expect((await lastOut(SUNIL)).text.includes('Received'), 'sender told it was received');
+  await send(OWNER, { text: 'Jhatikara mein ab tak cement kitna laga?' });
+  expect((await lastOut(OWNER)).text.includes('Bheja 40 bori Cement'), 'site material answer shows the transfer');
+  await send(SUNIL, { text: '120 shuttering plate kiraye pe aayi 5 rupaye roz Sharma Shuttering se' });
+  expect((await lastOut(SUNIL)).text.includes('Rs. 600/din'), 'rent clock started at 120 × Rs 5');
+  await j('/admin/run/rental-nudge', json({}));
+  await flush();
+  r = await lastOut(OWNER);
+  expect(r.text.includes('120 Shuttering Plate = 1 days, Rs. 600 accrued'), 'weekly rental nudge to owner');
+  const ops = createRequire(import.meta.url)('../dist/flows/site-ops.flow.js');
+  const start = new Date(Date.now() - 24 * 86400000 + 60000);
+  expect(ops.rentAccrued({ startedAt: start, returnedAt: null, qty: 120, ratePerDay: 5 }) === 14400, '120 plates × 24 days × Rs 5 = Rs 14,400');
+  await send(OWNER, { interactive: r.payload.buttons[0] });
+  expect((await lastOut(OWNER)).text.includes('Rs. 600') && (await lastOut(OWNER)).text.includes('Return'), 'rental returned with total rent');
+
+  console.log('\n═══ FLOW 9: client RA bill ═══');
+  await send(OWNER, { text: 'Jhatikara client bill bana de' });
+  r = await lastOut(OWNER);
+  expect(r.type === 'document' && r.payload.filename.startsWith('RA-1_Jhatikara') && r.text.includes('RA Bill #1'), 'RA bill PDF sent');
+  const pdf = await fetch(`${API}/media/${r.payload.mediaId}?token=${await userToken(OWNER)}`);
+  const pdfBuf = Buffer.from(await pdf.arrayBuffer());
+  expect(pdf.ok && pdfBuf.subarray(0, 4).toString() === '%PDF' && pdfBuf.length > 3000, 'RA bill is a real PDF');
+  const firstClaim = Number(r.text.match(/Is baar: \*Rs\. ([\d,]+)\*/)?.[1].replace(/,/g, ''));
+  await send(OWNER, { text: 'Jhatikara client bill 250000' });
+  r = await lastOut(OWNER);
+  expect(r.text.includes('RA Bill #2') && r.text.includes(`Pichhla claim: Rs. ${firstClaim.toLocaleString('en-IN')}`) && r.text.includes('Is baar: *Rs. 2,50,000*'), 'second RA bill: previous vs current claim');
+
+  console.log('\n═══ FLOW 7: web dashboard ═══');
+  await send(OWNER, { text: 'dashboard' });
+  r = await lastOut(OWNER);
+  const magic = r.text.match(/\/d\/([A-Za-z0-9_.-]+)/)?.[1];
+  expect(!!magic && r.text.includes('15 minute'), 'magic link sent on WhatsApp');
+  const sess = await j('/dash/magic', json({ token: magic }), '');
+  expect(sess.role === 'OWNER' && !!sess.token, 'magic link logs the owner in');
+  const sum = await j('/dash/summary', {}, sess.token);
+  expect(sum.sites.length === 2 && sum.categories.length > 0 && sum.dealers.some((x) => x.name === 'Rakesh Traders'), 'owner: spend by site, categories, dealer balances');
+  expect(sum.gallery.length > 0 && (await fetch(`${API}/media/${sum.gallery.find((g) => g.kind === 'Bill')?.mediaId ?? sum.gallery[0].mediaId}?token=${sess.token}`)).ok, "owner gallery can open supervisors' photos");
+  const csv = await fetch(`${API}/dash/export.csv?token=${sess.token}`);
+  const csvText = await csv.text();
+  expect(csv.ok && csv.headers.get('content-type').startsWith('text/csv') && csvText.includes('Date,Site,Type') && csvText.includes('Jhatikara'), 'CSV export');
+  expect((await fetch(`${API}/dash/summary`, { headers: { authorization: `Bearer ${await userToken(OWNER)}` } })).status === 403, 'simulator phone login cannot open the dashboard');
+  expect((await fetch(`${API}/dash/magic`, json({ token: magic + 'x' }))).status === 401, 'tampered magic link rejected');
+  await j('/dash/otp/request', json({ phone: '9999000002' }), '');
+  await flush();
+  const code = (await lastOut(SUNIL)).text.match(/\*(\d{6})\*/)?.[1];
+  expect(!!code, 'OTP sent on WhatsApp');
+  expect((await fetch(`${API}/dash/otp/verify`, json({ phone: '9999000002', code: '000000' }))).status === 401, 'wrong OTP rejected');
+  const sup = await j('/dash/otp/verify', json({ phone: '9999000002', code }), '');
+  const ss = await j('/dash/summary', {}, sup.token);
+  expect(ss.role === 'SUPERVISOR' && ss.sites.length === 1 && ss.sites[0].name === 'Jhatikara' && Array.isArray(ss.passbook) && !ss.dealers, 'supervisor: own site, passbook, no dealer khata');
+  expect(ss.passbook[0]?.balance === ss.wallets[0]?.balance, 'passbook balance matches wallet');
+  expect((await fetch(`${API}/dash/otp/verify`, json({ phone: '9999000002', code }))).status === 401, 'OTP works only once');
 }

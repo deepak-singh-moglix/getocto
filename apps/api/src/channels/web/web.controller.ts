@@ -203,7 +203,9 @@ export class WebChannelController {
       const oid = new Types.ObjectId(id);
       const convs = [s.phone, ...(await this.groups.forPhone(s.phone)).map(groupKey)];
       const shown = await this.logs.exists({ phone: { $in: convs }, $or: [{ mediaId: oid }, { 'payload.headerMediaId': id }, { 'payload.mediaId': id }] });
-      if (!shown) throw new NotFoundException();
+      // The owner sees every photo / bill of their company (dashboard gallery).
+      const owner = !shown && m.companyId ? await this.dir.users.exists({ phone: s.phone, role: 'OWNER', companyId: m.companyId, active: true }) : null;
+      if (!shown && !owner) throw new NotFoundException();
     }
     res.setHeader('Content-Type', m.mimeType);
     res.setHeader('Cache-Control', 'private, max-age=86400');

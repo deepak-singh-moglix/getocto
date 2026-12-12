@@ -4,6 +4,8 @@ export interface AiContext {
   role: 'OWNER' | 'SUPERVISOR' | 'TRADE' | 'DEALER' | 'UNKNOWN';
   userName?: string;
   sites: string[];
+  /** Company sites the sender is not on (destination of a transfer). */
+  otherSites?: string[];
   activeSite?: string | null;
   engineers: string[];
   dealers: string[];

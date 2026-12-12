@@ -41,3 +41,19 @@ Parameters may not contain line breaks. OCTO turns line breaks into ` · ` befor
 | `octo_daily_progress` | – | 🏗️ {{1}} Site: Aaj ka kaam, labour count aur 2 site photos bhejein. | Jhatikara | Abhi bhejta hoon | 6 PM, each supervisor × site (Flow 5) |
 | `octo_daily_summary` | document (PDF) | 📊 Malik Summary {{1}}: aaj ka kharcha {{2}}. {{3}} UPI tag baaki. PDF attached. | 12 Dec · ₹42,300 · 2 | Details dekhein | 7 PM to the owner (Flow 6) |
 | `octo_owner_alert` | – | 🔒 OCTO alert: {{1}} | Duplicate parchi? Sunil ne abhi jo photo bheji (₹3,800) vo 3 Dec ki ek purani photo jaisi hai. | 🖼️ View Both Photos · ✅ Approve Anyway · 🗑️ Entry Hatao | Fraud shield, disputes (Flow 8) |
+| `octo_haazri` | – | 👷 {{1}} site: 9 baje ki haazri — labour ki group photo bhejein (location on rakhein). | Jhatikara | Photo bhejta hoon | 9 AM, each supervisor × site (Flow 10) |
+| `octo_indent_approval` | – | 📝 Indent #{{1}} · {{2}} site · {{3}} ne manga: {{4}}. Approve karein? | 14 · Jhatikara · Sunil · 3 trolley Ret | ✅ Approve & Send · ✏️ Edit Qty · ⏸️ Hold | Supervisor raises a material indent (Flow 12) |
+| `octo_material_order` | – | 🧾 {{1}} ka order — {{2}} site ke liye: {{3}} (Indent #{{4}}). Kripya bhejein. | Singh Builders · Jhatikara · 3 trolley Ret · 14 | – | Owner approves an indent, order goes to the dealer (Flow 12) |
+| `octo_indent_status` | – | 📝 Indent #{{1}}: {{2}} | 14 · Approve ho gaya, Rakesh Traders ko order bheja. | – | Indent approved / edited / on hold (Flow 12) |
+| `octo_trade_verify` | image (optional) | 🔧 {{1}} ({{2}}) · {{3}} site: {{4}}. Site par check karke batayein. | Raju Plumber · Plumber · Jhatikara · 2nd floor bathroom fitting complete | ✅ Verified on Site · ❌ Galat hai | Trade sends work / payment request (Flow 13) |
+| `octo_trade_payout` | – | 💸 {{1}} · {{2}} site: payment request {{3}}, site par verify ho gayi. Advance kaat ke Net Payable: {{4}}. | Raju Plumber · Jhatikara · ₹40,000 · ₹35,000 | 💸 Pay · ⏸️ Baad mein | Supervisor verified a trade payout (Flow 13) |
+| `octo_trade_status` | – | 🔧 OCTO update: {{1}} | Sunil ne site par verify kiya. Payment request Malik ke paas hai. | – | Trade's job verified / rejected / paid (Flow 13) |
+| `octo_transfer_incoming` | – | 🚚 {{1}} se maal aa raha hai: {{2}} → {{3}} site. Bheja: {{4}}. Pahunchne par batayein. | Jhatikara · 40 bori Cement · Sector 57 · Sunil | ✅ Received · ⚠️ Kam aaya | Inter-site transfer logged (Flow 14) |
+| `octo_transfer_status` | – | 🚚 OCTO transfer update: {{1}} | Received: 40 bori Cement · Jhatikara → Sector 57 (Vikas) | – | Transfer received / short (Flow 14) |
+| `octo_rental_nudge` | – | ⏱️ Kiraya chal raha hai: {{1}} = {{2}} days, {{3}} accrued · {{4}} site. Kaam khatam ho to wapas karein. | 120 Shuttering Plate · 24 · ₹14,400 · Jhatikara | ✅ Return ho gaya | Monday 10 AM, each open rental (Flow 14) |
+| `octo_login_otp` | – | *Authentication* category, language English: Meta's standard "{{1}} is your verification code" body with a Copy code button. | 482913 | Copy code | Dashboard login by code (Flow 7) |
+
+`octo_login_otp` is the one exception to "Utility": create it under **Authentication**.
+
+The client RA bill (Flow 9) and the dashboard magic link (Flow 7) are replies to the owner's
+own message, so they go out inside the 24-hour window and need no template.

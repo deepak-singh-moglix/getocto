@@ -25,6 +25,11 @@ import { GuardService } from './flows/guard.service';
 import { IndentFlow } from './flows/indent.flow';
 import { KhataFlow } from './flows/khata.flow';
 import { LabourFlow } from './flows/labour.flow';
+import { RaBillFlow } from './flows/ra-bill.flow';
+import { SiteOpsFlow } from './flows/site-ops.flow';
+import { TradeFlow } from './flows/trade.flow';
+import { DashboardService } from './dashboard/dashboard.service';
+import { DashboardController } from './dashboard/dashboard.controller';
 import { MaterialFlow } from './flows/material.flow';
 import { ProgressFlow } from './flows/progress.flow';
 import { QueryFlow } from './flows/query.flow';
@@ -51,7 +56,7 @@ const ROOT = findRepoRoot();
       exclude: ['/api/{*path}'],
     }),
   ],
-  controllers: [AuthController, WebChannelController, WhatsAppController, DevController, PublicController],
+  controllers: [AuthController, WebChannelController, WhatsAppController, DevController, PublicController, DashboardController],
   providers: [
     AuthService,
     EventsService,
@@ -72,6 +77,10 @@ const ROOT = findRepoRoot();
     MaterialFlow,
     KhataFlow,
     LabourFlow,
+    TradeFlow,
+    SiteOpsFlow,
+    RaBillFlow,
+    DashboardService,
     ProgressFlow,
     ReportService,
     ReportFlow,

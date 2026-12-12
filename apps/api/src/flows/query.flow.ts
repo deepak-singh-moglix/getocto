@@ -5,7 +5,8 @@ import { CATEGORY_LABEL, ExpenseCategory, Interpretation, QueryPeriod } from '..
 import { fuzzyPick, inr, istDateKey, istDayRange, normName, titleCase } from '../common/util';
 import { DirectoryService, escapeRe } from '../core/directory.service';
 import { LedgerEntry, MaterialReceipt, Payee, ReceiptStatus, UpiPayment } from '../schemas';
-import { itemsText } from './material.flow';
+import { itemsText } from '../common/util';
+import { SiteOpsFlow } from './site-ops.flow';
 import { Turn } from './turn';
 
 export const PERIOD_LABEL: Record<QueryPeriod, string> = {
@@ -74,6 +75,7 @@ export class QueryFlow {
     @InjectModel('UpiPayment') private readonly payments: Model<UpiPayment>,
     @InjectModel('Payee') private readonly payees: Model<Payee>,
     @InjectModel('MaterialReceipt') private readonly receipts: Model<MaterialReceipt>,
+    private readonly siteOps: SiteOpsFlow,
   ) {}
 
   /**
@@ -183,6 +185,12 @@ export class QueryFlow {
     if (matRe && !dealerRe) {
       const spent = await this.materialSpend(companyId, siteIds, matRe, from, to);
       if (spent.sum) paid = `\n\n💸 ${what} par kharcha (bills): *${inr(spent.sum)}* (${spent.n})`;
+    }
+
+    // One site: material moved in/out by inter-site transfers too.
+    if (scopeSites.length === 1 && !dealerRe) {
+      const moved = await this.siteOps.netFor(scopeSites[0]._id, matRe);
+      if (moved.length) paid += `\n\n🚚 Transfers:\n${moved.slice(0, 5).join('\n')}`;
     }
 
     await turn.reply(
