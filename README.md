@@ -1,0 +1,108 @@
+# OCTO — WhatsApp-first AI site ledger
+
+MVP for small and mid-size civil contractors. Engineers send Hinglish voice notes, kachchi-parchi photos,
+UPI screenshots and challans; OCTO keeps site cash, materials, progress and the 7 PM "Malik Summary".
+
+For now everyone chats through a **WhatsApp-style web simulator**. The bot core is channel-agnostic, so moving to
+WhatsApp Cloud API means turning on an adapter that is already written. The flows do not change.
+
+```
+apps/
+  api/   NestJS 12 + MongoDB (Mongoose). Bot core, flows, scheduler, channels.
+  web/   Angular 22: the WhatsApp-style simulator and control room.
+```
+
+It runs as **one process**: Nest serves the built Angular app at `/` and the API at `/api`.
+
+## Run
+
+Needs Node 22+ and MongoDB on `mongodb://127.0.0.1:27017`.
+
+```bash
+npm install
+cp .env.example .env            # set LLM_API_KEY for the LLM gateway
+npm run build && npm start      # single process → http://localhost:3000
+```
+
+Development (hot reload: Nest watch on :3000 + Angular dev server on :4200 with an /api proxy):
+
+```bash
+npm run dev                     # open http://localhost:4200
+```
+
+End-to-end check of every flow over HTTP. It **wipes the configured DB** via `/api/dev/seed`, so point it at a test instance:
+
+```bash
+API=http://localhost:3000 npm run test:e2e
+```
+
+## Two apps
+
+| URL | Who | What |
+|---|---|---|
+| `/login` → `/chat` | Owners, supervisors, dealers | Log in with a phone number, then a simple WhatsApp-style 1:1 chat with OCTO: text, buttons, lists, photos, voice notes, PDFs. **No OTP yet** (it's a test simulator). A new number starts owner sign-up. |
+| `/admin/login` → `/admin` | You | Username + password from `.env` (`ADMIN_USERNAME` / `ADMIN_PASSWORD`). All conversations (read-only), the control room (Seed demo, Reset, run 6 PM / 7 PM jobs, close a 24h window) and live Today / Ledger / UPI / Material views. **Open chat as…** opens that person's chat in a new tab. |
+
+User sessions are stored per browser tab, so you can be the owner in one tab and a supervisor in another.
+The server enforces scope: a user can only send as, read, stream and download media for their own number.
+`/api/admin/*` needs the admin token.
+
+Quick test: log in to admin → **Seed demo** → open Harshit (owner), Sunil (supervisor) and Rakesh Traders (dealer)
+in three tabs → follow "Try this script" in the control room. Turn on 🧠 in the admin view to see how each message was understood.
+
+**AI.** OCTO understands messages through the LLM gateway (`LLM_BASE_URL`, default `https://os.vanikedge.ai/gateway/v1`,
+model `qwen3.8-27b-fp8`, thinking disabled). It reads text and voice transcripts; it reads photos only with `LLM_VISION=true`.
+Without `LLM_API_KEY`, or when a gateway call fails, a rule-based Hinglish reader handles typed text plus the browser's speech
+transcript for voice notes. Images then need a caption; the sample images fill one in for you.
+
+## Flows (from the MVP plan)
+
+| Flow | What happens |
+|---|---|
+| **A. Imprest + expenses** | "Sunil ko 20000 diye Jhatikara ke liye" credits Sunil's Jhatikara wallet. "Aaj 5 beldar aaye 3000, aur 800 ka JCB diesel" saves Labour 3000 + Fuel 800 and replies with the remaining site cash. A blurry parchi (OCR < 0.75) gets "Parchi blur hai…". Also supports Undo, "3000 nahi 3500 tha", default-to-last-site with a **Switch Site** button, and a site picker for multi-site engineers. |
+| **A.3 UPI screenshots** | The reader extracts amount, payee, UPI id, UTR and time. A known payee is auto-tagged. An unknown one is parked as `PENDING_TAG`, and at 7 PM the owner gets a 4-option list (Material / Labour / Diesel-Petty / Personal-Ignore), then a site and an optional label. The payee is remembered for good, and their other pending payments are tagged too. Duplicate UTRs are refused and reported privately to the owner. |
+| **B. Material + dealer** | "200 bori UltraTech cement aaya Rakesh Traders se" + challan creates a `PENDING_DEALER` receipt. The dealer gets the challan with **Confirm Delivery / Dispute**, no signup. Confirm marks it `VERIFIED`. Dispute alerts the owner and collects the dealer's note. If the dealer is unknown, OCTO asks for their number. |
+| **C. 6 PM progress** | A utility template goes to each supervisor × site. The reply ("plaster 400 sqft complete, 8 mistri 12 beldar") plus 2 photos goes into Daily Progress. |
+| **D. 7 PM Malik Summary** | WhatsApp text plus a 1-page branded PDF covering site-wise cash/UPI spend, imprest per engineer, materials confirmed/pending/disputed, progress and labour, and untagged UPI. Also sent whenever the owner types "Report" or "Hisaab". |
+| **Silent checks** | Recycled parchi photos (dHash), re-used UTRs, and unit-rate spikes over 25% versus recent entries. Only the owner sees these. |
+
+New numbers onboard themselves as owners (company name → owner name → first site). Owners add people with
+`add site …`, `add supervisor <name> <phone> <site>` and `add dealer <name> <phone>`.
+
+## Architecture
+
+```
+Channel adapter ──► RouterService.accept()  (dedupe on provider msg id, store media, log, 24h window)
+ (web | whatsapp)        │  per-phone ordered queue
+                         ▼
+                 resolve actor (owner / supervisor / dealer / unknown)
+                 button/list reply → deterministic handler   (ids carry their context, no AI)
+                 pending question (awaiting state)            (site pick, dealer phone, payee label…)
+                 AiService.interpret() → intent → Flow
+                         ▼
+     ExpenseFlow · UpiFlow · MaterialFlow · ProgressFlow · ReportFlow · AdminFlow
+                         ▼
+ MessagingService.send / sendProactive  (free-form inside 24h, else approved template) ──► adapter
+```
+
+- **Ledger** (`LedgerEntry`) is append-only. Every action writes a *group* of entries. Undo, corrections and site moves mark the old group `REVERSED` and write a new one, so nothing is edited in place and history stays auditable.
+- **Wallet balance** = active IMPREST − active CASH expenses, per engineer × site. UPI spend is bank money, so it never touches a wallet.
+- **Media** is stored on local disk (`MEDIA_DIR`). `MediaService` is the only place that touches storage; swap it for S3/R2 there.
+- **Scheduler** runs at 18:00 and 19:00 `Asia/Kolkata` via `@nestjs/schedule` (`SCHEDULER_ENABLED=false` turns it off).
+
+Key code: `apps/api/src/flows/router.service.ts` (entry point), `flows/*.flow.ts` (one per flow),
+`ai/openai-compat.engine.ts` (gateway) + `ai/prompt.ts` + `ai/heuristic.engine.ts` (fallback), `channels/` (web + WhatsApp adapters).
+
+## Moving to WhatsApp
+
+The adapter and webhook already exist (`apps/api/src/channels/whatsapp/`), but they **have not been run against Meta yet**. To switch on:
+
+1. Set `WA_PHONE_NUMBER_ID`, `WA_ACCESS_TOKEN`, `WA_VERIFY_TOKEN` and `WA_APP_SECRET` in `.env`, then set the webhook URL to `https://<host>/api/whatsapp/webhook`.
+2. Get these templates approved in Meta Business Manager. Names and params are in code; search for `kind: 'template'`:
+   `octo_daily_progress`, `octo_delivery_confirm` (image header + 2 quick replies), `octo_pending_upi`,
+   `octo_daily_summary` (document header), `octo_imprest_credit`, `octo_owner_alert`, `octo_delivery_status`, `octo_welcome_supervisor`.
+   Quick-reply payloads are the button ids, so a tap routes exactly like a simulator tap.
+3. A user's channel is taken from their last inbound message (`ConversationState.channel`), so web and WhatsApp users can coexist.
+
+Seed/Reset are refused when `NODE_ENV=production` unless `DEV_TOOLS=true`. Before exposing this publicly, add an OTP to phone login
+(today anyone can log in as any number) and rate-limit the admin login.

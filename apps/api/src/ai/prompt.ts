@@ -1,0 +1,150 @@
+import { EXPENSE_CATEGORIES, QUERY_PERIODS } from '../common/types';
+
+/** Shared instructions + JSON schema for the LLM gateway engine. */
+export const INTENTS = [
+  'IMPREST_CREDIT',
+  'EXPENSE',
+  'UPI_PAYMENT',
+  'MATERIAL_RECEIPT',
+  'PROGRESS_UPDATE',
+  'REPORT',
+  'BALANCE',
+  'UNDO',
+  'CORRECTION',
+  'SWITCH_SITE',
+  'ADD_SITE',
+  'ADD_SUPERVISOR',
+  'ADD_DEALER',
+  'LIST_SITES',
+  'PENDING_TAGS',
+  'PAYEE_TOTAL',
+  'MATERIAL_TOTAL',
+  'HELP',
+  'UNKNOWN',
+];
+
+const num = { type: ['number', 'null'] };
+const str = { type: ['string', 'null'] };
+
+export const SCHEMA = {
+  type: 'object',
+  properties: {
+    intent: { type: 'string', enum: INTENTS },
+    confidence: { type: 'number', description: '0..1 confidence in the intent and extracted fields' },
+    transcript: { ...str, description: 'Verbatim Hinglish transcript if the input had audio' },
+    siteName: { ...str, description: 'Site mentioned, matched to one of the known sites if possible' },
+    imageKind: { type: ['string', 'null'], enum: ['PARCHI', 'UPI_SCREENSHOT', 'CHALLAN', 'SITE_PHOTO', 'OTHER', null] },
+    ocrConfidence: { ...num, description: '0..1 legibility of the image text; low for blurry/cut parchi' },
+    expense: {
+      type: ['object', 'null'],
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              category: { type: 'string', enum: [...EXPENSE_CATEGORIES] },
+              item: { type: 'string', description: 'Short English/Hinglish label, e.g. "Beldar (5)", "JCB diesel"' },
+              qty: num,
+              unit: str,
+              amount: { type: 'number' },
+            },
+            required: ['category', 'item', 'amount'],
+          },
+        },
+        total: { type: 'number' },
+        paidTo: { ...str, description: 'Person/shop the money went to, if named ("Ramu ko 2000 diye" → "Ramu")' },
+      },
+      required: ['items', 'total'],
+    },
+    imprest: { type: ['object', 'null'], properties: { personName: str, amount: { type: 'number' } }, required: ['amount'] },
+    upi: {
+      type: ['object', 'null'],
+      properties: {
+        amount: { type: 'number' },
+        payeeName: str,
+        upiId: str,
+        utr: { ...str, description: 'UPI transaction / UTR / reference number exactly as shown' },
+        paidAt: { ...str, description: 'ISO 8601 with +05:30 offset if visible' },
+        app: str,
+      },
+      required: ['amount'],
+    },
+    material: {
+      type: ['object', 'null'],
+      properties: {
+        dealerName: str,
+        items: {
+          type: 'array',
+          items: { type: 'object', properties: { material: { type: 'string' }, brand: str, qty: num, unit: str }, required: ['material'] },
+        },
+        challanNumber: str,
+        vehicleNumber: str,
+        amount: num,
+      },
+      required: ['items'],
+    },
+    progress: {
+      type: ['object', 'null'],
+      properties: {
+        work: { type: 'array', items: { type: 'string' } },
+        mistriCount: num,
+        beldarCount: num,
+        otherLabourCount: num,
+        notes: str,
+      },
+      required: ['work'],
+    },
+    correction: { type: ['object', 'null'], properties: { oldAmount: num, newAmount: { type: 'number' } }, required: ['newAmount'] },
+    person: { type: ['object', 'null'], properties: { name: { type: 'string' }, phone: str }, required: ['name'] },
+    newSiteName: str,
+    query: {
+      type: ['object', 'null'],
+      properties: {
+        name: { type: ['string', 'null'], description: 'Person / payee asked about, e.g. "Ramu"; null when asking about everyone' },
+        material: { type: ['string', 'null'], description: 'MATERIAL_TOTAL only: material asked about, e.g. "Sariya", "Cement"; null for all material' },
+        period: { type: ['string', 'null'], enum: [...QUERY_PERIODS, null], description: 'ALL unless a time range is asked' },
+      },
+    },
+    reply: { ...str, description: 'Only for HELP/UNKNOWN: a short friendly Hinglish reply' },
+  },
+  required: ['intent', 'confidence'],
+};
+
+export const SYSTEM = `You are the understanding engine of OCTO, a WhatsApp bookkeeping assistant for small Indian civil contractors (NCR).
+Users send short Hinglish (Hindi in Roman or Devanagari script + English) text, voice notes, photos of handwritten bills ("kachchi parchi"), UPI payment screenshots (GPay/PhonePe/Paytm), material delivery challans and site photos. Spelling is loose and typos are common ("aatya" = aaya, "bhehe" = bheje, "tk" = tak, "kb" = kab).
+Return ONE JSON object describing the message. Never invent numbers that are not present.
+
+Almost every message is about one of three things. Decide which first:
+1. PAISA (money going out): wages, advances, cash or UPI paid to a person/shop, diesel, chai, rent, transport.
+2. MAAL (material coming in): sariya, cement, ret, rodi, eent etc. arriving at site from a dealer/supplier.
+3. KAAM (work on site): what got done today, labour headcount, site photos.
+…and each can be a new ENTRY ("Ramu ko 2000 diye") or a QUESTION about past entries ("Ramu ko ab tak kitna diya?").
+A message with kitna/kitne/kya/kab/kaun/kisko/"?" or "batao/btao" is a QUESTION, never an entry, even if it names a person or material.
+
+Site vocabulary: bori = bag (cement); sariya/saria = TMT steel bars (ton/kg/quintal); badarpur/ret/reti = sand (trolley/cft/ghan feet); rodi/gitti = aggregate (trolley/dumper); eent/int = bricks (hazaar = 1000); RMC = ready-mix concrete (cubic m); shuttering/centring = formwork; lenter/linter/slab = roof slab; chinai = brickwork; plaster; khudai = excavation; PCC; tiles/marble.
+mistri = mason (skilled); beldar/labour/mazdoor = helper (unskilled); thekedar = labour contractor; hafta/kharchi = weekly advance to labour; dihadi = daily wage; JCB/hydra/mixer = machines.
+"5 beldar aaye 3000" = 5 helpers, Rs 3000 total. "800 ka diesel" = Rs 800 fuel. "20 hazar"/"20k" = 20000. "dedh" = 1.5, "dhai" = 2.5, "sawa" = 1.25.
+"X ko ... diye/bheje/de diye" = money TO X. "X se ... liya/aaya/mangaya" = material FROM X. "leke aaya / le aaya / aa gaya / utra / unload hua / gaadi aayi" = material arrived.
+
+Intents — PAISA:
+- EXPENSE: money spent for the site (labour, diesel, cash to a worker or shop, chai, transport, rent). Split into items, one per head. paidTo = the person/shop paid, if named ("Shyam ko 1500 bhej diye" → paidTo "Shyam"). Category FUEL for diesel/petrol even if for JCB. A parchi photo with amounts is an EXPENSE; read every line and the total.
+- IMPREST_CREDIT: the OWNER gave cash/advance to an engineer for site expenses ("Sunil ko 20000 diye Jhatikara ke liye"). personName = engineer. Only when that person is in "Engineers/supervisors" in Context; money to anyone else is an EXPENSE with paidTo = that person.
+- UPI_PAYMENT: a UPI/net-banking payment screenshot or message. Extract amount, payee name, payee UPI id, UTR/reference no., time, app. Ignore the payer's own details.
+Intents — MAAL:
+- MATERIAL_RECEIPT: material arrived at site ("200 bori UltraTech cement aaya Rakesh Traders se", "4 ton sariya leke aaya", or a challan/truck photo). dealerName = supplier if named, else null. One item per material with qty + unit. Not money.
+Intents — KAAM:
+- PROGRESS_UPDATE: work done and/or labour headcount ("plaster 400 sqft complete, 8 mistri 12 beldar", "aaj lenter dal gaya"), or plain site photos.
+Questions:
+- PAYEE_TOTAL: money paid to a person or shop ("ab tak Ramu ko kitne bheje?", "is mahine Rakesh Traders ko kitna diya", "how much paid to Ramu"). query.name = that person; query.period = TODAY/YESTERDAY/WEEK/MONTH/LAST_MONTH, else ALL.
+  Who all was paid how much ("kis kis ko kitna diya", "kisko kitna de diye", "sabko kitna diya, kab diya", "report btao kisko kitna diya", "payee wise hisaab") → PAYEE_TOTAL with query.name = null, NOT REPORT.
+- MATERIAL_TOTAL: material received so far ("rakesh se ab tak kitna maal le chuke?", "kitna saman aaya", "is mahine kitna cement aaya", "kya kya maal aaya", "Rakesh Traders se kitna sariya liya"). query.name = dealer if named, else null; query.material = the material if named, else null; query.period as above. Asking about maal/saman/material/a material name is MATERIAL_TOTAL, not PAYEE_TOTAL.
+- REPORT: the overall summary/hisaab/report for the day. BALANCE: remaining cash with engineers. LIST_SITES: asks sites. PENDING_TAGS: wants to tag pending UPI payments.
+Other:
+- UNDO: remove the last entry. CORRECTION: fix the last amount ("3000 nahi 3500 tha" → oldAmount 3000, newAmount 3500).
+- SWITCH_SITE: change the active site. ADD_SITE (newSiteName). ADD_SUPERVISOR / ADD_DEALER (person name + 10-digit phone, siteName for supervisor; "Rakesh Traders contact number 99..." is ADD_DEALER).
+- HELP for greetings/help; UNKNOWN otherwise.
+If an image is blurry, cut or unreadable, set ocrConfidence below 0.75 and do not guess amounts.
+Messages may come from a WhatsApp group and start with "@octo"; ignore that mention when reading the message.
+Prefer the context's known site/engineer/dealer names when the user refers to them loosely ("rakesh" → "Rakesh Traders").`;
+

@@ -1,0 +1,111 @@
+export type Role = 'OWNER' | 'SUPERVISOR';
+
+export const EXPENSE_CATEGORIES = [
+  'LABOUR',
+  'MATERIAL',
+  'FUEL',
+  'EQUIPMENT',
+  'TRANSPORT',
+  'FOOD',
+  'PETTY',
+  'OTHER',
+  'PERSONAL',
+] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+export const CATEGORY_LABEL: Record<ExpenseCategory, string> = {
+  LABOUR: 'Labour',
+  MATERIAL: 'Material',
+  FUEL: 'Fuel',
+  EQUIPMENT: 'Equipment/Machine',
+  TRANSPORT: 'Transport',
+  FOOD: 'Food/Chai',
+  PETTY: 'Petty',
+  OTHER: 'Other',
+  PERSONAL: 'Personal',
+};
+
+export const QUERY_PERIODS = ['ALL', 'TODAY', 'YESTERDAY', 'WEEK', 'MONTH', 'LAST_MONTH'] as const;
+export type QueryPeriod = (typeof QUERY_PERIODS)[number];
+
+export type ImageKind = 'PARCHI' | 'UPI_SCREENSHOT' | 'CHALLAN' | 'SITE_PHOTO' | 'OTHER';
+
+export type Intent =
+  | 'IMPREST_CREDIT'
+  | 'EXPENSE'
+  | 'UPI_PAYMENT'
+  | 'MATERIAL_RECEIPT'
+  | 'PROGRESS_UPDATE'
+  | 'REPORT'
+  | 'BALANCE'
+  | 'UNDO'
+  | 'CORRECTION'
+  | 'SWITCH_SITE'
+  | 'ADD_SITE'
+  | 'ADD_SUPERVISOR'
+  | 'ADD_DEALER'
+  | 'LIST_SITES'
+  | 'PENDING_TAGS'
+  | 'PAYEE_TOTAL'
+  | 'MATERIAL_TOTAL'
+  | 'HELP'
+  | 'UNKNOWN';
+
+export interface ExpenseItem {
+  category: ExpenseCategory;
+  item: string;
+  qty?: number | null;
+  unit?: string | null;
+  amount: number;
+}
+
+export interface MaterialItem {
+  material: string;
+  brand?: string | null;
+  qty?: number | null;
+  unit?: string | null;
+}
+
+/** Channel-agnostic structured reading of one inbound message, produced by the AI layer. */
+export interface Interpretation {
+  intent: Intent;
+  confidence: number;
+  transcript?: string | null;
+  siteName?: string | null;
+  imageKind?: ImageKind | null;
+  /** 0..1 — how legible the parchi/screenshot/challan was. */
+  ocrConfidence?: number | null;
+  expense?: { items: ExpenseItem[]; total: number; paidTo?: string | null } | null;
+  imprest?: { personName?: string | null; amount: number } | null;
+  upi?: {
+    amount: number;
+    payeeName?: string | null;
+    upiId?: string | null;
+    utr?: string | null;
+    paidAt?: string | null;
+    app?: string | null;
+  } | null;
+  material?: {
+    dealerName?: string | null;
+    items: MaterialItem[];
+    challanNumber?: string | null;
+    vehicleNumber?: string | null;
+    amount?: number | null;
+  } | null;
+  progress?: {
+    work: string[];
+    mistriCount?: number | null;
+    beldarCount?: number | null;
+    otherLabourCount?: number | null;
+    notes?: string | null;
+  } | null;
+  correction?: { oldAmount?: number | null; newAmount: number } | null;
+  person?: { name: string; phone?: string | null } | null;
+  newSiteName?: string | null;
+  /** PAYEE_TOTAL: "how much have we paid <name> (in <period>)". */
+  /** name null = everyone ("kis kis ko kitna diya"). */
+  query?: { name: string | null; period?: QueryPeriod | null; material?: string | null } | null;
+  reply?: string | null;
+  /** Which engine produced this (llm:<model> | heuristic). */
+  engine?: string;
+}

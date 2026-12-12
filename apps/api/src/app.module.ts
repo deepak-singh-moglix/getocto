@@ -1,0 +1,87 @@
+import { Module, OnModuleInit } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { MongooseModule } from '@nestjs/mongoose';
+import { ScheduleModule } from '@nestjs/schedule';
+import { ServeStaticModule } from '@nestjs/serve-static';
+import { join } from 'path';
+import { AiService } from './ai/ai.service';
+import { AuthController } from './auth/auth.controller';
+import { AuthService } from './auth/auth.service';
+import { WebChannelAdapter } from './channels/web/web.adapter';
+import { WebChannelController } from './channels/web/web.controller';
+import { WhatsAppAdapter } from './channels/whatsapp/whatsapp.adapter';
+import { WhatsAppController } from './channels/whatsapp/whatsapp.controller';
+import { findRepoRoot } from './common/util';
+import { DirectoryService } from './core/directory.service';
+import { EventsService } from './core/events.service';
+import { GroupService } from './core/group.service';
+import { LedgerService } from './core/ledger.service';
+import { MediaService } from './core/media.service';
+import { MessagingService } from './core/messaging.service';
+import { DevController } from './dev/dev.controller';
+import { AdminFlow } from './flows/admin.flow';
+import { ExpenseFlow } from './flows/expense.flow';
+import { GuardService } from './flows/guard.service';
+import { MaterialFlow } from './flows/material.flow';
+import { ProgressFlow } from './flows/progress.flow';
+import { QueryFlow } from './flows/query.flow';
+import { ReportFlow } from './flows/report.flow';
+import { ReportService } from './flows/report.service';
+import { RouterService } from './flows/router.service';
+import { SchedulerService } from './flows/scheduler.service';
+import { SiteResolver } from './flows/site.resolver';
+import { UpiFlow } from './flows/upi.flow';
+import { MODELS } from './schemas';
+
+const ROOT = findRepoRoot();
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, envFilePath: [join(ROOT, '.env')] }),
+    MongooseModule.forRootAsync({ useFactory: () => ({ uri: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/octo' }) }),
+    MongooseModule.forFeature(MODELS),
+    ScheduleModule.forRoot(),
+    // Single process: the built Angular app is served by Nest; /api stays with the controllers.
+    ServeStaticModule.forRoot({
+      rootPath: join(ROOT, 'apps/web/dist/web/browser'),
+      exclude: ['/api/{*path}'],
+    }),
+  ],
+  controllers: [AuthController, WebChannelController, WhatsAppController, DevController],
+  providers: [
+    AuthService,
+    EventsService,
+    MediaService,
+    MessagingService,
+    DirectoryService,
+    GroupService,
+    LedgerService,
+    AiService,
+    WebChannelAdapter,
+    WhatsAppAdapter,
+    SiteResolver,
+    GuardService,
+    AdminFlow,
+    ExpenseFlow,
+    UpiFlow,
+    MaterialFlow,
+    ProgressFlow,
+    ReportService,
+    ReportFlow,
+    QueryFlow,
+    RouterService,
+    SchedulerService,
+  ],
+})
+export class AppModule implements OnModuleInit {
+  constructor(
+    private readonly messaging: MessagingService,
+    private readonly web: WebChannelAdapter,
+    private readonly wa: WhatsAppAdapter,
+  ) {}
+
+  onModuleInit() {
+    this.messaging.register(this.web);
+    this.messaging.register(this.wa);
+  }
+}

@@ -1,0 +1,341 @@
+import { ExpenseCategory, ExpenseItem, ImageKind, Interpretation, MaterialItem, QueryPeriod } from '../common/types';
+import { fuzzyPick, titleCase } from '../common/util';
+import { AiContext, AiEngine, AiInput } from './ai.types';
+
+/**
+ * Offline rule-based reader for Hinglish site messages. It handles typed text (and the
+ * browser transcript of a voice note) well enough to exercise every flow without a cloud
+ * model. Images/audio without text need the LLM gateway.
+ */
+
+const CATEGORY_WORDS: [ExpenseCategory, RegExp][] = [
+  ['FUEL', /\b(diesel|petrol|fuel|tel|cng)\b/],
+  ['LABOUR', /\b(beldar|beldaar|mistri|mistry|labour|labor|mazdoor|majdoor|karigar|helper|mason|hafta|kharchi|dihadi|dihari|carpenter|painter|plumber|electrician|welder|tiler|chowkidar|guard)\b/],
+  ['EQUIPMENT', /\b(jcb|mixer|machine|kiraya|rent|shuttering|vibrator|crane|hydra|tractor|generator|dg set|pump)\b/],
+  ['TRANSPORT', /\b(tempo|truck|bhada|bhaada|freight|transport|auto|rickshaw|loading|unloading|gaadi|gadi|cartage)\b/],
+  ['MATERIAL', /\b(cement|bori|bag|bags|sariya|saria|sarya|tmt|steel|rod|sand|ret|reti|badarpur|rodi|gitti|aggregate|bricks?|eent|int|ient|tiles?|pipe|wire|paint|putty|pvc|nails?|kil|binding|marble|stone|pathar|patthar|plywood|ply|hardware|fittings?|material)\b/],
+  ['FOOD', /\b(chai|tea|nashta|khana|food|paani|water|samosa|lunch)\b/],
+  ['PETTY', /\b(misc|petty|stationery|xerox|recharge|courier|parking|toll)\b/],
+  ['PERSONAL', /\b(personal|ghar|home|family)\b/],
+];
+
+const QTY_UNITS =
+  'bags?|bori|boriyan|boriya|ton|tons|tonne|mt|kg|quintal|qtl|trolley|trolly|trolleys|truck|trucks|cft|brass|pcs|nos|pieces?|piece|ft|feet|rft|sqft|ltr|litres?|liters?|l|beldar|beldaar|mistri|mistry|mazdoor|majdoor|labour|helper|karigar|bundle|bundles|coil|meter|metre|m';
+const QTY_RE = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(${QTY_UNITS})\\b`, 'g');
+
+const FILLER =
+  /\b(aaj|aj|kal|ka|ki|ke|ko|kaa|laga|lagi|lage|liya|liye|diya|diye|de|diye|aaye|aaya|aayi|aye|aya|aai|gaya|gayi|gaye|hua|hui|hue|tha|thi|the|hai|hain|rupaye|rupay|rupees?|rupiya|rs|inr|total|for|the|a|an|of|paid|ne|se|me|mein|par|pe|wala|wali|wale|abhi|bhi|or|aur|and|site)\b/g;
+
+export function preNormalize(raw: string): string {
+  let t = ` ${raw.toLowerCase()} `;
+  t = t.replace(/@\s?octo\b/g, ' ');
+  t = t.replace(/₹\s*/g, ' rs ');
+  t = t.replace(/(\d),(?=\d)/g, '$1');
+  t = t.replace(/(\d+(?:\.\d+)?)\s*(lakh|lac|lakhs)\b/g, (_, n) => String(Math.round(parseFloat(n) * 100000)));
+  t = t.replace(/(\d+(?:\.\d+)?)\s*(k|hazar|hazaar|hajar|hajaar|thousand)\b/g, (_, n) => String(Math.round(parseFloat(n) * 1000)));
+  t = t.replace(/\bsau\b/g, '100');
+  return t.replace(/\s+/g, ' ');
+}
+
+/** Amounts in a clause: numbers with a money marker, else the largest bare number. */
+function amountsIn(clause: string): number[] {
+  const marked: number[] = [];
+  const re = /(?:rs\.?|inr)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:\/-|rs\b|rupaye|rupay|rupees?|rupiya|ka\b|ki\b|ke\b|kaa\b)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(clause))) marked.push(parseFloat(m[1] ?? m[2]));
+  if (marked.length) return marked;
+  const quantities = new Set<string>();
+  for (const q of clause.matchAll(QTY_RE)) quantities.add(q[1]);
+  const bare = [...clause.matchAll(/\b(\d+(?:\.\d+)?)\b/g)]
+    .map((x) => x[1])
+    .filter((n) => !quantities.has(n) && n.length < 10)
+    .map(Number)
+    .filter((n) => n >= 50);
+  return bare.length ? [Math.max(...bare)] : [];
+}
+
+function categoryOf(text: string): ExpenseCategory {
+  for (const [cat, re] of CATEGORY_WORDS) if (re.test(text)) return cat;
+  return 'OTHER';
+}
+
+function cleanItem(clause: string): string {
+  const s = clause
+    .replace(/(?:rs\.?|inr)\s*\d+(?:\.\d+)?/g, ' ')
+    .replace(/\d+(?:\.\d+)?/g, ' ')
+    .replace(FILLER, ' ')
+    .replace(/[^a-z\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return titleCase(s || 'Misc');
+}
+
+function splitClauses(t: string): string[] {
+  return t
+    .split(/\b(?:aur|and|plus|tatha|also)\b|[,;+\n]|\.\s/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function parseExpense(t: string): Interpretation['expense'] {
+  const items: ExpenseItem[] = [];
+  for (const clause of splitClauses(t)) {
+    const amts = amountsIn(clause);
+    if (!amts.length) continue;
+    const q = [...clause.matchAll(QTY_RE)][0];
+    items.push({
+      category: categoryOf(clause),
+      item: cleanItem(clause),
+      qty: q ? parseFloat(q[1]) : null,
+      unit: q ? q[2] : null,
+      amount: amts.reduce((a, b) => a + b, 0),
+    });
+  }
+  if (!items.length) {
+    const amts = amountsIn(t);
+    if (!amts.length) return null;
+    items.push({ category: categoryOf(t), item: cleanItem(t), amount: amts[0] });
+  }
+  return { items, total: items.reduce((a, b) => a + b.amount, 0) };
+}
+
+function parseMaterial(t: string, dealers: string[]): Interpretation['material'] {
+  let dealerName: string | null = fuzzyPick(t, dealers, (d) => [d]) ?? null;
+  if (dealerName && !new RegExp(dealerName.split(' ')[0], 'i').test(t)) dealerName = null;
+  let body = t;
+  const se = t.match(/(?:aaya|aya|aayi|aai|aa gaya|aa gayi|aagya|aagyi|received|delivered|aaye|utra|utri|aayi hai|aaya hai)\s+(.+?)\s+(?:se|say|sey)\b/);
+  const from = t.match(/\bfrom\s+(.+?)(?=\s+(?:aaya|aya|aayi|aai|received|delivered|today|aaj|challan|truck|vehicle|$)|[,.]|$)/);
+  const seBefore = t.match(/\b([a-z][a-z .&]{2,40}?)\s+(?:se|say|sey)\s+(?:\d|aaya|aya|aayi|aai|aa\b)/);
+  const raw = (se?.[1] ?? from?.[1] ?? seBefore?.[1])?.trim();
+  if (raw) {
+    if (!dealerName) dealerName = titleCase(raw.replace(FILLER, ' ').replace(/\s+/g, ' ').trim());
+    body = t.replace(raw, ' ');
+  }
+  const challan = t.match(/challan\s*(?:no\.?|number|#)?\s*([a-z0-9\-/]+)/);
+  const vehicle = t.match(/\b([a-z]{2}\s?\d{1,2}\s?[a-z]{1,3}\s?\d{3,4})\b/);
+  const items: MaterialItem[] = [];
+  for (const clause of splitClauses(body)) {
+    const q = clause.match(/(\d+(?:\.\d+)?)\s*(bags?|bori|boriyan|boriya|ton|tons|tonne|mt|kg|quintal|qtl|trolley|trolly|truck|cft|brass|pcs|nos|pieces?|ft|feet|bundles?|coil|ltr)?\b/);
+    if (!q) continue;
+    const material = clause
+      .replace(q[0], ' ')
+      .replace(/\b(aaya|aya|aayi|aai|aa|gaya|gayi|received|delivered|aaye|hai|se|say|from|challan|site|par|pe|me|mein|aaj)\b/g, ' ')
+      .replace(/[^a-z\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!material) continue;
+    items.push({ material: titleCase(material), qty: parseFloat(q[1]), unit: q[2] ?? null });
+  }
+  if (!items.length) return null;
+  return { dealerName, items, challanNumber: challan?.[1]?.toUpperCase() ?? null, vehicleNumber: vehicle?.[1]?.toUpperCase().replace(/\s/g, '') ?? null };
+}
+
+function parseProgress(t: string): Interpretation['progress'] {
+  const mistri = t.match(/(\d+)\s*(?:mistri|mistry|mason|karigar|raj ?mistri)/);
+  const beldar = t.match(/(\d+)\s*(?:beldar|beldaar|helper|mazdoor|majdoor|labour|labor)/);
+  const other = t.match(/(\d+)\s*(?:carpenter|painter|plumber|electrician|welder|other)/);
+  const work = splitClauses(
+    t
+      .replace(/(\d+)\s*(?:mistri|mistry|mason|karigar|raj ?mistri|beldar|beldaar|helper|mazdoor|majdoor|labour|labor|carpenter|painter|plumber|electrician|welder)/g, ' ')
+      .replace(/\btotal\b|\blabour count\b|\baaj\b|\baaj ka kaam\b/g, ' '),
+  )
+    .map((s) => s.replace(/\s+/g, ' ').trim())
+    .filter((s) => s.length > 3)
+    .map((s) => s[0].toUpperCase() + s.slice(1));
+  return {
+    work,
+    mistriCount: mistri ? +mistri[1] : null,
+    beldarCount: beldar ? +beldar[1] : null,
+    otherLabourCount: other ? +other[1] : null,
+  };
+}
+
+function parseUpi(raw: string, t: string): Interpretation['upi'] {
+  const utr = t.match(/\b(\d{12})\b/)?.[1] ?? t.match(/(?:utr|ref(?:erence)?|txn)\s*(?:no\.?|id|:)?\s*([a-z0-9]{10,22})/)?.[1] ?? null;
+  const upiId = raw.match(/\b([a-zA-Z0-9.\-_]{2,})@([a-zA-Z]{2,})\b/)?.[0]?.toLowerCase() ?? null;
+  const app = t.match(/\b(gpay|google pay|phonepe|phone pe|paytm|bhim|cred|amazon pay)\b/)?.[1] ?? null;
+  const withoutUtr = utr ? t.replace(utr, ' ') : t;
+  const amt = amountsIn(withoutUtr.replace(/[a-z0-9.\-_]+@[a-z]+/g, ' '));
+  const payee =
+    raw.match(/(?:paid to|sent to|to)\s+([A-Za-z][A-Za-z .]{1,40}?)(?=\s+(?:upi|utr|rs|₹|via|on|ref|\d)|\s*[,(]|\s+[a-zA-Z0-9.\-_]+@|$)/i)?.[1] ??
+    raw.match(/([A-Za-z][A-Za-z .]{1,40}?)\s+ko\s+(?:rs|₹|\d)/i)?.[1] ??
+    null;
+  if (!amt.length) return null;
+  return { amount: amt[0], payeeName: payee ? titleCase(payee.trim()) : null, upiId, utr, app, paidAt: null };
+}
+
+const NOT_A_NAME = new Set(
+  'ab tak tk abhi aaj kal total kul is iss pichle pichhle last this mahine mahina month hafte hafta week ne maine humne hamne log sab sabko kis kisko kisne usko unko isko mujhe hume kitna kitne kitni how much paid sent to the'.split(' '),
+);
+
+const MATERIAL_WORDS: [string, RegExp][] = [
+  ['Sariya', /\b(sariya|saria|sarya|steel|tmt)\b/],
+  ['Cement', /\b(cement|bori)\b/],
+  ['Ret', /\b(ret|reti|badarpur|sand)\b/],
+  ['Rodi', /\b(rodi|gitti|aggregate)\b/],
+  ['Eent', /\b(eent|int|inte|brick|bricks)\b/],
+  ['Tiles', /\b(tile|tiles|marble)\b/],
+];
+
+/** "rakesh se ab tak kitna maal liya?" / "is mahine kitna cement aaya" → { name, material, period }. */
+function parseMaterialQuery(t: string): Interpretation['query'] {
+  const asks = /\b(kitna|kitne|kitni|kya kya|how much|total|kul)\b/.test(t) || /\?/.test(t);
+  const material = MATERIAL_WORDS.find(([, re]) => re.test(t))?.[0] ?? null;
+  const goods = material || /\b(maal|mal|saman|samaan|material|goods)\b/.test(t);
+  const came = /\b(aaya|aaye|aayi|aya|aye|liya|liye|li|le chuke|le chuka|le liya|mangaya|mangwaya|mila|mile|received|delivery|deliver)\b/.test(t);
+  if (!asks || !goods || !came) return null;
+  const dealerRaw = t.match(/([a-z][a-z .&]{1,40}?)\s+se\b/)?.[1];
+  const words = (dealerRaw ?? '').split(/\s+/).filter((w) => w && !NOT_A_NAME.has(w) && !MATERIAL_WORDS.some(([, re]) => re.test(w)) && !/^(maal|mal|saman|samaan|material)$/.test(w));
+  return { name: words.length ? titleCase(words.slice(-3).join(' ')) : null, material, period: periodOf(t) };
+}
+
+/** "ab tak Ramu ko kitne bheje?" / "how much paid to Ramu this month" → { name, period }. */
+function parsePayeeQuery(t: string): Interpretation['query'] {
+  const asks = /\b(kitna|kitne|kitni|kitnaa|how much|total|kul)\b/.test(t) || /\b(ka|ki|ke) (hisaab|hisab|total)\b/.test(t);
+  const paidVerb = /\b(diya|diye|di|dia|de|chuka|chuke|chuki|bheja|bheje|bheji|bhej|bheje|paid|pay|payment|gaya|gaye|gya|gye|gyi|sent|mila|mile|hisaab|hisab|total)\b/.test(t);
+  if (!asks || !paidVerb) return null;
+  // "kis kis ko kitna diya" / "sabko kitna diya": everyone, payee by payee.
+  if (/\b(kis kis|kis-kis|kisko|kisku|kis ko|sabko|sab ko|sabka|who all|everyone|payee wise|naam wise)\b/.test(t)) return { name: null, period: periodOf(t) };
+  const clean = (raw?: string) => {
+    const words = (raw ?? '').replace(/[^a-z .&]/g, ' ').split(/\s+/).filter((w) => w && !NOT_A_NAME.has(w));
+    return words.length ? titleCase(words.slice(-3).join(' ')) : null;
+  };
+  const name =
+    clean(t.match(/([a-z][a-z .&]{1,40}?)\s+(?:ko|ku)\b/)?.[1]) ??
+    clean(t.match(/\b(?:paid to|sent to|given to|to)\s+([a-z][a-z .&]{1,40}?)(?=\s+(?:so far|till|this|last|in|today|yesterday|ab)|\s*[?.!]|\s*$)/)?.[1]) ??
+    clean(t.match(/([a-z][a-z .&]{1,40}?)\s+(?:ka|ki|ke)\s+(?:hisaab|hisab|total)\b/)?.[1]);
+  if (!name) return null;
+  return { name, period: periodOf(t) };
+}
+
+function periodOf(t: string): QueryPeriod {
+  if (/\b(aaj|today)\b/.test(t)) return 'TODAY';
+  if (/\b(kal|yesterday)\b/.test(t)) return 'YESTERDAY';
+  if (/\b(pichle|pichhle|last) (mahine|month)\b/.test(t)) return 'LAST_MONTH';
+  if (/\b(is|iss|this) (mahine|month)\b|\bmonth\b/.test(t)) return 'MONTH';
+  if (/\b(is|iss|this) (hafte|week)\b|\bweek\b/.test(t)) return 'WEEK';
+  return 'ALL';
+}
+
+/** "Ramu ko 2000 diye" → "Ramu": who the money went to, when a name precedes "ko". */
+/** "Raj 8737836035" / "add Raj 87378 36035": just a name and a phone number. */
+export function bareContact(raw: string): { name: string; phone: string } | null {
+  const m = raw.match(/^\s*(?:add\s+)?([A-Za-z][A-Za-z .]{1,40}?)\s+(\+?[\d\s-]{10,15})\s*$/i);
+  const phone = m?.[2].replace(/\D/g, '') ?? '';
+  return m && phone.length >= 10 ? { name: titleCase(m[1].trim()), phone } : null;
+}
+
+export function paidToOf(t: string): string | null {
+  const m = t.match(/^\s*([a-z][a-z.]*(?: [a-z][a-z.]*)?) (?:ko|ku) (?:rs\s*)?\d/);
+  if (!m) return null;
+  const filler = new RegExp(FILLER.source);
+  const words = m[1].split(' ').filter((w) => !NOT_A_NAME.has(w) && !filler.test(` ${w} `));
+  if (!words.length || CATEGORY_WORDS.some(([, re]) => re.test(words.join(' ')))) return null;
+  return titleCase(words.join(' '));
+}
+
+function imageKindFromCaption(t: string): ImageKind | null {
+  if (/\b(upi|utr|gpay|google pay|phonepe|paytm|bhim|paid to|screenshot|payment)\b/.test(t) || /[a-z0-9.\-_]+@[a-z]{2,}/.test(t)) return 'UPI_SCREENSHOT';
+  if (/\b(challan|bilty|aaya|aayi|aai|delivered|received|truck)\b/.test(t)) return 'CHALLAN';
+  if (/\b(parchi|bill|receipt|rasid|raseed)\b/.test(t)) return 'PARCHI';
+  if (/\b(photo|progress|kaam|work|site photo)\b/.test(t)) return 'SITE_PHOTO';
+  return null;
+}
+
+export class HeuristicEngine implements AiEngine {
+  readonly name = 'heuristic';
+
+  async interpret(input: AiInput, ctx: AiContext): Promise<Interpretation> {
+    const raw = (input.text || input.transcriptHint || '').trim();
+    const hasImage = !!input.images?.length;
+    const base: Interpretation = { intent: 'UNKNOWN', confidence: 0.5, engine: this.name, transcript: input.audio ? input.transcriptHint ?? null : null };
+
+    if (!raw) {
+      if (input.audio) return { ...base, reply: 'NO_TRANSCRIPT' };
+      if (hasImage) return { ...base, imageKind: null, ocrConfidence: 0 };
+      return base;
+    }
+
+    const t = preNormalize(raw);
+    const siteName = ctx.sites.find((s) => new RegExp(`\\b${s.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\b`).test(t)) ?? null;
+    const imageKind = hasImage ? imageKindFromCaption(t) : null;
+    const out = (o: Partial<Interpretation>): Interpretation => ({ ...base, siteName, imageKind, ocrConfidence: hasImage ? 0.9 : null, confidence: 0.8, ...o });
+
+    // Payment questions first: "report btao kisko kitna diya" is a payee breakdown, not the summary.
+    if (!hasImage) {
+      const matQuery = parseMaterialQuery(t);
+      if (matQuery) return out({ intent: 'MATERIAL_TOTAL', query: matQuery });
+      const query = parsePayeeQuery(t);
+      if (query) return out({ intent: 'PAYEE_TOTAL', query });
+    }
+
+    // ── Commands (exact-ish) ──
+    if (/^\s*(undo|cancel last|delete last|galat entry|last entry hatao|hatao)\s*$/.test(t)) return out({ intent: 'UNDO' });
+    if (/^\s*(report|hisaab|hisab|hisaab do|summary|aaj ka hisaab|daily report)\b/.test(t)) return out({ intent: 'REPORT' });
+    if (/^\s*(balance|bal|kitna bacha|bacha|cash balance|imprest)\s*\??\s*$/.test(t)) return out({ intent: 'BALANCE' });
+    if (/^\s*(sites?|meri sites|site list)\s*$/.test(t)) return out({ intent: 'LIST_SITES' });
+    if (/^\s*(pending|untagged|tag|pending tag)\s*$/.test(t)) return out({ intent: 'PENDING_TAGS' });
+    if (/^\s*(help|madad|menu|\?|hi|hello|hey|namaste|namaskar|start)\s*!?\s*$/.test(t)) return out({ intent: 'HELP' });
+
+
+    const corr = t.match(/(\d+(?:\.\d+)?)\s*(?:nahi|nhi|nahin|not|no)\s*,?\s*(\d+(?:\.\d+)?)\s*(?:tha|thi|the|hai|was|hona chahiye|kar do|kardo)?/);
+    if (corr) return out({ intent: 'CORRECTION', correction: { oldAmount: +corr[1], newAmount: +corr[2] } });
+    const corr2 = t.match(/(?:galti|galat|wrong|sahi)\b.*?(\d+(?:\.\d+)?)\s*(?:tha|thi|hai|was)/);
+    if (corr2) return out({ intent: 'CORRECTION', correction: { newAmount: +corr2[1] } });
+
+    const sw = t.match(/^\s*(?:switch site|site switch|site badlo|site change|change site)\s*(.*)$/);
+    if (sw) return out({ intent: 'SWITCH_SITE', siteName: sw[1]?.trim() || siteName });
+
+    const addSite = raw.match(/^\s*(?:add site|new site|naya site|nayi site|site add)\s+(.+)$/i);
+    if (addSite) return out({ intent: 'ADD_SITE', newSiteName: addSite[1].trim() });
+
+    const addSup = raw.match(/^\s*add\s+(?:supervisor|engineer|site engineer|munshi|manager)\s+(.+?)\s+(\+?[\d\s-]{10,15})\s*(.*)$/i);
+    if (addSup)
+      return out({ intent: 'ADD_SUPERVISOR', person: { name: addSup[1].trim(), phone: addSup[2].replace(/\D/g, '') }, siteName: addSup[3]?.trim() || siteName });
+
+    const addDealer = raw.match(/^\s*add\s+(?:dealer|supplier|vendor)\s+(.+?)\s+(\+?[\d\s-]{10,15})\s*$/i);
+    if (addDealer) return out({ intent: 'ADD_DEALER', person: { name: addDealer[1].trim(), phone: addDealer[2].replace(/\D/g, '') } });
+    // Just a name and a number ("Raj 8737836035"): a new contact of unknown kind; the router asks which.
+    const bare = bareContact(raw);
+    if (bare) return out({ intent: 'ADD_DEALER', person: bare });
+
+    // ── UPI screenshot caption / UPI text ──
+    if (imageKind === 'UPI_SCREENSHOT' || /\b(upi|utr|gpay|phonepe|paytm)\b/.test(t)) {
+      const upi = parseUpi(raw, t);
+      if (upi) return out({ intent: 'UPI_PAYMENT', imageKind: hasImage ? 'UPI_SCREENSHOT' : null, upi });
+    }
+
+    // ── Imprest: owner gives cash to an engineer ──
+    if (ctx.role === 'OWNER' && /\b(gave|given|give|diya|diye|de diya|dediya|de diye|bheja|bheje|transfer|imprest|advance)\b/.test(t)) {
+      const person = fuzzyPick(t, ctx.engineers, (e) => [e]);
+      const hit = person && t.includes(person.toLowerCase().split(' ')[0]);
+      const amt = amountsIn(t);
+      if (hit && amt.length) return out({ intent: 'IMPREST_CREDIT', imprest: { personName: person, amount: amt[0] } });
+    }
+
+    // ── Material receipt ──
+    const deliveryVerb = /\b(aaya|aya|aatya|aaye|aayi|aai|aa gaya|aa gayi|aagya|aagyi|leke|le aaya|le aaye|lekar|mangaya|mangwaya|received|delivered|delivery|unload|utra|utri|gaadi aayi)\b/.test(t);
+    const hasMaterialWord = CATEGORY_WORDS.find(([c]) => c === 'MATERIAL')![1].test(t);
+    const hasMoney = amountsIn(t).length > 0 && /(rs|rupaye|rupay|rupees|ka\b|ki\b|ke\b|\/-)/.test(t);
+    if ((deliveryVerb && hasMaterialWord && !hasMoney) || imageKind === 'CHALLAN') {
+      // The site name isn't part of the material ("2 trolley ret aa gayi Jhatikara").
+      const material = parseMaterial(siteName ? t.replace(new RegExp(`\\b${siteName.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\b`), ' ') : t, ctx.dealers);
+      if (material) return out({ intent: 'MATERIAL_RECEIPT', imageKind: hasImage ? 'CHALLAN' : null, material });
+    }
+
+    // ── Progress / labour count ──
+    const progressWords = /\b(kaam|work|complete|completed|ho gaya|ho gayi|hua|plaster|slab|shuttering|brickwork|brick work|chinai|casting|sqft|sq ft|rft|progress|khudai|excavation|pcc|rcc|column|beam|flooring|tiling|labour count)\b/.test(t);
+    const headcount = /(\d+)\s*(mistri|mistry|mason|beldar|beldaar|helper|mazdoor|majdoor|karigar)/.test(t);
+    if ((progressWords || (headcount && !hasMoney)) && !hasMoney) {
+      return out({ intent: 'PROGRESS_UPDATE', imageKind: hasImage ? 'SITE_PHOTO' : null, progress: parseProgress(t) });
+    }
+
+    // ── Expense ──
+    const expense = parseExpense(t);
+    if (expense) expense.paidTo = paidToOf(t);
+    if (expense) return out({ intent: 'EXPENSE', imageKind: hasImage ? (imageKind ?? 'PARCHI') : null, expense });
+
+    if (hasImage && imageKind === 'SITE_PHOTO') return out({ intent: 'PROGRESS_UPDATE', progress: { work: [] } });
+    return out({ intent: 'UNKNOWN', confidence: 0.2 });
+  }
+}

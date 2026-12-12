@@ -1,0 +1,74 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { Types } from 'mongoose';
+import { IST_TZ } from '../common/util';
+import { DirectoryService } from '../core/directory.service';
+import { EventsService } from '../core/events.service';
+import { ProgressFlow } from './progress.flow';
+import { ReportFlow } from './report.flow';
+import { UpiFlow } from './upi.flow';
+
+export type JobName = 'progress-prompt' | 'daily-summary' | 'pending-upi';
+
+/**
+ * Daily jobs in IST. 6 PM: progress prompt to supervisors. 7 PM: unknown-payee question
+ * and the Malik Summary PDF to owners. Each can also be run on demand from the simulator.
+ */
+@Injectable()
+export class SchedulerService {
+  private readonly log = new Logger(SchedulerService.name);
+  private readonly enabled = process.env.SCHEDULER_ENABLED !== 'false';
+
+  constructor(
+    private readonly dir: DirectoryService,
+    private readonly progress: ProgressFlow,
+    private readonly report: ReportFlow,
+    private readonly upi: UpiFlow,
+    private readonly events: EventsService,
+  ) {}
+
+  @Cron('0 18 * * *', { timeZone: IST_TZ, name: 'progress-prompt' })
+  async sixPm() {
+    if (this.enabled) await this.run('progress-prompt');
+  }
+
+  @Cron('0 19 * * *', { timeZone: IST_TZ, name: 'seven-pm' })
+  async sevenPm() {
+    if (!this.enabled) return;
+    await this.run('pending-upi');
+    await this.run('daily-summary');
+  }
+
+  async run(job: JobName, companyId?: string) {
+    const filter: any = companyId ? { _id: new Types.ObjectId(companyId) } : {};
+    const companies = await this.dir.companies.find(filter).lean();
+    let sent = 0;
+    for (const company of companies) {
+      try {
+        if (job === 'progress-prompt') {
+          const sites = await this.dir.sites.find({ companyId: company._id, active: true }).lean();
+          const sups = await this.dir.companySupervisors(company._id);
+          for (const site of sites) {
+            for (const sup of sups.filter((u) => u.siteIds.some((id) => String(id) === String(site._id)))) {
+              await this.progress.promptSupervisor(sup, site);
+              sent++;
+            }
+          }
+        } else {
+          const owner = await this.dir.owner(company._id);
+          if (!owner) continue;
+          if (job === 'pending-upi') sent += (await this.upi.promptNext(owner, { proactive: true })) ? 1 : 0;
+          if (job === 'daily-summary') {
+            await this.report.sendSummary(owner, company, true);
+            sent++;
+          }
+        }
+      } catch (e) {
+        this.log.error(`${job} for ${company.name}: ${e.stack ?? e}`);
+      }
+    }
+    this.log.log(`${job}: ${sent} message(s) across ${companies.length} compan${companies.length === 1 ? 'y' : 'ies'}`);
+    this.events.emit({ type: 'data-changed' });
+    return { job, companies: companies.length, sent };
+  }
+}

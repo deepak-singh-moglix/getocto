@@ -1,0 +1,253 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { GROUP_PREFIX, GroupService, isGroupKey } from '../../core/group.service';
+import { MediaService } from '../../core/media.service';
+import { ChannelAdapter, InboundMessage, OutboundMessage, SendContext } from '../channel.types';
+
+/** Group lifecycle webhook (`group_lifecycle_update`): the result of a create-group call. */
+export interface GroupEvent {
+  type: string;
+  groupId?: string;
+  requestId?: string;
+  subject?: string;
+  inviteLink?: string;
+  error?: string;
+}
+
+/**
+ * WhatsApp Cloud API adapter (Meta Graph API). Enabled when WA_PHONE_NUMBER_ID and
+ * WA_ACCESS_TOKEN are set.
+ *
+ * Groups (Groups API, Official Business Accounts only): sent with recipient_type "group";
+ * inbound group messages carry messages[].group_id. Interactive messages are not supported
+ * in groups, so buttons/lists are sent there as text with the options spelled out.
+ */
+@Injectable()
+export class WhatsAppAdapter implements ChannelAdapter {
+  readonly name = 'whatsapp' as const;
+  private readonly log = new Logger(WhatsAppAdapter.name);
+  private readonly version = process.env.WA_GRAPH_VERSION || 'v23.0';
+  private readonly phoneId = process.env.WA_PHONE_NUMBER_ID;
+  private readonly token = process.env.WA_ACCESS_TOKEN;
+  private readonly uploaded = new Map<string, string>(); // our media id → WA media id
+
+  constructor(
+    private readonly media: MediaService,
+    private readonly groups: GroupService,
+  ) {}
+
+  get enabled() {
+    return !!(this.phoneId && this.token);
+  }
+
+  private url(path: string) {
+    return `https://graph.facebook.com/${this.version}/${path}`;
+  }
+
+  private async graph(path: string, body: any, method: 'POST' | 'GET' = 'POST') {
+    const res = await fetch(this.url(path), {
+      method,
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      ...(method === 'POST' ? { body: JSON.stringify(body) } : {}),
+    });
+    const json: any = await res.json();
+    if (!res.ok) throw new Error(`Graph ${res.status}: ${JSON.stringify(json.error ?? json)}`);
+    return json;
+  }
+
+  /** Uploads our stored media to WhatsApp once and caches the WA media id. */
+  private async waMediaId(mediaId: string): Promise<string> {
+    const cached = this.uploaded.get(mediaId);
+    if (cached) return cached;
+    const m = await this.media.get(mediaId);
+    if (!m) throw new Error(`media ${mediaId} not found`);
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', m.mimeType);
+    form.append('file', new Blob([new Uint8Array(this.media.read(m))], { type: m.mimeType }), m.filename ?? m.storageKey);
+    const res = await fetch(this.url(`${this.phoneId}/media`), { method: 'POST', headers: { Authorization: `Bearer ${this.token}` }, body: form });
+    const json: any = await res.json();
+    if (!res.ok) throw new Error(`media upload ${res.status}: ${JSON.stringify(json)}`);
+    this.uploaded.set(mediaId, json.id);
+    return json.id;
+  }
+
+  async send(to: string, msg: OutboundMessage, _ctx: SendContext) {
+    if (!this.enabled) throw new Error('WhatsApp channel not configured');
+    let base: any = { messaging_product: 'whatsapp', recipient_type: 'individual', to };
+    if (isGroupKey(to)) {
+      const g = await this.groups.byKey(to);
+      if (!g?.externalId) throw new Error(`group ${to.slice(GROUP_PREFIX.length)} has no WhatsApp group id yet`);
+      base = { messaging_product: 'whatsapp', recipient_type: 'group', to: g.externalId };
+      // No buttons/lists in groups: spell the choices out; members answer with "@octo <option>".
+      if (msg.kind === 'buttons' || msg.kind === 'list') {
+        const opts = msg.kind === 'buttons' ? msg.buttons.map((b) => b.title) : msg.sections.flatMap((x) => x.rows.map((r) => r.title));
+        msg = { kind: 'text', text: `${msg.text}\n\n_Options:_ ${opts.join(' · ')}\n_(Reply: @octo ${opts[0]?.toLowerCase() ?? ''})_` };
+      }
+    }
+    let payload: any;
+    switch (msg.kind) {
+      case 'text':
+        payload = { ...base, type: 'text', text: { body: msg.text, preview_url: false } };
+        break;
+      case 'buttons':
+        payload = {
+          ...base,
+          type: 'interactive',
+          interactive: {
+            type: 'button',
+            ...(msg.headerMediaId ? { header: { type: 'image', image: { id: await this.waMediaId(msg.headerMediaId) } } } : {}),
+            body: { text: msg.text.slice(0, 1024) },
+            ...(msg.footer ? { footer: { text: msg.footer.slice(0, 60) } } : {}),
+            action: { buttons: msg.buttons.slice(0, 3).map((b) => ({ type: 'reply', reply: { id: b.id, title: b.title.slice(0, 20) } })) },
+          },
+        };
+        break;
+      case 'list':
+        payload = {
+          ...base,
+          type: 'interactive',
+          interactive: {
+            type: 'list',
+            body: { text: msg.text.slice(0, 4096) },
+            ...(msg.footer ? { footer: { text: msg.footer } } : {}),
+            action: {
+              button: msg.buttonLabel.slice(0, 20),
+              sections: msg.sections.map((s) => ({
+                title: s.title.slice(0, 24),
+                rows: s.rows.slice(0, 10).map((r) => ({ id: r.id, title: r.title.slice(0, 24), description: r.description?.slice(0, 72) })),
+              })),
+            },
+          },
+        };
+        break;
+      case 'image':
+        payload = { ...base, type: 'image', image: { id: await this.waMediaId(msg.mediaId), caption: msg.caption } };
+        break;
+      case 'document':
+        payload = { ...base, type: 'document', document: { id: await this.waMediaId(msg.mediaId), filename: msg.filename, caption: msg.caption } };
+        break;
+      case 'template': {
+        const components: any[] = [];
+        if (msg.headerMediaId && msg.headerType) {
+          const id = await this.waMediaId(msg.headerMediaId);
+          components.push({
+            type: 'header',
+            parameters: [msg.headerType === 'image' ? { type: 'image', image: { id } } : { type: 'document', document: { id, filename: msg.headerFilename } }],
+          });
+        }
+        if (msg.params.length) components.push({ type: 'body', parameters: msg.params.map((p) => ({ type: 'text', text: p })) });
+        msg.buttons?.forEach((b, i) =>
+          components.push({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: b.id }] }),
+        );
+        payload = { ...base, type: 'template', template: { name: msg.name, language: { code: msg.language }, components } };
+        break;
+      }
+    }
+    const res = await this.graph(`${this.phoneId}/messages`, payload);
+    return { externalId: res.messages?.[0]?.id };
+  }
+
+  /** Creates a WhatsApp group owned by the business. The group id arrives later by webhook. */
+  async createGroup(subject: string, description?: string): Promise<{ requestId?: string; raw: any }> {
+    if (!this.enabled) throw new Error('WhatsApp channel not configured');
+    const raw = await this.graph(`${this.phoneId}/groups`, {
+      messaging_product: 'whatsapp',
+      subject: subject.slice(0, 128),
+      ...(description ? { description: description.slice(0, 2048) } : {}),
+      join_approval_mode: 'auto_approve',
+    });
+    return { requestId: raw.request_id ?? raw.id, raw };
+  }
+
+  async inviteLink(groupExternalId: string): Promise<string | null> {
+    const json = await this.graph(`${groupExternalId}/invite_link`, null, 'GET');
+    return json.invite_link ?? null;
+  }
+
+  /** group_lifecycle_update events in a webhook body. */
+  parseGroupEvents(body: any): GroupEvent[] {
+    const out: GroupEvent[] = [];
+    for (const entry of body?.entry ?? []) {
+      for (const change of entry.changes ?? []) {
+        if (change.field !== 'group_lifecycle_update') continue;
+        for (const g of change.value?.groups ?? []) {
+          out.push({
+            type: g.type,
+            groupId: g.group_id,
+            requestId: g.request_id,
+            subject: g.subject,
+            inviteLink: g.invite_link,
+            error: g.errors?.[0]?.message ?? g.errors?.[0]?.title,
+          });
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Downloads inbound media right away: Meta's media URLs expire within minutes. */
+  private async download(mediaId: string): Promise<{ buffer: Buffer; mimeType: string }> {
+    const metaRes = await fetch(this.url(mediaId), { headers: { Authorization: `Bearer ${this.token}` } });
+    const meta: any = await metaRes.json();
+    if (!metaRes.ok) throw new Error(`media meta ${metaRes.status}`);
+    const fileRes = await fetch(meta.url, { headers: { Authorization: `Bearer ${this.token}` } });
+    return { buffer: Buffer.from(await fileRes.arrayBuffer()), mimeType: meta.mime_type };
+  }
+
+  /** Webhook payload → channel-agnostic InboundMessage[]. */
+  async parseWebhook(body: any): Promise<InboundMessage[]> {
+    const out: InboundMessage[] = [];
+    for (const entry of body?.entry ?? []) {
+      for (const change of entry.changes ?? []) {
+        const value = change.value ?? {};
+        const names = new Map<string, string>((value.contacts ?? []).map((c: any) => [c.wa_id, c.profile?.name]));
+        // An @-mention of the business shows up as "@<its number>" in the text.
+        const botNumber = String(value.metadata?.display_phone_number ?? '').replace(/\D/g, '');
+        const mention = botNumber ? new RegExp(`@\\+?${botNumber}\\b`, 'g') : null;
+        for (const m of value.messages ?? []) {
+          if (mention && m.text?.body) m.text.body = m.text.body.replace(mention, '@octo');
+          const base: InboundMessage = {
+            channel: 'whatsapp',
+            externalId: m.id,
+            from: m.from,
+            profileName: names.get(m.from),
+            timestamp: new Date(Number(m.timestamp) * 1000),
+            type: 'unsupported',
+            forwarded: !!m.context?.forwarded,
+            ...(m.group_id ? { group: { externalId: m.group_id } } : {}),
+          };
+          try {
+            switch (m.type) {
+              case 'text':
+                out.push({ ...base, type: 'text', text: m.text?.body });
+                break;
+              case 'image':
+              case 'audio':
+              case 'document': {
+                const media = await this.download(m[m.type].id);
+                out.push({ ...base, type: m.type, text: m[m.type].caption, media: { ...media, filename: m.document?.filename } });
+                break;
+              }
+              case 'interactive': {
+                const r = m.interactive.button_reply ?? m.interactive.list_reply;
+                out.push({ ...base, type: 'interactive', interactive: { id: r.id, title: r.title } });
+                break;
+              }
+              case 'button': // quick-reply on a template
+                out.push({ ...base, type: 'interactive', interactive: { id: m.button.payload, title: m.button.text } });
+                break;
+              case 'location':
+                out.push({ ...base, type: 'location', location: { latitude: m.location.latitude, longitude: m.location.longitude } });
+                break;
+              default:
+                out.push(base);
+            }
+          } catch (e) {
+            this.log.error(`webhook message ${m.id}: ${e.message}`);
+          }
+        }
+      }
+    }
+    return out;
+  }
+}

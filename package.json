@@ -1,0 +1,21 @@
+{
+  "name": "octo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OCTO ConTech - WhatsApp-first AI site ledger for civil contractors",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c green,cyan \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm run start:dev -w @octo/api",
+    "dev:web": "npm run start -w @octo/web",
+    "build": "npm run build -w @octo/web && npm run build -w @octo/api",
+    "start": "npm run start:prod -w @octo/api",
+    "test:e2e": "npm run test:e2e -w @octo/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0"
+  }
+}

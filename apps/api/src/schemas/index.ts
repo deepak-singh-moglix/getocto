@@ -1,0 +1,466 @@
+import { Schema, Types } from 'mongoose';
+
+const ts = { timestamps: true } as const;
+const ObjectId = Schema.Types.ObjectId;
+export type Id = Types.ObjectId;
+
+/* ───────────────────────── Identity ───────────────────────── */
+
+export interface Company {
+  _id: Id;
+  name: string;
+  ownerId: Id;
+  settings: { timezone: string; progressPromptAt: string; summaryAt: string };
+  createdAt: Date;
+}
+export const CompanySchema = new Schema<Company>(
+  {
+    name: { type: String, required: true },
+    ownerId: { type: ObjectId, ref: 'User' },
+    settings: {
+      timezone: { type: String, default: 'Asia/Kolkata' },
+      progressPromptAt: { type: String, default: '18:00' },
+      summaryAt: { type: String, default: '19:00' },
+    },
+  },
+  ts,
+);
+
+export interface Site {
+  _id: Id;
+  companyId: Id;
+  name: string;
+  aliases: string[];
+  active: boolean;
+  createdAt: Date;
+}
+export const SiteSchema = new Schema<Site>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    name: { type: String, required: true },
+    aliases: { type: [String], default: [] },
+    active: { type: Boolean, default: true },
+  },
+  ts,
+);
+
+/** An owner or a site engineer/supervisor. One phone = one user = one company (MVP). */
+export interface User {
+  _id: Id;
+  phone: string;
+  name: string;
+  companyId: Id;
+  role: 'OWNER' | 'SUPERVISOR';
+  siteIds: Id[];
+  active: boolean;
+  createdAt: Date;
+}
+export const UserSchema = new Schema<User>(
+  {
+    phone: { type: String, required: true, unique: true },
+    name: { type: String, required: true },
+    companyId: { type: ObjectId, required: true, index: true },
+    role: { type: String, enum: ['OWNER', 'SUPERVISOR'], required: true },
+    siteIds: { type: [ObjectId], default: [] },
+    active: { type: Boolean, default: true },
+  },
+  ts,
+);
+
+/** Material dealer / supplier. Zero signup: exists per company, keyed by phone. */
+export interface Dealer {
+  _id: Id;
+  companyId: Id;
+  name: string;
+  phone?: string | null;
+  createdAt: Date;
+}
+export const DealerSchema = new Schema<Dealer>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    name: { type: String, required: true },
+    phone: { type: String, default: null, index: true },
+  },
+  ts,
+);
+
+/* ───────────────────────── Conversation ───────────────────────── */
+
+export interface Awaiting {
+  type: string;
+  data?: any;
+  expiresAt?: Date | null;
+  /** Conversation the question was asked in, when not the 1:1 chat (a group key). */
+  conv?: string | null;
+}
+export interface ConversationState {
+  _id: Id;
+  phone: string;
+  channel: string;
+  lastInboundAt?: Date | null;
+  activeSiteId?: Id | null;
+  awaiting?: Awaiting | null;
+  lastAction?: { kind: string; id: string; at: Date } | null;
+}
+export const ConversationStateSchema = new Schema<ConversationState>(
+  {
+    phone: { type: String, required: true, unique: true },
+    channel: { type: String, default: 'web' },
+    lastInboundAt: { type: Date, default: null },
+    activeSiteId: { type: ObjectId, default: null },
+    awaiting: { type: Schema.Types.Mixed, default: null },
+    lastAction: { type: Schema.Types.Mixed, default: null },
+  },
+  ts,
+);
+
+/**
+ * A group chat OCTO is part of (site group: owner + engineers + munshi …). Messages in it are
+ * logged under the conversation key `g:<_id>`; the sender is kept in meta.from.
+ * On WhatsApp the group is created by the business (Groups API) and `externalId` is its id.
+ */
+export interface Group {
+  _id: Id;
+  companyId: Id;
+  name: string;
+  siteId?: Id | null;
+  channel: string;
+  externalId?: string | null;
+  /** WhatsApp: request id of the create call, matched when the group_create webhook arrives. */
+  requestId?: string | null;
+  inviteLink?: string | null;
+  members: string[];
+  createdBy: Id;
+  active: boolean;
+  createdAt: Date;
+}
+export const GroupSchema = new Schema<Group>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    name: { type: String, required: true },
+    siteId: { type: ObjectId, default: null },
+    channel: { type: String, default: 'web' },
+    externalId: { type: String, default: null },
+    requestId: { type: String, default: null },
+    inviteLink: { type: String, default: null },
+    members: { type: [String], default: [], index: true },
+    createdBy: { type: ObjectId, required: true },
+    active: { type: Boolean, default: true },
+  },
+  ts,
+);
+GroupSchema.index({ channel: 1, externalId: 1 }, { unique: true, partialFilterExpression: { externalId: { $type: 'string' } } });
+
+/** Every message in or out, on any channel. The web simulator renders straight from this. */
+export interface MessageLog {
+  _id: Id;
+  /** Conversation key: the user's phone for a 1:1 chat, `g:<groupId>` for a group. */
+  phone: string;
+  direction: 'in' | 'out';
+  channel: string;
+  externalId?: string | null;
+  type: string;
+  text?: string | null;
+  mediaId?: Id | null;
+  payload?: any;
+  status: string;
+  meta?: any;
+  createdAt: Date;
+}
+export const MessageLogSchema = new Schema<MessageLog>(
+  {
+    phone: { type: String, required: true, index: true },
+    direction: { type: String, enum: ['in', 'out'], required: true },
+    channel: { type: String, required: true },
+    externalId: { type: String, default: null },
+    type: { type: String, required: true },
+    text: { type: String, default: null },
+    mediaId: { type: ObjectId, default: null },
+    payload: { type: Schema.Types.Mixed, default: null },
+    status: { type: String, default: 'sent' },
+    meta: { type: Schema.Types.Mixed, default: null },
+  },
+  ts,
+);
+MessageLogSchema.index(
+  { channel: 1, externalId: 1 },
+  { unique: true, partialFilterExpression: { direction: 'in', externalId: { $type: 'string' } } },
+);
+
+export interface Media {
+  _id: Id;
+  companyId?: Id | null;
+  phone: string;
+  mimeType: string;
+  filename?: string | null;
+  size: number;
+  storageKey: string;
+  sha256: string;
+  dhash?: string | null;
+  kind?: string | null;
+  createdAt: Date;
+}
+export const MediaSchema = new Schema<Media>(
+  {
+    companyId: { type: ObjectId, default: null, index: true },
+    phone: { type: String, required: true },
+    mimeType: { type: String, required: true },
+    filename: { type: String, default: null },
+    size: Number,
+    storageKey: { type: String, required: true },
+    sha256: { type: String, index: true },
+    dhash: { type: String, default: null },
+    kind: { type: String, default: null },
+  },
+  ts,
+);
+
+/* ───────────────────────── Ledger ───────────────────────── */
+
+/**
+ * Append-only money ledger.
+ *  - IMPREST: cash handed to an engineer for a site (credits holder's site wallet).
+ *  - EXPENSE: money spent at a site. mode=CASH debits holder's wallet; mode=UPI is bank money.
+ * Corrections never edit amounts: the original is marked REVERSED and a new entry is written.
+ */
+export interface LedgerEntry {
+  _id: Id;
+  companyId: Id;
+  siteId: Id;
+  groupId: string;
+  kind: 'IMPREST' | 'EXPENSE';
+  mode: 'CASH' | 'UPI';
+  holderId?: Id | null;
+  category?: string | null;
+  item?: string | null;
+  qty?: number | null;
+  unit?: string | null;
+  amount: number;
+  paidTo?: string | null;
+  createdBy: Id;
+  sourceMessageId?: Id | null;
+  mediaIds: Id[];
+  upiPaymentId?: Id | null;
+  status: 'ACTIVE' | 'REVERSED';
+  reversedAt?: Date | null;
+  reversedReason?: string | null;
+  replacesGroupId?: string | null;
+  flags: string[];
+  occurredAt: Date;
+  createdAt: Date;
+}
+export const LedgerEntrySchema = new Schema<LedgerEntry>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    siteId: { type: ObjectId, required: true, index: true },
+    groupId: { type: String, required: true, index: true },
+    kind: { type: String, enum: ['IMPREST', 'EXPENSE'], required: true },
+    mode: { type: String, enum: ['CASH', 'UPI'], default: 'CASH' },
+    holderId: { type: ObjectId, default: null, index: true },
+    category: { type: String, default: null },
+    item: { type: String, default: null },
+    qty: { type: Number, default: null },
+    unit: { type: String, default: null },
+    amount: { type: Number, required: true },
+    paidTo: { type: String, default: null },
+    createdBy: { type: ObjectId, required: true },
+    sourceMessageId: { type: ObjectId, default: null },
+    mediaIds: { type: [ObjectId], default: [] },
+    upiPaymentId: { type: ObjectId, default: null },
+    status: { type: String, enum: ['ACTIVE', 'REVERSED'], default: 'ACTIVE' },
+    reversedAt: { type: Date, default: null },
+    reversedReason: { type: String, default: null },
+    replacesGroupId: { type: String, default: null },
+    flags: { type: [String], default: [] },
+    occurredAt: { type: Date, default: () => new Date() },
+  },
+  ts,
+);
+
+export interface Payee {
+  _id: Id;
+  companyId: Id;
+  upiId?: string | null;
+  nameKey: string;
+  name: string;
+  label?: string | null;
+  siteId?: Id | null;
+  category?: string | null;
+  ignore: boolean;
+  createdAt: Date;
+}
+export const PayeeSchema = new Schema<Payee>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    upiId: { type: String, default: null },
+    nameKey: { type: String, required: true },
+    name: { type: String, required: true },
+    label: { type: String, default: null },
+    siteId: { type: ObjectId, default: null },
+    category: { type: String, default: null },
+    ignore: { type: Boolean, default: false },
+  },
+  ts,
+);
+
+export type UpiStatus = 'AUTO_TAGGED' | 'PENDING_TAG' | 'TAGGED' | 'IGNORED' | 'DUPLICATE';
+export interface UpiPayment {
+  _id: Id;
+  companyId: Id;
+  submittedBy: Id;
+  amount: number;
+  payeeName?: string | null;
+  upiId?: string | null;
+  utr?: string | null;
+  app?: string | null;
+  paidAt: Date;
+  mediaId?: Id | null;
+  status: UpiStatus;
+  payeeId?: Id | null;
+  siteId?: Id | null;
+  category?: string | null;
+  ledgerGroupId?: string | null;
+  promptedAt?: Date | null;
+  createdAt: Date;
+}
+export const UpiPaymentSchema = new Schema<UpiPayment>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    submittedBy: { type: ObjectId, required: true },
+    amount: { type: Number, required: true },
+    payeeName: { type: String, default: null },
+    upiId: { type: String, default: null },
+    utr: { type: String, default: null },
+    app: { type: String, default: null },
+    paidAt: { type: Date, default: () => new Date() },
+    mediaId: { type: ObjectId, default: null },
+    status: { type: String, required: true },
+    payeeId: { type: ObjectId, default: null },
+    siteId: { type: ObjectId, default: null },
+    category: { type: String, default: null },
+    ledgerGroupId: { type: String, default: null },
+    promptedAt: { type: Date, default: null },
+  },
+  ts,
+);
+UpiPaymentSchema.index(
+  { companyId: 1, utr: 1 },
+  { unique: true, partialFilterExpression: { utr: { $type: 'string' }, status: { $ne: 'DUPLICATE' } } },
+);
+
+/* ───────────────────────── Materials & progress ───────────────────────── */
+
+export type ReceiptStatus = 'AWAITING_DEALER_PHONE' | 'PENDING_DEALER' | 'VERIFIED' | 'DISPUTED';
+export interface MaterialReceipt {
+  _id: Id;
+  companyId: Id;
+  siteId: Id;
+  dealerId?: Id | null;
+  dealerName: string;
+  items: { material: string; brand?: string | null; qty?: number | null; unit?: string | null }[];
+  challanNumber?: string | null;
+  vehicleNumber?: string | null;
+  amount?: number | null;
+  mediaIds: Id[];
+  loggedBy: Id;
+  status: ReceiptStatus;
+  dealerNotifiedAt?: Date | null;
+  verifiedAt?: Date | null;
+  disputedAt?: Date | null;
+  disputeNote?: string | null;
+  sourceMessageId?: Id | null;
+  createdAt: Date;
+}
+export const MaterialReceiptSchema = new Schema<MaterialReceipt>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    siteId: { type: ObjectId, required: true, index: true },
+    dealerId: { type: ObjectId, default: null },
+    dealerName: { type: String, required: true },
+    items: {
+      type: [new Schema({ material: String, brand: String, qty: Number, unit: String }, { _id: false })],
+      default: [],
+    },
+    challanNumber: { type: String, default: null },
+    vehicleNumber: { type: String, default: null },
+    amount: { type: Number, default: null },
+    mediaIds: { type: [ObjectId], default: [] },
+    loggedBy: { type: ObjectId, required: true },
+    status: { type: String, required: true },
+    dealerNotifiedAt: { type: Date, default: null },
+    verifiedAt: { type: Date, default: null },
+    disputedAt: { type: Date, default: null },
+    disputeNote: { type: String, default: null },
+    sourceMessageId: { type: ObjectId, default: null },
+  },
+  ts,
+);
+
+export interface DailyProgress {
+  _id: Id;
+  companyId: Id;
+  siteId: Id;
+  dateKey: string;
+  work: string[];
+  mistriCount?: number | null;
+  beldarCount?: number | null;
+  otherLabourCount?: number | null;
+  notes: string[];
+  photoIds: Id[];
+  reportedBy: Id[];
+  promptedAt?: Date | null;
+  updatedAt: Date;
+}
+export const DailyProgressSchema = new Schema<DailyProgress>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    siteId: { type: ObjectId, required: true },
+    dateKey: { type: String, required: true },
+    work: { type: [String], default: [] },
+    mistriCount: { type: Number, default: null },
+    beldarCount: { type: Number, default: null },
+    otherLabourCount: { type: Number, default: null },
+    notes: { type: [String], default: [] },
+    photoIds: { type: [ObjectId], default: [] },
+    reportedBy: { type: [ObjectId], default: [] },
+    promptedAt: { type: Date, default: null },
+  },
+  ts,
+);
+DailyProgressSchema.index({ siteId: 1, dateKey: 1 }, { unique: true });
+
+/** Private alerts for the owner (duplicate bill, rate spike, dispute). */
+export interface Alert {
+  _id: Id;
+  companyId: Id;
+  kind: 'DUPLICATE_BILL' | 'DUPLICATE_UTR' | 'RATE_SPIKE' | 'DISPUTE';
+  message: string;
+  refs?: any;
+  createdAt: Date;
+}
+export const AlertSchema = new Schema<Alert>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    kind: { type: String, required: true },
+    message: { type: String, required: true },
+    refs: { type: Schema.Types.Mixed, default: null },
+  },
+  ts,
+);
+
+export const MODELS = [
+  { name: 'Company', schema: CompanySchema },
+  { name: 'Site', schema: SiteSchema },
+  { name: 'User', schema: UserSchema },
+  { name: 'Dealer', schema: DealerSchema },
+  { name: 'ConversationState', schema: ConversationStateSchema },
+  { name: 'Group', schema: GroupSchema },
+  { name: 'MessageLog', schema: MessageLogSchema },
+  { name: 'Media', schema: MediaSchema },
+  { name: 'LedgerEntry', schema: LedgerEntrySchema },
+  { name: 'Payee', schema: PayeeSchema },
+  { name: 'UpiPayment', schema: UpiPaymentSchema },
+  { name: 'MaterialReceipt', schema: MaterialReceiptSchema },
+  { name: 'DailyProgress', schema: DailyProgressSchema },
+  { name: 'Alert', schema: AlertSchema },
+];

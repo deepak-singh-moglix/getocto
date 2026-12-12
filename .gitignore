@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.angular/
+data/
+.env
+*.tsbuildinfo
+
+# Business documents (not code)
+/OCTO_ConTech_MVP_Plan_Final.pdf

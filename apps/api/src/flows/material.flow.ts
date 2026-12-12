@@ -1,0 +1,196 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { Interpretation } from '../common/types';
+import { istTime, normalizePhone, titleCase } from '../common/util';
+import { DirectoryService } from '../core/directory.service';
+import { MediaService } from '../core/media.service';
+import { MessagingService } from '../core/messaging.service';
+import { Dealer, MaterialReceipt } from '../schemas';
+import { GuardService } from './guard.service';
+import { SiteResolver } from './site.resolver';
+import { Turn } from './turn';
+
+export function itemsText(r: Pick<MaterialReceipt, 'items'>): string {
+  return r.items.map((i) => [i.qty, i.unit, i.material].filter((x) => x != null && x !== '').join(' ')).join(', ');
+}
+
+/** Flow B: material receiving and dealer verification (Confirm / Dispute). */
+@Injectable()
+export class MaterialFlow {
+  constructor(
+    @InjectModel('MaterialReceipt') private readonly receipts: Model<MaterialReceipt>,
+    private readonly dir: DirectoryService,
+    private readonly sites: SiteResolver,
+    private readonly messaging: MessagingService,
+    private readonly media: MediaService,
+    private readonly guard: GuardService,
+  ) {}
+
+  async receive(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
+    const m = interp.material;
+    if (!m?.items?.length) {
+      await turn.reply('Kya material aaya? Jaise: "200 bori UltraTech cement aaya Rakesh Traders se" + challan photo');
+      return;
+    }
+    const res = await this.sites.resolve(turn, interp, forcedSiteId);
+    if (!res) return;
+    if (turn.media) await this.media.setMeta(turn.media._id, { kind: 'CHALLAN' });
+
+    let dealer: Dealer | null = null;
+    if (m.dealerName) dealer = (await this.dir.upsertDealer(turn.company._id, m.dealerName)).dealer;
+    const receipt = await this.receipts.create({
+      companyId: turn.company._id,
+      siteId: res.site._id,
+      dealerId: dealer?._id ?? null,
+      dealerName: dealer?.name ?? m.dealerName ?? 'Unknown dealer',
+      items: m.items,
+      challanNumber: m.challanNumber ?? null,
+      vehicleNumber: m.vehicleNumber ?? null,
+      amount: m.amount ?? null,
+      mediaIds: turn.media ? [turn.media._id] : [],
+      loggedBy: turn.user._id,
+      status: dealer?.phone ? 'PENDING_DEALER' : 'AWAITING_DEALER_PHONE',
+      sourceMessageId: turn.logId,
+    });
+    await this.dir.setLastAction(turn.user.phone, 'MATERIAL', String(receipt._id));
+    const line = `📦 *Logged:* ${itemsText(receipt)} from ${receipt.dealerName} · ${res.site.name}`;
+
+    if (!dealer) {
+      await turn.reply(`${line}\nDealer ka naam bhi bata dein (jaise "Rakesh Traders se").`);
+      await this.dir.setAwaiting(turn.user.phone, 'DEALER_NAME', { receiptId: String(receipt._id) }, 60);
+      return;
+    }
+    if (!dealer.phone) {
+      await this.dir.setAwaiting(turn.user.phone, 'DEALER_PHONE', { receiptId: String(receipt._id) }, 120);
+      await turn.reply(`${line}\n${dealer.name} ka WhatsApp number bhejein — unse delivery confirm karwayenge.`);
+      return;
+    }
+    await turn.reply(`${line}\nStatus: ⏳ PENDING_DEALER — ${dealer.name} ko confirm ke liye bheja.`);
+    await this.pingDealer(receipt.toObject(), dealer, res.site.name);
+    if (turn.media) await this.guard.checkDuplicateImage({ ...turn.media, kind: 'CHALLAN' }, turn.user);
+  }
+
+  /** Answer to "Dealer ka naam bhi bata dein": attach the dealer (and number, if given). */
+  async onDealerName(turn: Turn, receiptId: string, name: string, phone: string | null = null) {
+    await this.dir.setAwaiting(turn.user.phone, null);
+    const r = await this.receipts.findById(receiptId);
+    if (!r) return;
+    const { dealer } = await this.dir.upsertDealer(turn.company._id, titleCase(name.replace(/\b(se|from)\b/gi, '').trim()), phone ?? undefined);
+    r.dealerId = dealer._id;
+    r.dealerName = dealer.name;
+    const what = `📦 ${itemsText(r)} → *${dealer.name}*`;
+    if (dealer.phone) {
+      r.status = 'PENDING_DEALER';
+      await r.save();
+      const site = await this.dir.sites.findById(r.siteId).lean();
+      await turn.reply(`${what}\n✅ ${dealer.name} ko delivery confirm ke liye bheja.`);
+      return this.pingDealer(r.toObject(), dealer, site?.name ?? '');
+    }
+    await r.save();
+    await this.dir.setAwaiting(turn.user.phone, 'DEALER_PHONE', { receiptId }, 120);
+    await turn.reply(`${what}\n${dealer.name} ka WhatsApp number bhejein — unse delivery confirm karwayenge. (ya "skip")`);
+  }
+
+  async onDealerPhone(turn: Turn, receiptId: string, text: string) {
+    const digits = (text.match(/\+?\d[\d\s-]{9,14}/)?.[0] ?? '').replace(/\D/g, '');
+    if (digits.length < 10) {
+      await turn.reply('10 digit mobile number bhejein, ya "skip".');
+      return;
+    }
+    await this.dir.setAwaiting(turn.user.phone, null);
+    const r = await this.receipts.findById(receiptId);
+    if (!r) return;
+    const phone = normalizePhone(digits);
+    if (r.dealerId) await this.dir.dealers.updateOne({ _id: r.dealerId }, { $set: { phone } });
+    const dealer = r.dealerId ? await this.dir.dealers.findById(r.dealerId).lean() : (await this.dir.upsertDealer(turn.company._id, r.dealerName, phone)).dealer;
+    r.status = 'PENDING_DEALER';
+    r.dealerId = dealer!._id;
+    await r.save();
+    const site = await this.dir.sites.findById(r.siteId).lean();
+    await turn.reply(`✅ Number save. ${dealer!.name} ko delivery confirm ke liye bheja.`);
+    await this.pingDealer(r.toObject(), dealer!, site?.name ?? '');
+  }
+
+  /** Dealer gets the challan + Confirm / Dispute. Business-initiated → template outside 24h. */
+  async pingDealer(r: MaterialReceipt, dealer: Dealer, siteName: string) {
+    const company = await this.dir.companies.findById(r.companyId).lean();
+    const logger = await this.dir.users.findById(r.loggedBy).lean();
+    const text =
+      `🚚 *Delivery confirm karein*\n${company?.name}: ${siteName} site par aapka maal receive hua:\n` +
+      `*${itemsText(r)}*` +
+      (r.challanNumber ? `\nChallan: ${r.challanNumber}` : '') +
+      (r.vehicleNumber ? `\nGaadi: ${r.vehicleNumber}` : '') +
+      `\nReceived by ${logger?.name ?? 'site'} at ${istTime(r.createdAt ?? new Date())}`;
+    const buttons = [
+      { id: `mat_ok:${r._id}`, title: 'Confirm Delivery' },
+      { id: `mat_dispute:${r._id}`, title: 'Dispute / Wrong Qty' },
+    ];
+    const header = r.mediaIds[0] ? String(r.mediaIds[0]) : undefined;
+    await this.messaging.sendProactive(
+      dealer.phone!,
+      { kind: 'buttons', text, buttons, headerMediaId: header, footer: 'OCTO · zero signup verification' },
+      {
+        kind: 'template',
+        name: 'octo_delivery_confirm',
+        language: 'hi',
+        params: [company?.name ?? '', siteName, itemsText(r), r.challanNumber ?? '-'],
+        preview: text,
+        buttons,
+        headerMediaId: header,
+        headerType: header ? 'image' : undefined,
+      },
+      { receiptId: String(r._id) },
+    );
+    await this.receipts.updateOne({ _id: r._id }, { $set: { dealerNotifiedAt: new Date() } });
+  }
+
+  private async receiptForDealer(phone: string, receiptId: string) {
+    const r = await this.receipts.findById(receiptId).lean();
+    if (!r || !r.dealerId) return null;
+    const dealer = await this.dir.dealers.findOne({ _id: r.dealerId, phone }).lean();
+    return dealer ? { r, dealer } : null;
+  }
+
+  async dealerConfirm(phone: string, receiptId: string) {
+    const found = await this.receiptForDealer(phone, receiptId);
+    if (!found) return this.messaging.send(phone, { kind: 'text', text: 'Ye delivery aapke naam par nahi mili.' });
+    const { r, dealer } = found;
+    if (r.status === 'VERIFIED') return this.messaging.send(phone, { kind: 'text', text: '✅ Ye delivery pehle hi confirm ho chuki hai.' });
+    await this.receipts.updateOne({ _id: r._id }, { $set: { status: 'VERIFIED', verifiedAt: new Date() } });
+    await this.messaging.send(phone, { kind: 'text', text: `🙏 Dhanyavaad! Delivery confirm ho gayi (${itemsText(r)}).` });
+    const site = await this.dir.sites.findById(r.siteId).lean();
+    const msg = `✅ *VERIFIED* — ${dealer.name} ne confirm kiya: ${itemsText(r)} · ${site?.name}`;
+    const supervisor = await this.dir.users.findById(r.loggedBy).lean();
+    if (supervisor)
+      await this.messaging.sendProactive(supervisor.phone, { kind: 'text', text: msg }, {
+        kind: 'template', name: 'octo_delivery_status', language: 'hi', params: [dealer.name, itemsText(r), 'VERIFIED'], preview: msg,
+      });
+  }
+
+  async dealerDispute(phone: string, receiptId: string) {
+    const found = await this.receiptForDealer(phone, receiptId);
+    if (!found) return this.messaging.send(phone, { kind: 'text', text: 'Ye delivery aapke naam par nahi mili.' });
+    const { r, dealer } = found;
+    await this.receipts.updateOne({ _id: r._id }, { $set: { status: 'DISPUTED', disputedAt: new Date() } });
+    await this.dir.setAwaiting(phone, 'DISPUTE_NOTE', { receiptId }, 240);
+    await this.messaging.send(phone, { kind: 'text', text: 'Kya galat hai? Sahi quantity ya note likh ke / bol ke bhejein.' });
+    const site = await this.dir.sites.findById(r.siteId).lean();
+    await this.guard.alertOwner(
+      r.companyId,
+      'DISPUTE',
+      `⚠️ *Delivery dispute* — ${dealer.name} ne ${site?.name} ki entry "${itemsText(r)}" ko galat bataya. Unka note aate hi bhejenge.`,
+      { receiptId },
+    );
+  }
+
+  async dealerNote(phone: string, receiptId: string, note: string) {
+    await this.dir.setAwaiting(phone, null);
+    const found = await this.receiptForDealer(phone, receiptId);
+    if (!found) return;
+    const { r, dealer } = found;
+    await this.receipts.updateOne({ _id: r._id }, { $set: { disputeNote: note } });
+    await this.messaging.send(phone, { kind: 'text', text: '📝 Note Malik tak pahuncha diya. Dhanyavaad.' });
+    await this.guard.alertOwner(r.companyId, 'DISPUTE', `📝 *${dealer.name} ka dispute note:* "${note}"\nEntry: ${itemsText(r)}`, { receiptId });
+  }
+}
