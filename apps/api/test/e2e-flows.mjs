@@ -15,7 +15,8 @@ const ADMIN_PASS = process.env.ADMIN_PASSWORD || dotenv.ADMIN_PASSWORD;
 
 const API = (process.env.API || 'http://localhost:3000') + '/api';
 const OWNER = '919999000001', SUNIL = '919999000002', VIKAS = '919999000003', RAKESH = '919999000004', GUPTA = '919999000006';
-const NAMES = { [OWNER]: 'Harshit (Owner)', [SUNIL]: 'Sunil (Sup)', [VIKAS]: 'Vikas (Sup)', [RAKESH]: 'Rakesh Traders', [GUPTA]: 'Gupta Hardware' };
+const RAJU = '919999000011', MOHIT = '919999000012';
+const NAMES = { [OWNER]: 'Harshit (Owner)', [SUNIL]: 'Sunil (Sup)', [VIKAS]: 'Vikas (Sup)', [RAKESH]: 'Rakesh Traders', [GUPTA]: 'Gupta Hardware', [RAJU]: 'Raju (Plumber)', [MOHIT]: 'Mohit (Sup)' };
 let failures = 0;
 const seen = new Map();
 
@@ -72,14 +73,16 @@ async function flush() {
   }
 }
 
-async function send(phone, { text, interactive, file, transcriptHint, group } = {}) {
+async function send(phone, { text, interactive, file, transcriptHint, group, contact, location } = {}) {
   const fd = new FormData();
+  if (contact) { fd.set('contactName', contact.name); fd.set('contactPhone', contact.phone); }
+  if (location) { fd.set('latitude', String(location.latitude)); fd.set('longitude', String(location.longitude)); }
   if (group) fd.set('groupId', group.slice(2));
   if (text) fd.set('text', text);
   if (transcriptHint) fd.set('transcriptHint', transcriptHint);
   if (interactive) { fd.set('interactiveId', interactive.id); fd.set('interactiveTitle', interactive.title); }
   if (file) fd.set('file', new Blob([file.buf], { type: file.type }), file.name);
-  console.log(`\n${group ? '[group] ' : ''}${NAMES[phone] ?? phone} ▶ ${interactive ? `[tap: ${interactive.title}]` : ''}${file ? `[${file.type}] ` : ''}${text ?? transcriptHint ?? ''}`);
+  console.log(`\n${group ? '[group] ' : ''}${NAMES[phone] ?? phone} ▶ ${interactive ? `[tap: ${interactive.title}]` : ''}${file ? `[${file.type}] ` : ''}${contact ? `[contact card: ${contact.name} ${contact.phone}] ` : ''}${text ?? transcriptHint ?? ''}`);
   await j('/web/messages', { method: 'POST', body: fd }, await userToken(phone));
   await flush();
 }
@@ -241,9 +244,7 @@ async function dashboard(companyId) {
   expect(r.text.includes('Kisko kitna diya') && r.text.includes('Ramu') && r.text.includes('Shyam') && r.text.includes('Sunil'), 'everyone breakdown lists each payee');
   await send(OWNER, { text: 'Raj 9876501234' });
   r = await lastOut(OWNER);
-  expect(r.type === 'buttons' && r.text.includes('kis roop') && r.payload.buttons.length === 3, 'bare name + number asks dealer or engineer');
-  await send(OWNER, { interactive: r.payload.buttons.find((b) => b.title.includes('Kuch nahi')) });
-  expect((await lastOut(OWNER)).text.includes('add nahi kiya'), '"Kuch nahi" adds nobody');
+  expect(r.type === 'buttons' && r.text.includes('kaun hain') && r.payload.buttons.map((b) => b.title).join('|') === '👷 Supervisor|🔧 Trade/Subcon|🚚 Material Dealer', 'bare name + number asks Supervisor / Trade / Dealer');
   await send(OWNER, { interactive: r.payload.buttons.find((b) => b.title.includes('Dealer')) });
   expect((await lastOut(OWNER)).text.includes('Dealer Raj'), 'tapping Dealer adds Raj as a dealer');
   await send(OWNER, { text: 'add dealer Mohan Traders 9876501235' });
@@ -282,9 +283,63 @@ async function dashboard(companyId) {
   expect(jh.upi === 6500, 'Jhatikara UPI spend = 4500 + 2000');
   expect(d.summary.materialCounts.VERIFIED === 1 && d.summary.materialCounts.DISPUTED === 1, 'material: 1 verified, 1 disputed');
 
+  await phaseA();
+
   console.log(failures ? `\n${failures} FAILED` : '\nALL CHECKS PASSED');
   process.exit(failures ? 1 : 0);
 })().catch((e) => {
   console.error(e);
   process.exit(1);
 });
+
+/* ═══════════════ Phase A: contact cards, trades, fraud shield, site questions ═══════════════ */
+async function phaseA() {
+  console.log('\n═══ FLOW 1: contact card → 1-tap role ═══');
+  await send(OWNER, { contact: { name: 'Raju Plumber', phone: '9999000011' } });
+  let r = await lastOut(OWNER);
+  expect(r.type === 'buttons' && r.payload.buttons.length === 3 && r.text.includes('Raju Plumber'), 'contact card → [Supervisor] [Trade/Subcon] [Material Dealer]');
+  await send(OWNER, { interactive: r.payload.buttons.find((b) => b.title.includes('Trade')) });
+  r = await lastOut(OWNER);
+  expect(r.type === 'list' && r.payload.sections[0].rows.some((x) => x.title === 'Plumber'), 'Trade → trade type list');
+  await send(OWNER, { interactive: r.payload.sections[0].rows.find((x) => x.title === 'Plumber') });
+  r = await lastOut(OWNER);
+  expect(r.type === 'buttons' && r.payload.buttons.some((b) => b.title === 'Jhatikara') && r.payload.buttons.some((b) => b.title === 'Sab sites'), 'asks which site');
+  await send(OWNER, { interactive: r.payload.buttons.find((b) => b.title === 'Jhatikara') });
+  expect((await lastOut(OWNER)).text.includes('Raju Plumber (Plumber) add ho gaye → Jhatikara'), 'trade added to Jhatikara');
+  expect((await lastOut(RAJU))?.text?.includes('Plumber ke roop mein'), 'trade got the welcome note');
+  await send(RAJU, { text: 'hi' });
+  expect((await lastOut(RAJU)).text.includes('Raju Plumber'), 'trade is recognised in their own chat');
+
+  await send(OWNER, { contact: { name: 'Mohit', phone: '9999000012' } });
+  r = await lastOut(OWNER);
+  await send(OWNER, { interactive: r.payload.buttons.find((b) => b.title.includes('Supervisor')) });
+  r = await lastOut(OWNER);
+  await send(OWNER, { interactive: r.payload.buttons.find((b) => b.title === 'Sab sites') });
+  expect(/Mohit .*add ho gaye → Jhatikara, Sector 57/.test((await lastOut(OWNER)).text), 'supervisor added to all sites');
+  expect((await lastOut(MOHIT))?.text?.includes('Namaste Mohit'), 'supervisor got the welcome note');
+
+  console.log('\n═══ FLOW 8: fraud shield buttons ═══');
+  const bill = await png('Cement 2 bori 900', 'ffe4b5');
+  await send(SUNIL, { file: { buf: bill, type: 'image/png', name: 'bill1.png' }, text: 'Cement 2 bori 900' });
+  expect((await lastOut(SUNIL)).text.includes('900'), 'first parchi saved');
+  await send(SUNIL, { file: { buf: bill, type: 'image/png', name: 'bill2.png' }, text: 'Cement 2 bori 900' });
+  r = await lastOut(OWNER);
+  expect(r.text.includes('Duplicate parchi') && r.payload.buttons.some((b) => b.title.includes('View Both')), 'owner alert has [View Both Photos] [Approve Anyway] [Entry Hatao]');
+  const alertMsg = r;
+  await send(OWNER, { interactive: alertMsg.payload.buttons.find((b) => b.title.includes('View Both')) });
+  const imgs = (await history(OWNER)).filter((m) => m.type === 'image').slice(-2);
+  expect(imgs.length === 2 && imgs[0].text.includes('Pehle') && imgs[1].text.includes('Abhi'), 'both photos sent side by side');
+  await send(OWNER, { interactive: alertMsg.payload.buttons.find((b) => b.title.includes('Hatao')) });
+  expect((await lastOut(OWNER)).text.includes('Entry hata di'), 'Entry Hatao reverses the duplicate');
+
+  console.log('\n═══ FLOW 6: site-scoped Hinglish questions ═══');
+  await send(OWNER, { text: 'Jhatikara mein ab tak cement kitna laga?' });
+  r = await lastOut(OWNER);
+  expect(r.text.includes('Jhatikara') && r.text.includes('Cement') && r.text.includes('200'), 'cement used at one site');
+  await send(OWNER, { text: 'Sunil ke paas kitna cash bacha hai aur aaj total kharcha?' });
+  r = await lastOut(OWNER);
+  expect(r.text.includes('*Sunil*') && r.text.includes('Aaj total kharcha'), 'engineer cash in hand + today total');
+  await send(OWNER, { text: 'Sector 57 mein kis kis ko kitna diya' });
+  r = await lastOut(OWNER);
+  expect(r.text.includes('Sector 57') && !r.text.includes('Ramu'), 'payee breakdown scoped to one site');
+}

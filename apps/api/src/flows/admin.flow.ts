@@ -3,7 +3,8 @@ import { Interpretation } from '../common/types';
 import { extractName, titleCase } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { MessagingService } from '../core/messaging.service';
-import { Turn } from './turn';
+import { oid, siteList, Turn } from './turn';
+import { Types } from 'mongoose';
 
 export const OWNER_HELP = `🤖 *OCTO — aapka site munshi*
 Bas WhatsApp par bolo ya bhejo:
@@ -26,6 +27,15 @@ export const SUPERVISOR_HELP = `🤖 *OCTO — site ka hisaab WhatsApp par*
 • 🏗️ "Plaster 400 sqft complete, 8 mistri 12 beldar" + 2 photos
 • 🔎 "Ab tak Ramu ko kitne diye?"
 • 💼 "Balance" · ↩️ "Undo" · ✏️ "3000 nahi 3500 tha" · 📍 "Switch site"`;
+
+export const TRADE_HELP = `🤖 *OCTO — aapke kaam ka hisaab*
+• 📷 Kaam ki photo bhejo: "2nd floor bathroom fitting complete"
+• 📏 Naap bhejo: "tile 450 sqft laga"
+• 💸 Payment maango: "40000 ka bill / payment chahiye"
+• 🔎 "Mera hisaab" — kitna kaam, kitna mila, kitna baaki
+Supervisor site par verify karenge, phir Malik payment karenge.`;
+
+export const TRADE_TYPES = ['Plumber', 'Electrician', 'Tile/Marble', 'POP/Paint', 'Carpenter', 'Fabricator', 'Shuttering', 'Labour Thekedar', 'Other'];
 
 export const GROUP_HELP = `🤖 *OCTO is group mein hai*
 Site ka kharcha, UPI screenshot, maal (challan) aur kaam ki update yahin bhejein — OCTO chupchaap hisaab mein daal dega ✅
@@ -134,5 +144,90 @@ export class AdminFlow {
     if (!p?.name || !p.phone) return turn.reply('Format: "add dealer <naam> <10 digit number>"');
     const { dealer, created } = await this.dir.upsertDealer(turn.company._id, titleCase(p.name), p.phone);
     await turn.reply(`🚚 Dealer ${dealer.name} (${dealer.phone}) ${created ? 'add ho gaye' : 'update ho gaye'}. Unhe signup ki zarurat nahi — delivery aate hi confirm ka message jayega.`);
+    if (created && dealer.phone) {
+      const welcome = `🙏 Namaste ${dealer.name}! ${turn.company.name} (${turn.user.name}) ab OCTO par maal ka hisaab rakhte hain. Delivery aane par yahan Confirm / Dispute ka message aayega — bas ek tap. Apna khata bhi yahin dekh sakte hain: "hisaab".`;
+      await this.messaging.sendProactive(dealer.phone, { kind: 'text', text: welcome }, {
+        kind: 'template', name: 'octo_welcome_dealer', language: 'hi', params: [dealer.name, turn.company.name, turn.user.name], preview: welcome,
+      });
+    }
+  }
+
+  /* ───────── 1-tap role mapping (contact card or "Raj 98…") ───────── */
+
+  /** Owner shared a contact: one tap decides who they are. */
+  askRole(turn: Turn, name: string, phone: string) {
+    const n = titleCase(name.replace(/[:]/g, ' ').trim() || 'Contact').slice(0, 40);
+    const p = phone.replace(/\D/g, '');
+    return turn.reply({
+      kind: 'buttons',
+      text: `📇 *${n}* (${p}) kaun hain?\n👷 Supervisor: site ka kharcha, maal, kaam update\n🔧 Trade/Subcon: plumber, electrician, thekedar…\n🚚 Material Dealer: maal bhejte hain, delivery confirm karenge\n_(Kisi ko add nahi karna to ignore karein)_`,
+      buttons: [
+        { id: `add_as:SUPERVISOR:${n}:${p}`, title: '👷 Supervisor' },
+        { id: `add_as:TRADE:${n}:${p}`, title: '🔧 Trade/Subcon' },
+        { id: `add_as:DEALER:${n}:${p}`, title: '🚚 Material Dealer' },
+      ],
+    });
+  }
+
+  /** Role tapped. Dealers are added at once; supervisors and trades may need a site / trade. */
+  async onRole(turn: Turn, role: string, name: string, phone: string) {
+    if (turn.user.role !== 'OWNER') return turn.reply('Ye sirf Malik kar sakte hain.');
+    const person = { name, phone };
+    if (role === 'DEALER') return this.addDealer(turn, { intent: 'ADD_DEALER', confidence: 1, person });
+    if (role === 'TRADE') {
+      await this.dir.setAwaiting(turn.user.phone, 'ADD_PERSON', { role, name, phone }, 30);
+      return turn.reply({
+        kind: 'list',
+        text: `🔧 ${name} ka kaam kya hai?`,
+        buttonLabel: 'Trade chunein',
+        sections: [{ title: 'Trade', rows: TRADE_TYPES.map((t) => ({ id: `add_trade:${t}`, title: t })) }],
+      });
+    }
+    return this.pickSiteFor(turn, { role: 'SUPERVISOR', name, phone });
+  }
+
+  async onTradeType(turn: Turn, trade: string) {
+    const a = turn.state.awaiting?.type === 'ADD_PERSON' ? turn.state.awaiting.data : null;
+    if (!a) return turn.reply('Ye option ab valid nahi hai. Contact dobara bhejein.');
+    return this.pickSiteFor(turn, { ...a, trade });
+  }
+
+  private async pickSiteFor(turn: Turn, a: { role: string; name: string; phone: string; trade?: string }) {
+    if (turn.sites.length <= 1) return this.finishPerson(turn, a, turn.sites.map((s) => s._id));
+    await this.dir.setAwaiting(turn.user.phone, 'ADD_PERSON', a, 30);
+    const msg = siteList(`🏗️ ${a.name} kis site par kaam karenge?`, turn.sites, 'add_site_for');
+    if (msg.kind === 'buttons' && msg.buttons.length < 3) msg.buttons.push({ id: 'add_site_for:ALL', title: 'Sab sites' });
+    if (msg.kind === 'list') msg.sections[0].rows.unshift({ id: 'add_site_for:ALL', title: 'Sab sites' });
+    return turn.reply(msg);
+  }
+
+  async onPersonSite(turn: Turn, siteId: string) {
+    const a = turn.state.awaiting?.type === 'ADD_PERSON' ? turn.state.awaiting.data : null;
+    if (!a) return turn.reply('Ye option ab valid nahi hai. Contact dobara bhejein.');
+    const ids = siteId === 'ALL' ? turn.sites.map((s) => s._id) : [oid(siteId)];
+    return this.finishPerson(turn, a, ids);
+  }
+
+  private async finishPerson(turn: Turn, a: { role: string; name: string; phone: string; trade?: string }, siteIds: Types.ObjectId[]) {
+    await this.dir.setAwaiting(turn.user.phone, null);
+    const siteNames = turn.sites.filter((s) => siteIds.some((id) => String(id) === String(s._id))).map((s) => s.name);
+    if (a.role === 'SUPERVISOR') {
+      if (!siteIds.length) return turn.reply('Pehle site add karein: "add site <naam>"');
+      return this.addSupervisor(turn, { intent: 'ADD_SUPERVISOR', confidence: 1, person: { name: a.name, phone: a.phone }, siteName: siteNames.join(', ') });
+    }
+    try {
+      const { trade, created } = await this.dir.addTrade(turn.company._id, a.name, a.phone, a.trade ?? 'Subcon', siteIds);
+      await turn.reply(`🔧 ${trade.name} (${trade.trade}) ${created ? 'add ho gaye' : 'update ho gaye'}${siteNames.length ? ` → ${siteNames.join(', ')}` : ''}. Kaam ki photo / payment request unki chat se aayegi, supervisor verify karenge.`);
+      const welcome = `🙏 Namaste ${trade.name}! ${turn.user.name} (${turn.company.name}) ne aapko OCTO par ${trade.trade} ke roop mein add kiya hai.\n\n${TRADE_HELP}`;
+      await this.messaging.sendProactive(trade.phone, { kind: 'text', text: welcome }, {
+        kind: 'template',
+        name: 'octo_welcome_trade',
+        language: 'hi',
+        params: [trade.name, turn.user.name, turn.company.name, trade.trade],
+        preview: welcome,
+      });
+    } catch (e) {
+      await turn.reply(`❌ ${e.message}`);
+    }
   }
 }

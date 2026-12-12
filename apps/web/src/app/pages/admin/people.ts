@@ -93,7 +93,7 @@ export class PeoplePage {
   private readonly router = inject(Router);
   readonly roleLabel = ROLE_LABEL;
   readonly initials = initials;
-  readonly roles: Role[] = ['OWNER', 'SUPERVISOR', 'DEALER', 'UNKNOWN'];
+  readonly roles: Role[] = ['OWNER', 'SUPERVISOR', 'TRADE', 'DEALER', 'UNKNOWN'];
   readonly role = signal<Role | ''>('');
   readonly q = signal('');
 

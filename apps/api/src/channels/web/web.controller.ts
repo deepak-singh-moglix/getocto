@@ -146,21 +146,24 @@ export class WebChannelController {
   async inbound(@Sess() s: Session, @Body() body: Record<string, string>, @UploadedFile() file?: Express.Multer.File) {
     if (s.kind !== 'user') throw new ForbiddenException('Log in with a phone number to chat');
     const from = s.phone;
-    if (!body.text && !file && !body.interactiveId) throw new BadRequestException('empty message');
+    if (!body.text && !file && !body.interactiveId && !body.contactPhone) throw new BadRequestException('empty message');
     const groupId = body.groupId || undefined;
     if (groupId && (!Types.ObjectId.isValid(groupId) || !this.groups.isMember(`g:${groupId}`, from))) throw new ForbiddenException('Not a member of this group');
     const mime = file?.mimetype ?? '';
+    const contacts = body.contactPhone ? [{ name: (body.contactName || '').trim().slice(0, 60), phone: body.contactPhone.replace(/\D/g, '') }] : undefined;
     const msg: InboundMessage = {
       channel: 'web',
       externalId: body.clientId || randomUUID(),
       from,
       timestamp: new Date(),
-      type: body.interactiveId ? 'interactive' : file ? (mime.startsWith('audio/') ? 'audio' : mime.startsWith('image/') ? 'image' : 'document') : 'text',
-      text: body.text || undefined,
+      type: body.interactiveId ? 'interactive' : contacts ? 'contacts' : file ? (mime.startsWith('audio/') ? 'audio' : mime.startsWith('image/') ? 'image' : 'document') : 'text',
+      text: contacts ? contacts.map((c) => `📇 ${c.name} ${c.phone}`).join('\n') : body.text || undefined,
+      contacts,
       media: file ? { buffer: file.buffer, mimeType: mime, filename: file.originalname } : undefined,
       interactive: body.interactiveId ? { id: body.interactiveId, title: body.interactiveTitle ?? body.interactiveId } : undefined,
       forwarded: body.forwarded === 'true',
       group: groupId ? { id: groupId } : undefined,
+      location: body.latitude && body.longitude ? { latitude: Number(body.latitude), longitude: Number(body.longitude) } : undefined,
     };
     const log = await this.router.accept(msg, { transcriptHint: body.transcriptHint || undefined });
     return { accepted: !!log, message: log };

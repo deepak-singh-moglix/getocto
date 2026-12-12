@@ -1,4 +1,4 @@
-export type Role = 'OWNER' | 'SUPERVISOR' | 'DEALER' | 'UNKNOWN' | 'GROUP';
+export type Role = 'OWNER' | 'SUPERVISOR' | 'TRADE' | 'DEALER' | 'UNKNOWN' | 'GROUP';
 
 export interface Person {
   phone: string;
@@ -50,6 +50,7 @@ export type LiveEvent =
 export const ROLE_LABEL: Record<Role, string> = {
   OWNER: 'Owner (Malik)',
   SUPERVISOR: 'Site Engineer',
+  TRADE: 'Trade / Subcon',
   DEALER: 'Dealer',
   UNKNOWN: 'New number',
   GROUP: 'Group',

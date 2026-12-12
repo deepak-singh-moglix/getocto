@@ -1,0 +1,66 @@
+import { Interpretation } from '../common/types';
+import { AiContext, AiEngine, AiInput } from './ai.types';
+import { paidToOf, preNormalize } from './heuristic.engine';
+import { contextOf, extractJson, normalizeInterpretation } from './openai-compat.engine';
+import { SCHEMA, SYSTEM } from './prompt';
+
+export interface GeminiConfig {
+  apiKey: string;
+  model: string;
+  timeoutMs: number;
+  baseUrl?: string;
+}
+
+/**
+ * Google Gemini (native generateContent API). Hears WhatsApp voice notes (audio/ogg) and
+ * reads photos (parchi, UPI screenshots, challans, labour photos) directly, so it is used
+ * whenever a message carries media. Same JSON contract as the text LLM engine.
+ */
+export class GeminiEngine implements AiEngine {
+  readonly name: string;
+
+  constructor(private readonly cfg: GeminiConfig) {
+    this.name = `gemini:${cfg.model}`;
+  }
+
+  async interpret(input: AiInput, ctx: AiContext): Promise<Interpretation> {
+    const parts: any[] = [];
+    const lines: string[] = [contextOf(ctx)];
+    if (input.audio) lines.push('A voice note is attached (Hinglish). Put what was said, word for word, in "transcript", then read it like a typed message.');
+    if (input.transcriptHint) lines.push(`Browser speech-to-text of the voice note (may have errors): ${input.transcriptHint}`);
+    if (input.images?.length) lines.push(`${input.images.length} image(s) attached. Read them carefully (handwritten parchi, UPI screenshot, challan, labour or site photo) and set imageKind.`);
+    if (input.text) lines.push(`${input.images?.length ? 'Caption' : 'Message'}: ${input.text}`);
+    lines.push('Respond with ONE JSON object only, matching the schema.');
+    parts.push({ text: lines.join('\n') });
+    if (input.audio) parts.push({ inline_data: { mime_type: audioMime(input.audio.mimeType), data: input.audio.buffer.toString('base64') } });
+    for (const img of input.images ?? []) parts.push({ inline_data: { mime_type: img.mimeType, data: img.buffer.toString('base64') } });
+
+    const base = (this.cfg.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
+    const res = await fetch(`${base}/models/${encodeURIComponent(this.cfg.model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.cfg.apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: `${SYSTEM}\n\nJSON schema of your answer:\n${JSON.stringify(SCHEMA)}` }] },
+        contents: [{ role: 'user', parts }],
+        generationConfig: { temperature: 0.1, responseMimeType: 'application/json', maxOutputTokens: 2048 },
+      }),
+      signal: AbortSignal.timeout(this.cfg.timeoutMs),
+    });
+    const json: any = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`Gemini ${res.status}: ${json?.error?.message?.slice(0, 200) ?? 'request failed'}`);
+    const text = (json?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join('');
+    const parsed = normalizeInterpretation(extractJson(text), this.name);
+    if (input.audio && !parsed.transcript && input.transcriptHint) parsed.transcript = input.transcriptHint;
+    const said = input.text || parsed.transcript;
+    if (parsed.intent === 'EXPENSE' && parsed.expense && !parsed.expense.paidTo && said) parsed.expense.paidTo = paidToOf(preNormalize(said));
+    return parsed;
+  }
+}
+
+/** WhatsApp voice notes are "audio/ogg; codecs=opus"; Gemini wants the bare type. */
+function audioMime(m: string) {
+  const t = m.split(';')[0].trim().toLowerCase();
+  if (t === 'audio/opus') return 'audio/ogg';
+  if (t === 'audio/webm' || t === 'video/webm') return 'audio/webm';
+  return t || 'audio/ogg';
+}

@@ -25,28 +25,53 @@ export class GuardService {
     private readonly messaging: MessagingService,
   ) {}
 
+  /**
+   * Private alert to the owner. With photos or a ledger entry in refs it carries the
+   * fraud-shield buttons: [View Both Photos] [Approve Anyway] [Entry Hatao].
+   */
   async alertOwner(companyId: Types.ObjectId, kind: Alert['kind'], message: string, refs?: any) {
-    await this.alerts.create({ companyId, kind, message, refs });
+    const alert = await this.alerts.create({ companyId, kind, message, refs, status: 'OPEN' });
     const owner = await this.dir.owner(companyId);
-    if (!owner) return;
+    if (!owner) return alert;
+    const buttons = alertButtons(alert);
     await this.messaging.sendProactive(
       owner.phone,
-      { kind: 'text', text: message },
-      { kind: 'template', name: 'octo_owner_alert', language: 'hi', params: [message], preview: message },
-      { alert: kind },
+      buttons.length ? { kind: 'buttons', text: message, buttons } : { kind: 'text', text: message },
+      { kind: 'template', name: 'octo_owner_alert', language: 'hi', params: [message], preview: message, buttons: buttons.length ? templateButtons(alert) : undefined },
+      { alert: kind, alertId: String(alert._id) },
     );
+    return alert;
+  }
+
+  async alert(id: string) {
+    return Types.ObjectId.isValid(id) ? this.alerts.findById(id).lean() : null;
+  }
+
+  /** [Approve Anyway]: the owner has looked; the entry stays and the flag is cleared. */
+  async approve(id: string, by: User) {
+    const a = await this.alerts.findOneAndUpdate({ _id: id, companyId: by.companyId }, { $set: { status: 'APPROVED', resolvedAt: new Date() } }, { new: true }).lean();
+    if (a?.refs?.groupId) await this.ledger.entries.updateMany({ groupId: a.refs.groupId }, { $pull: { flags: { $in: ['DUPLICATE_IMAGE', 'RATE_SPIKE'] } } });
+    return a;
+  }
+
+  /** [Entry Hatao]: reverse the flagged ledger entry. */
+  async reject(id: string, by: User) {
+    const a = await this.alerts.findOneAndUpdate({ _id: id, companyId: by.companyId }, { $set: { status: 'REJECTED', resolvedAt: new Date() } }, { new: true }).lean();
+    if (a?.refs?.groupId) await this.ledger.reverseGroup(a.refs.groupId, `Fraud shield: ${a.kind}`);
+    return a;
   }
 
   /** Returns true if the image looks like one already submitted. */
-  async checkDuplicateImage(m: Media, by: User, amount?: number): Promise<boolean> {
+  async checkDuplicateImage(m: Media, by: User, amount?: number, ref: { groupId?: string; receiptId?: string } = {}): Promise<boolean> {
     const twin = await this.media.findLookalike(m, ['PARCHI', 'UPI_SCREENSHOT', 'CHALLAN']);
     if (!twin) return false;
+    if (ref.groupId) await this.ledger.entries.updateMany({ groupId: ref.groupId }, { $addToSet: { flags: 'DUPLICATE_IMAGE' } });
     const when = istDateLabel(istDateKey(new Date(twin.createdAt)));
     await this.alertOwner(
       m.companyId!,
       'DUPLICATE_BILL',
-      `🕵️ *Duplicate parchi?* ${by.name} ne abhi jo photo bheji${amount ? ` (${inr(amount)})` : ''} vo ${when} ki ek purani photo jaisi hai. Entry save hai, bas check kar lein.`,
-      { mediaId: m._id, twinId: twin._id },
+      `🕵️ *Duplicate parchi?* ${by.name} ne abhi jo photo bheji${amount ? ` (${inr(amount)})` : ''} vo ${when} ki ek purani photo jaisi hai. Entry save hai — dono photo dekh kar faisla karein.`,
+      { mediaId: m._id, twinId: twin._id, mediaIds: [twin._id, m._id], ...ref },
     );
     return true;
   }
@@ -67,7 +92,27 @@ export class GuardService {
           `📈 *Rate check:* ${siteName} par ${it.item} ${inr(rate)}/${it.unit ?? 'unit'} laga, pichhle ${past.n} entries ka average ${inr(past.avg)} hai (+${Math.round((rate / past.avg - 1) * 100)}%). ${CATEGORY_LABEL[it.category as ExpenseCategory]}`,
           { groupId },
         );
+        await this.ledger.entries.updateMany({ groupId }, { $addToSet: { flags: 'RATE_SPIKE' } });
       }
     }
   }
+}
+
+export function alertButtons(a: Pick<Alert, '_id' | 'refs'>) {
+  const id = String(a._id);
+  const b: { id: string; title: string }[] = [];
+  if ((a.refs?.mediaIds ?? []).filter(Boolean).length >= 2) b.push({ id: `fraud_view:${id}`, title: '🖼️ View Both Photos' });
+  if (a.refs?.groupId || b.length) b.push({ id: `fraud_ok:${id}`, title: '✅ Approve Anyway' });
+  if (a.refs?.groupId) b.push({ id: `fraud_undo:${id}`, title: '🗑️ Entry Hatao' });
+  return b;
+}
+
+/** The approved template always has all three quick replies. */
+function templateButtons(a: Pick<Alert, '_id'>) {
+  const id = String(a._id);
+  return [
+    { id: `fraud_view:${id}`, title: '🖼️ View Both Photos' },
+    { id: `fraud_ok:${id}`, title: '✅ Approve Anyway' },
+    { id: `fraud_undo:${id}`, title: '🗑️ Entry Hatao' },
+  ];
 }

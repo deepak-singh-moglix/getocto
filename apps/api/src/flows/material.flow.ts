@@ -68,7 +68,7 @@ export class MaterialFlow {
     }
     await turn.reply(`${line}\nStatus: ⏳ PENDING_DEALER — ${dealer.name} ko confirm ke liye bheja.`);
     await this.pingDealer(receipt.toObject(), dealer, res.site.name);
-    if (turn.media) await this.guard.checkDuplicateImage({ ...turn.media, kind: 'CHALLAN' }, turn.user);
+    if (turn.media) await this.guard.checkDuplicateImage({ ...turn.media, kind: 'CHALLAN' }, turn.user, undefined, { receiptId: String(receipt._id) });
   }
 
   /** Answer to "Dealer ka naam bhi bata dein": attach the dealer (and number, if given). */

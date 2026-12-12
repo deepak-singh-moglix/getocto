@@ -2,11 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { fuzzyPick, normalizePhone, titleCase } from '../common/util';
-import { Company, ConversationState, Dealer, Site, User } from '../schemas';
+import { Company, ConversationState, Dealer, Site, Trade, User } from '../schemas';
 
 export type Actor =
   | { kind: 'user'; user: User; company: Company; sites: Site[] }
   | { kind: 'dealer'; phone: string; dealers: Dealer[] }
+  | { kind: 'trade'; phone: string; trade: Trade; company: Company; sites: Site[] }
   | { kind: 'unknown'; phone: string };
 
 /** Who is who: companies, sites, owners, supervisors, dealers. */
@@ -17,6 +18,7 @@ export class DirectoryService {
     @InjectModel('Site') readonly sites: Model<Site>,
     @InjectModel('User') readonly users: Model<User>,
     @InjectModel('Dealer') readonly dealers: Model<Dealer>,
+    @InjectModel('Trade') readonly trades: Model<Trade>,
     @InjectModel('ConversationState') readonly states: Model<ConversationState>,
   ) {}
 
@@ -26,6 +28,12 @@ export class DirectoryService {
       const company = await this.companies.findById(user.companyId).lean();
       const sites = await this.sitesFor(user);
       return { kind: 'user', user, company: company!, sites };
+    }
+    const trade = await this.trades.findOne({ phone, active: true }).lean();
+    if (trade) {
+      const company = await this.companies.findById(trade.companyId).lean();
+      const sites = await this.sites.find({ _id: { $in: trade.siteIds }, active: true }).lean();
+      return { kind: 'trade', phone, trade, company: company!, sites };
     }
     const dealers = await this.dealers.find({ phone }).lean();
     if (dealers.length) return { kind: 'dealer', phone, dealers };
@@ -119,6 +127,27 @@ export class DirectoryService {
     }
     const d = await this.dealers.create({ companyId, name: titleCase(name), phone: phone ? normalizePhone(phone) : null });
     return { dealer: d.toObject(), created: true };
+  }
+
+  async addTrade(companyId: Types.ObjectId, name: string, phone: string, trade: string, siteIds: Types.ObjectId[]) {
+    const p = normalizePhone(phone);
+    if (await this.users.exists({ phone: p, active: true })) throw new Error('Ye number pehle se Malik/Supervisor ke roop mein hai.');
+    const existing = await this.trades.findOne({ phone: p });
+    if (existing) {
+      if (!existing.companyId.equals(companyId)) throw new Error('Ye number kisi aur company se juda hai.');
+      existing.trade = trade;
+      existing.active = true;
+      const ids = new Set([...existing.siteIds, ...siteIds].map(String));
+      existing.siteIds = [...ids].map((s) => new Types.ObjectId(s));
+      await existing.save();
+      return { trade: existing.toObject(), created: false };
+    }
+    const t = await this.trades.create({ companyId, name: titleCase(name), phone: p, trade, siteIds });
+    return { trade: t.toObject(), created: true };
+  }
+
+  async companyTrades(companyId: Types.ObjectId) {
+    return this.trades.find({ companyId, active: true }).lean();
   }
 
   async companyDealers(companyId: Types.ObjectId) {

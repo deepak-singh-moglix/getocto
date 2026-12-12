@@ -11,7 +11,7 @@ export interface InboundMessage {
   from: string;
   profileName?: string;
   timestamp: Date;
-  type: 'text' | 'audio' | 'image' | 'document' | 'interactive' | 'location' | 'unsupported';
+  type: 'text' | 'audio' | 'image' | 'document' | 'interactive' | 'location' | 'contacts' | 'unsupported';
   /** Text body, or the caption of a media message. */
   text?: string;
   /** Media already downloaded by the adapter (WhatsApp media URLs expire within minutes). */
@@ -19,6 +19,8 @@ export interface InboundMessage {
   /** Reply to a button or list message. */
   interactive?: { id: string; title: string };
   location?: { latitude: number; longitude: number };
+  /** Shared WhatsApp contact card(s). */
+  contacts?: { name: string; phone: string }[];
   forwarded?: boolean;
   /** Set when the message was posted in a group: our Group id (web) or the provider's group id. */
   group?: { id?: string; externalId?: string; name?: string };

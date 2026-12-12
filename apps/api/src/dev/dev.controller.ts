@@ -70,6 +70,7 @@ export class DevController {
         sites: u.role === 'OWNER' ? sites.filter((s) => String(s.companyId) === String(u.companyId)).map((s) => s.name) : sname(u.siteIds),
       })),
       ...dealers.map((d) => ({ phone: d.phone!, name: d.name, role: 'DEALER', company: cname(d.companyId), companyId: String(d.companyId), sites: [] as string[] })),
+      ...(await this.dir.trades.find({ active: true }).lean()).map((t) => ({ phone: t.phone, name: `${t.name} (${t.trade})`, role: 'TRADE', company: cname(t.companyId), companyId: String(t.companyId), sites: sname(t.siteIds) })),
     ];
     const memberName = (phone: string) => users.find((u) => u.phone === phone)?.name ?? dealers.find((d) => d.phone === phone)?.name ?? `+${phone}`;
     for (const g of groups)

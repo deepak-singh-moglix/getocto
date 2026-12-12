@@ -139,7 +139,8 @@ Questions:
 - PAYEE_TOTAL: money paid to a person or shop ("ab tak Ramu ko kitne bheje?", "is mahine Rakesh Traders ko kitna diya", "how much paid to Ramu"). query.name = that person; query.period = TODAY/YESTERDAY/WEEK/MONTH/LAST_MONTH, else ALL.
   Who all was paid how much ("kis kis ko kitna diya", "kisko kitna de diye", "sabko kitna diya, kab diya", "report btao kisko kitna diya", "payee wise hisaab") → PAYEE_TOTAL with query.name = null, NOT REPORT.
 - MATERIAL_TOTAL: material received so far ("rakesh se ab tak kitna maal le chuke?", "kitna saman aaya", "is mahine kitna cement aaya", "kya kya maal aaya", "Rakesh Traders se kitna sariya liya"). query.name = dealer if named, else null; query.material = the material if named, else null; query.period as above. Asking about maal/saman/material/a material name is MATERIAL_TOTAL, not PAYEE_TOTAL.
-- REPORT: the overall summary/hisaab/report for the day. BALANCE: remaining cash with engineers. LIST_SITES: asks sites. PENDING_TAGS: wants to tag pending UPI payments.
+- REPORT: the overall summary/hisaab/report for the day. BALANCE: remaining cash with engineers ("Raju ke paas kitna cash bacha hai aur aaj total kharcha?" → BALANCE, query.name "Raju"; "engineers ke paas kitna cash" → BALANCE, query.name null).
+- Questions about ONE site ("Jhatikara mein ab tak cement kitna laga?", "Sector 57 ka kharcha") set siteName to that site; the site is never part of query.name. "cement kitna laga" is MATERIAL_TOTAL, material "Cement". LIST_SITES: asks sites. PENDING_TAGS: wants to tag pending UPI payments.
 Other:
 - UNDO: remove the last entry. CORRECTION: fix the last amount ("3000 nahi 3500 tha" → oldAmount 3000, newAmount 3500).
 - SWITCH_SITE: change the active site. ADD_SITE (newSiteName). ADD_SUPERVISOR / ADD_DEALER (person name + 10-digit phone, siteName for supervisor; "Rakesh Traders contact number 99..." is ADD_DEALER).

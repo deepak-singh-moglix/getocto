@@ -144,7 +144,7 @@ export class ExpenseFlow {
     // Silent owner-only checks.
     if (turn.media && isImage) {
       await this.media.setMeta(turn.media._id, { kind: 'PARCHI' });
-      await this.guard.checkDuplicateImage({ ...turn.media, kind: 'PARCHI' }, turn.user, total);
+      await this.guard.checkDuplicateImage({ ...turn.media, kind: 'PARCHI' }, turn.user, total, { groupId });
     }
     await this.guard.checkRateSpike(turn.company._id, groupId, items, site.name);
   }

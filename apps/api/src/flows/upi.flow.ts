@@ -60,7 +60,7 @@ export class UpiFlow {
             companyId,
             'DUPLICATE_UTR',
             `🕵️ *Same UTR dobara aaya:* ${turn.user.name} ne ${inr(upi.amount)} ka screenshot bheja (UTR ${maskUtr(upi.utr)}), jo ${istDateLabel(istDateKey(dup.createdAt))} ko already save tha. Dobara count nahi kiya.`,
-            { utr: upi.utr },
+            { utr: upi.utr, mediaIds: [dup.mediaId, mediaId].filter(Boolean), paymentId: String(dup._id) },
           );
         }
         return;

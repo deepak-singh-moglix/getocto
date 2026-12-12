@@ -1,22 +1,27 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Interpretation } from '../common/types';
-import { AiContext, AiInput } from './ai.types';
+import { AiContext, AiEngine, AiInput } from './ai.types';
+import { GeminiEngine } from './gemini.engine';
 import { HeuristicEngine } from './heuristic.engine';
 import { OpenAICompatEngine } from './openai-compat.engine';
 
 const DEFAULT_BASE_URL = 'https://os.vanikedge.ai/gateway/v1';
 const DEFAULT_MODEL = 'qwen3.8-27b-fp8';
+const DEFAULT_GEMINI = 'gemini-2.5-flash';
 
 /**
- * OCTO understands messages through the OpenAI-compatible LLM gateway (LLM_*).
- * If the gateway is not configured or a call fails, the offline rule-based reader
- * handles the message so the bot never goes silent.
+ * Which model reads which message:
+ *  - voice notes and photos → Gemini (GEMINI_API_KEY), which hears and sees;
+ *  - text → the OpenAI-compatible gateway (LLM_*), else Gemini.
+ * If a model is not configured or a call fails, the next one is tried, ending with the
+ * offline rule-based reader, so the bot never goes silent.
  */
 @Injectable()
 export class AiService {
   private readonly log = new Logger(AiService.name);
   private readonly heuristic = new HeuristicEngine();
   private readonly llm: OpenAICompatEngine | null;
+  private readonly gemini: GeminiEngine | null;
 
   constructor() {
     const apiKey = process.env.LLM_API_KEY?.trim();
@@ -29,24 +34,39 @@ export class AiService {
           timeoutMs: Number(process.env.LLM_TIMEOUT_MS || 30000),
         })
       : null;
-    this.log.log(`AI engine: ${this.llm ? this.llm.name : 'heuristic (set LLM_API_KEY to use the LLM gateway)'}`);
+    const gKey = process.env.GEMINI_API_KEY?.trim();
+    this.gemini = gKey
+      ? new GeminiEngine({ apiKey: gKey, model: process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI, timeoutMs: Number(process.env.LLM_TIMEOUT_MS || 45000) })
+      : null;
+    this.log.log(`AI engine: ${this.engineName}`);
   }
 
   get engineName(): string {
-    return this.llm?.name ?? 'heuristic';
+    const names = [this.llm?.name, this.gemini?.name].filter(Boolean);
+    return names.length ? names.join(' + ') : 'heuristic';
   }
 
-  /** Whether photos are read by the model (LLM_VISION=true), otherwise they need a caption. */
+  /** Whether photos are read by a model; otherwise they need a caption. */
   get readsImages(): boolean {
-    return !!this.llm && process.env.LLM_VISION === 'true';
+    return !!this.gemini || (!!this.llm && process.env.LLM_VISION === 'true');
+  }
+
+  /** Whether WhatsApp voice notes are understood (the web simulator also sends a browser transcript). */
+  get hearsVoice(): boolean {
+    return !!this.gemini;
   }
 
   async interpret(input: AiInput, ctx: AiContext): Promise<Interpretation> {
-    if (this.llm) {
+    const media = !!input.audio || !!input.images?.length;
+    const order: AiEngine[] = [];
+    if (media && this.gemini) order.push(this.gemini);
+    if (this.llm) order.push(this.llm);
+    if (this.gemini && !order.includes(this.gemini)) order.push(this.gemini);
+    for (const engine of order) {
       try {
-        return await this.llm.interpret(input, ctx);
+        return await engine.interpret(input, ctx);
       } catch (e) {
-        this.log.error(`${this.llm.name} failed, using heuristic: ${e.message}`);
+        this.log.error(`${engine.name} failed${order.at(-1) === engine ? ', using heuristic' : ', trying next'}: ${e.message}`);
       }
     }
     return this.heuristic.interpret(input, ctx);

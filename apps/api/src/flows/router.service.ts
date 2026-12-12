@@ -13,6 +13,7 @@ import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
 import { ConversationState, Group, Media, MessageLog } from '../schemas';
 import { AdminFlow } from './admin.flow';
+import { GuardService } from './guard.service';
 import { ExpenseFlow } from './expense.flow';
 import { MaterialFlow } from './material.flow';
 import { ProgressFlow } from './progress.flow';
@@ -64,6 +65,7 @@ export class RouterService {
     private readonly report: ReportFlow,
     private readonly query: QueryFlow,
     private readonly groups: GroupService,
+    private readonly guard: GuardService,
   ) {}
 
   /**
@@ -85,7 +87,7 @@ export class RouterService {
     const conv = group ? groupKey(group) : msg.from;
 
     const actor = await this.dir.resolve(msg.from);
-    const companyId = group?.companyId ?? (actor.kind === 'user' ? actor.company._id : actor.kind === 'dealer' ? actor.dealers[0].companyId : null);
+    const companyId = group?.companyId ?? (actor.kind === 'user' ? actor.company._id : actor.kind === 'dealer' ? actor.dealers[0].companyId : actor.kind === 'trade' ? actor.company._id : null);
     const media = msg.media
       ? await this.media.save({ buffer: msg.media.buffer, mimeType: msg.media.mimeType, filename: msg.media.filename, phone: msg.from, companyId })
       : null;
@@ -100,7 +102,7 @@ export class RouterService {
         type: msg.interactive ? 'interactive' : msg.type,
         text: msg.interactive ? msg.interactive.title : (msg.text ?? null),
         mediaId: media?._id ?? null,
-        payload: msg.interactive ? { interactive: msg.interactive } : msg.location ? { location: msg.location } : null,
+        payload: msg.interactive ? { interactive: msg.interactive } : msg.contacts ? { contacts: msg.contacts } : msg.location ? { location: msg.location } : null,
         status: 'received',
         meta: {
           profileName: msg.profileName,
@@ -285,6 +287,11 @@ export class RouterService {
       });
     }
 
+    /* ── Trade subcontractor: work updates and payout requests ── */
+    if (actor.kind === 'trade') {
+      return this.messaging.send(phone, { kind: 'text', text: `🙏 Namaste ${actor.trade.name}! Kaam ki photo, naap ya payment request yahan bhejein.` });
+    }
+
     /* ── Owner / supervisor ── */
     const turn: Turn = {
       msg,
@@ -301,6 +308,11 @@ export class RouterService {
     turn.replyPrivate = turn.reply;
 
     if (iid) return this.onInteractive(turn, iid);
+    if (msg.contacts?.length) {
+      if (turn.user.role !== 'OWNER') return turn.reply('📇 Contact mila. Naye log sirf Malik add kar sakte hain.');
+      for (const c of msg.contacts.slice(0, 3)) await this.admin.askRole(turn, c.name, c.phone);
+      return;
+    }
     if (awaiting && (await this.onAwaiting(turn, awaiting, extras))) return;
 
     const interp = await this.interpret(turn, media, extras);
@@ -386,7 +398,7 @@ export class RouterService {
       case 'REPORT':
         return this.report.onDemand(turn);
       case 'BALANCE':
-        return this.expense.balance(turn);
+        return turn.user.role === 'OWNER' ? this.query.cashPosition(turn, interp) : this.expense.balance(turn);
       case 'UNDO':
         return this.expense.undo(turn);
       case 'CORRECTION':
@@ -424,17 +436,7 @@ export class RouterService {
   }
 
   private askContactRole(turn: Turn, name: string, phone: string) {
-    const n = titleCase(name.replace(/[:]/g, ' ').trim()).slice(0, 40);
-    const p = phone.replace(/\D/g, '');
-    return turn.reply({
-      kind: 'buttons',
-      text: `📇 *${n}* (${p}) ko kis roop mein add karein?\n🚚 Dealer: maal bhejte hain, delivery confirm karenge\n👷 Engineer: site pe kharcha aur kaam update bhejenge`,
-      buttons: [
-        { id: `add_as:DEALER:${n}:${p}`, title: '🚚 Dealer' },
-        { id: `add_as:SUPERVISOR:${n}:${p}`, title: '👷 Engineer' },
-        { id: 'add_as:NONE', title: '❌ Kuch nahi' },
-      ],
-    });
+    return this.admin.askRole(turn, name, phone);
   }
 
   /** Button / list replies carry their own context in the id, so they never need the AI. */
@@ -489,12 +491,24 @@ export class RouterService {
             : 'Kya maal aaya aur kis dealer se? Jaise: "200 bori cement Rakesh Traders se"',
         );
       }
-      case 'add_as': {
+      case 'add_as':
         if (a === 'NONE' || !b || !c) return turn.reply('Theek hai, kisi ko add nahi kiya.');
-        const person = { name: b, phone: c };
-        return a === 'SUPERVISOR'
-          ? this.admin.addSupervisor(turn, { intent: 'ADD_SUPERVISOR', confidence: 1, person })
-          : this.admin.addDealer(turn, { intent: 'ADD_DEALER', confidence: 1, person });
+        return this.admin.onRole(turn, a, b, c);
+      case 'add_trade':
+        return this.admin.onTradeType(turn, id.slice('add_trade:'.length));
+      case 'add_site_for':
+        return this.admin.onPersonSite(turn, a);
+      case 'fraud_view':
+        return this.fraudView(turn, a);
+      case 'fraud_ok': {
+        if (turn.user.role !== 'OWNER') return turn.reply('Ye sirf Malik ke liye hai.');
+        const al = await this.guard.approve(a, turn.user);
+        return turn.reply(al ? '✅ Theek hai, entry approve kar di. Flag hata diya.' : 'Alert nahi mila.');
+      }
+      case 'fraud_undo': {
+        if (turn.user.role !== 'OWNER') return turn.reply('Ye sirf Malik ke liye hai.');
+        const al = await this.guard.reject(a, turn.user);
+        return turn.reply(al ? '🗑️ Entry hata di (reversed). Hisaab se nikal gayi.' : 'Alert nahi mila.');
       }
       case 'mat_ok':
       case 'mat_dispute':
@@ -611,6 +625,22 @@ export class RouterService {
       default:
         return false;
     }
+  }
+
+  /** [View Both Photos]: the old and the new photo, side by side in the chat. */
+  private async fraudView(turn: Turn, alertId: string) {
+    if (turn.user.role !== 'OWNER') return turn.reply('Ye sirf Malik ke liye hai.');
+    const al = await this.guard.alert(alertId);
+    if (!al || String(al.companyId) !== String(turn.company._id)) return turn.reply('Alert nahi mila.');
+    const ids: string[] = (al.refs?.mediaIds ?? []).filter(Boolean).map(String);
+    const labels = ['1️⃣ Pehle wali photo', '2️⃣ Abhi wali photo'];
+    for (const [i, mid] of ids.slice(0, 2).entries()) {
+      const m = await this.media.get(mid);
+      if (m) await turn.reply({ kind: 'image', mediaId: String(m._id), caption: `${labels[i]} · ${istDateKey(new Date(m.createdAt))}` });
+    }
+    const buttons = [{ id: `fraud_ok:${alertId}`, title: '✅ Approve Anyway' }];
+    if (al.refs?.groupId) buttons.push({ id: `fraud_undo:${alertId}`, title: '🗑️ Entry Hatao' });
+    return turn.reply({ kind: 'buttons', text: al.status && al.status !== 'OPEN' ? `Ye alert pehle hi ${al.status === 'APPROVED' ? 'approve' : 'reject'} ho chuka hai.` : 'Dono photo dekh li? Faisla karein:', buttons });
   }
 
   /** Test helper used by scheduler/dev tools to push a message as the bot. */

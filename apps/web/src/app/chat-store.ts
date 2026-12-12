@@ -41,6 +41,8 @@ export interface OutgoingMessage {
   interactive?: { id: string; title: string };
   transcriptHint?: string;
   forwarded?: boolean;
+  contact?: { name: string; phone: string };
+  location?: { latitude: number; longitude: number };
 }
 
 /** State for the phone-login chat: this person's 1:1 chat with OCTO plus their group chats. */
@@ -194,6 +196,14 @@ export class ChatStore {
       fd.set('interactiveTitle', msg.interactive.title);
     }
     if (msg.forwarded) fd.set('forwarded', 'true');
+    if (msg.contact) {
+      fd.set('contactName', msg.contact.name);
+      fd.set('contactPhone', msg.contact.phone);
+    }
+    if (msg.location) {
+      fd.set('latitude', String(msg.location.latitude));
+      fd.set('longitude', String(msg.location.longitude));
+    }
     if (msg.file) fd.set('file', msg.file, msg.filename ?? 'file');
     const res = await firstValueFrom(this.http.post<{ accepted: boolean; message: ChatMessage }>('/api/web/messages', fd));
     if (res.message) this.onMessage(res.message);

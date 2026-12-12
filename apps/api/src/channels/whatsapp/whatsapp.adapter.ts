@@ -135,7 +135,7 @@ export class WhatsAppAdapter implements ChannelAdapter {
             parameters: [msg.headerType === 'image' ? { type: 'image', image: { id } } : { type: 'document', document: { id, filename: msg.headerFilename } }],
           });
         }
-        if (msg.params.length) components.push({ type: 'body', parameters: msg.params.map((p) => ({ type: 'text', text: p })) });
+        if (msg.params.length) components.push({ type: 'body', parameters: msg.params.map((p) => ({ type: 'text', text: templateParam(p) })) });
         msg.buttons?.forEach((b, i) =>
           components.push({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: b.id }] }),
         );
@@ -236,6 +236,13 @@ export class WhatsAppAdapter implements ChannelAdapter {
               case 'button': // quick-reply on a template
                 out.push({ ...base, type: 'interactive', interactive: { id: m.button.payload, title: m.button.text } });
                 break;
+              case 'contacts': {
+                const contacts = (m.contacts ?? [])
+                  .map((c: any) => ({ name: c.name?.formatted_name ?? c.name?.first_name ?? '', phone: String(c.phones?.find((p: any) => p.wa_id)?.wa_id ?? c.phones?.[0]?.phone ?? '').replace(/\D/g, '') }))
+                  .filter((c: any) => c.phone.length >= 10);
+                out.push({ ...base, type: 'contacts', contacts, text: contacts.map((c: any) => `📇 ${c.name} ${c.phone}`).join('\n') });
+                break;
+              }
               case 'location':
                 out.push({ ...base, type: 'location', location: { latitude: m.location.latitude, longitude: m.location.longitude } });
                 break;
@@ -250,4 +257,9 @@ export class WhatsAppAdapter implements ChannelAdapter {
     }
     return out;
   }
+}
+
+/** Meta rejects template params with newlines, tabs or 4+ spaces in a row. */
+export function templateParam(p: string) {
+  return (p || '-').replace(/[\t]/g, ' ').replace(/\s*\n+\s*/g, ' · ').replace(/ {4,}/g, '   ').slice(0, 1000);
 }

@@ -165,7 +165,7 @@ function parseUpi(raw: string, t: string): Interpretation['upi'] {
 }
 
 const NOT_A_NAME = new Set(
-  'ab tak tk abhi aaj kal total kul is iss pichle pichhle last this mahine mahina month hafte hafta week ne maine humne hamne log sab sabko kis kisko kisne usko unko isko mujhe hume kitna kitne kitni how much paid sent to the'.split(' '),
+  'ab tak tk abhi aaj kal total kul is iss pichle pichhle last this mahine mahina month hafte hafta week ne maine humne hamne log sab sabko kis kisko kisne usko unko isko mujhe hume kitna kitne kitni how much paid sent to the mein me main par pe site engineer engineers supervisor supervisors sab'.split(' '),
 );
 
 const MATERIAL_WORDS: [string, RegExp][] = [
@@ -182,7 +182,7 @@ function parseMaterialQuery(t: string): Interpretation['query'] {
   const asks = /\b(kitna|kitne|kitni|kya kya|how much|total|kul)\b/.test(t) || /\?/.test(t);
   const material = MATERIAL_WORDS.find(([, re]) => re.test(t))?.[0] ?? null;
   const goods = material || /\b(maal|mal|saman|samaan|material|goods)\b/.test(t);
-  const came = /\b(aaya|aaye|aayi|aya|aye|liya|liye|li|le chuke|le chuka|le liya|mangaya|mangwaya|mila|mile|received|delivery|deliver)\b/.test(t);
+  const came = /\b(aaya|aaye|aayi|aya|aye|liya|liye|li|le chuke|le chuka|le liya|mangaya|mangwaya|mila|mile|received|delivery|deliver|laga|lagi|lage|lag gaya|lag gayi|lagaya|use|used|khapat|kharch)\b/.test(t);
   if (!asks || !goods || !came) return null;
   const dealerRaw = t.match(/([a-z][a-z .&]{1,40}?)\s+se\b/)?.[1];
   const words = (dealerRaw ?? '').split(/\s+/).filter((w) => w && !NOT_A_NAME.has(w) && !MATERIAL_WORDS.some(([, re]) => re.test(w)) && !/^(maal|mal|saman|samaan|material)$/.test(w));
@@ -263,9 +263,18 @@ export class HeuristicEngine implements AiEngine {
 
     // Payment questions first: "report btao kisko kitna diya" is a payee breakdown, not the summary.
     if (!hasImage) {
-      const matQuery = parseMaterialQuery(t);
+      // The site name is a scope, not part of a person's or dealer's name.
+      const q = siteName ? t.replace(new RegExp(`\\b${siteName.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\b`), ' ').replace(/\s+/g, ' ') : t;
+      // "Raju ke paas kitna cash bacha hai (aur aaj total kharcha)?"
+      const holder = q.match(/\b([a-z]+(?: [a-z]+)?)\s+(?:ke paas|ke pass|ke pas|pe|par)\s+(?:abhi\s+)?(?:kitna|kitne|kitni)\b/);
+      if (holder && /\b(cash|paisa|paise|imprest|bacha|bache|bachi|baaki|baki|left)\b/.test(q)) {
+        const name = holder[1].split(' ').filter((w) => !NOT_A_NAME.has(w)).join(' ');
+        return out({ intent: 'BALANCE', query: { name: name ? titleCase(name) : null, period: 'ALL' } });
+      }
+      if (/\b(engineers?|supervisors?|sab|kis kis|kiske)\b.*\b(paas|pass)\b.*\b(cash|paisa|bacha)\b/.test(q)) return out({ intent: 'BALANCE' });
+      const matQuery = parseMaterialQuery(q);
       if (matQuery) return out({ intent: 'MATERIAL_TOTAL', query: matQuery });
-      const query = parsePayeeQuery(t);
+      const query = parsePayeeQuery(q);
       if (query) return out({ intent: 'PAYEE_TOTAL', query });
     }
 

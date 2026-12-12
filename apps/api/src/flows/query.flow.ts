@@ -79,14 +79,12 @@ export class QueryFlow {
     const period = interp.query?.period ?? 'ALL';
     const { from, to } = periodRange(period);
     const companyId = turn.company._id;
-    const groupSite = turn.group?.siteId ? turn.sites.find((s) => String(s._id) === String(turn.group!.siteId)) : null;
-    const scopeSites = groupSite ? [groupSite] : turn.sites;
+    const { groupSite, scopeSites, scope } = this.scopeOf(turn, interp);
     if (!scopeSites.length) {
       await turn.reply('Aapki koi site nahi hai, isliye hisaab nahi dikha sakte.');
       return;
     }
     const siteIds = scopeSites.map((s) => s._id);
-    const scope = groupSite ? ` · ${groupSite.name}` : scopeSites.length === 1 ? ` · ${scopeSites[0].name}` : '';
     const when$ = PERIOD_LABEL[period];
     const wordRe = (raw?: string | null) => {
       const w = normName(raw ?? '').split(' ').filter((x) => x.length >= 3)[0] ?? normName(raw ?? '');
@@ -132,6 +130,11 @@ export class QueryFlow {
     const who = dealerName ? `*${dealerName}* se` : '';
     const what = interp.query?.material ? titleCase(interp.query.material) : 'maal';
     if (!used.length) {
+      const spent = matRe ? await this.materialSpend(companyId, siteIds, matRe, from, to) : null;
+      if (spent?.sum) {
+        await turn.reply(`📦 ${when$} ${what}${scope}\nDelivery (challan) ka record nahi hai.\n💸 ${what} par kharcha (bills): *${inr(spent.sum)}* (${spent.n})`);
+        return;
+      }
       await turn.reply(`🔎 ${who ? `${who} ` : ''}${when$} koi ${what} receive nahi hua${scope}.\nMaal aane par bhejein, jaise "200 bori cement aaya Rakesh Traders se".`);
       return;
     }
@@ -170,6 +173,12 @@ export class QueryFlow {
       paid = `\n\n💸 ${dealerName} ko payment ab tak: ${sum ? `*${inr(sum)}*` : 'koi record nahi'}`;
     }
 
+    // "cement kitna laga": money spent on that material too (parchi/UPI entries naming it).
+    if (matRe && !dealerRe) {
+      const spent = await this.materialSpend(companyId, siteIds, matRe, from, to);
+      if (spent.sum) paid = `\n\n💸 ${what} par kharcha (bills): *${inr(spent.sum)}* (${spent.n})`;
+    }
+
     await turn.reply(
       `📦 ${who ? `${who} ` : ''}${when$} ${what}${scope}\n${lines.join('\n')}\n${status}\n\n_Recent:_\n${recent.join('\n')}${used.length > 5 ? `\n…aur ${used.length - 5}` : ''}${paid}`,
     );
@@ -177,13 +186,12 @@ export class QueryFlow {
 
   async payeeTotal(turn: Turn, interp: Interpretation) {
     const asked = interp.query?.name?.trim();
-    if (!asked) return this.everyone(turn, interp.query?.period ?? 'ALL');
+    if (!asked) return this.everyone(turn, interp.query?.period ?? 'ALL', interp);
     const period = interp.query?.period ?? 'ALL';
     const { from, to } = periodRange(period);
     const companyId = turn.company._id;
 
-    const groupSite = turn.group?.siteId ? turn.sites.find((s) => String(s._id) === String(turn.group!.siteId)) : null;
-    const scopeSites = groupSite ? [groupSite] : turn.sites;
+    const { groupSite, scopeSites, scope } = this.scopeOf(turn, interp);
     if (!scopeSites.length) {
       await turn.reply('Aapki koi site nahi hai, isliye hisaab nahi dikha sakte.');
       return;
@@ -272,7 +280,6 @@ export class QueryFlow {
 
     const who = engineerHit?.name ?? asked;
     const when$ = PERIOD_LABEL[period];
-    const scope = groupSite ? ` · ${groupSite.name}` : scopeSites.length === 1 ? ` · ${scopeSites[0].name}` : '';
     if (!lines.length) {
       await turn.reply(`🔎 ${who} ke naam se ${when$} koi payment nahi mila${scope}.\nEntry mein naam likhein, jaise "Ramu ko 2000 diye".`);
       return;
@@ -303,11 +310,10 @@ export class QueryFlow {
    * under their payee (paidTo, else the UPI payee), imprest under the engineer, and entries
    * with no name under "Bina naam".
    */
-  private async everyone(turn: Turn, period: QueryPeriod) {
+  private async everyone(turn: Turn, period: QueryPeriod, interp?: Interpretation) {
     const { from, to } = periodRange(period);
     const companyId = turn.company._id;
-    const groupSite = turn.group?.siteId ? turn.sites.find((s) => String(s._id) === String(turn.group!.siteId)) : null;
-    const scopeSites = groupSite ? [groupSite] : turn.sites;
+    const { scopeSites, scope } = this.scopeOf(turn, interp);
     if (!scopeSites.length) {
       await turn.reply('Aapki koi site nahi hai, isliye hisaab nahi dikha sakte.');
       return;
@@ -362,7 +368,6 @@ export class QueryFlow {
       add(eng?.name ?? 'Engineer', { at: e.occurredAt, amount: e.amount, mode: 'IMPREST', what: 'Site cash' });
     }
 
-    const scope = groupSite ? ` · ${groupSite.name}` : scopeSites.length === 1 ? ` · ${scopeSites[0].name}` : '';
     const when$ = PERIOD_LABEL[period];
     if (!buckets.size) {
       await turn.reply(`🔎 ${when$} koi payment record nahi hua${scope}.`);
@@ -388,5 +393,62 @@ export class QueryFlow {
     const more = list.length > MAX_PAYEES ? `\n\n…aur ${list.length - MAX_PAYEES} log. Kisi ek ka poora hisaab: "Ramu ko kitna diya?"` : '';
 
     await turn.reply(`💸 *Kisko kitna diya* — ${when$}${scope}\nTotal: *${inr(total)}* (${count} entries)\n\n${blocks.join('\n\n')}${more}`);
+  }
+
+  private async materialSpend(companyId: Types.ObjectId, siteIds: Types.ObjectId[], re: RegExp, from: Date | null, to: Date | null) {
+    const rows = await this.entries
+      .find({ companyId, kind: 'EXPENSE', status: 'ACTIVE', siteId: { $in: siteIds }, item: re, ...(from || to ? { occurredAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {}) })
+      .lean();
+    return { sum: rows.reduce((a, b) => a + b.amount, 0), n: new Set(rows.map((r) => r.groupId)).size };
+  }
+
+  /**
+   * Which sites a question covers: the group's site in a site group, else the site named in
+   * the question ("Jhatikara mein…"), else every site the asker can see.
+   */
+  scopeOf(turn: Turn, interp?: Interpretation | null) {
+    const groupSite = turn.group?.siteId ? turn.sites.find((s) => String(s._id) === String(turn.group!.siteId)) : null;
+    const named = !groupSite && interp?.siteName ? this.dir.matchSite(interp.siteName, turn.sites) : undefined;
+    const pinned = groupSite ?? named ?? null;
+    const scopeSites = pinned ? [pinned] : turn.sites;
+    const scope = pinned ? ` · ${pinned.name}` : scopeSites.length === 1 ? ` · ${scopeSites[0].name}` : '';
+    return { groupSite: pinned, scopeSites, scope };
+  }
+
+  /**
+   * Owner: "Raju ke paas kitna cash bacha hai aur aaj total kharcha?" — each engineer's cash
+   * in hand (optionally one engineer / one site) plus what was spent today.
+   */
+  async cashPosition(turn: Turn, interp: Interpretation) {
+    const { scopeSites, scope } = this.scopeOf(turn, interp);
+    const siteIds = scopeSites.map((s) => String(s._id));
+    const asked = interp.query?.name ?? interp.person?.name ?? interp.imprest?.personName ?? null;
+    const engineers = await this.dir.companySupervisors(turn.company._id);
+    const one = asked ? fuzzyPick(asked, engineers, (e) => [e.name]) : null;
+    const wallets = await this.entries.aggregate([
+      { $match: { companyId: turn.company._id, status: 'ACTIVE', mode: 'CASH', holderId: one ? one._id : { $ne: null } } },
+      {
+        $group: {
+          _id: { holderId: '$holderId', siteId: '$siteId' },
+          given: { $sum: { $cond: [{ $eq: ['$kind', 'IMPREST'] }, '$amount', 0] } },
+          spent: { $sum: { $cond: [{ $eq: ['$kind', 'EXPENSE'] }, '$amount', 0] } },
+        },
+      },
+    ]);
+    const nameOf = (id: any) => engineers.find((u) => String(u._id) === String(id))?.name ?? '—';
+    const siteOf = (id: any) => turn.sites.find((s) => String(s._id) === String(id))?.name ?? '—';
+    const rows = wallets.filter((w: any) => siteIds.includes(String(w._id.siteId)));
+    const lines = rows.map((w: any) => `• ${nameOf(w._id.holderId)} @ ${siteOf(w._id.siteId)}: *${inr(w.given - w.spent)}* (diya ${inr(w.given)}, kharcha ${inr(w.spent)})`);
+    const { from, to } = periodRange('TODAY');
+    const today = await this.entries
+      .find({ companyId: turn.company._id, kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' }, siteId: { $in: scopeSites.map((s) => s._id) }, occurredAt: { $gte: from!, $lt: to! } })
+      .lean();
+    const todaySum = today.reduce((a, b) => a + b.amount, 0);
+    const cashToday = today.filter((e) => e.mode === 'CASH').reduce((a, b) => a + b.amount, 0);
+    const head = one ? `💼 *${one.name}* ke paas site cash${scope}` : `💼 Engineers ke paas site cash${scope}`;
+    const total = rows.reduce((a: number, w: any) => a + w.given - w.spent, 0);
+    await turn.reply(
+      `${head}:\n${lines.join('\n') || (one ? 'Abhi koi imprest nahi diya.' : 'Abhi koi imprest nahi diya.')}${rows.length > 1 ? `\nKul: *${inr(total)}*` : ''}\n\n📅 Aaj total kharcha${scope}: *${inr(todaySum)}*${todaySum ? ` (Cash ${inr(cashToday)}, UPI ${inr(todaySum - cashToday)}, ${today.length} entries)` : ''}`,
+    );
   }
 }

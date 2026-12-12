@@ -35,11 +35,7 @@ export class OpenAICompatEngine implements AiEngine {
     const hasImage = !!input.images?.length;
     if (input.audio && !spoken && !input.text) return new HeuristicEngine().interpret(input, ctx);
 
-    const contextText =
-      `Context:\n- Today (IST): ${ctx.today}\n- Sender role: ${ctx.role}${ctx.userName ? ` (${ctx.userName})` : ''}\n` +
-      `- Known sites: ${ctx.sites.join(', ') || 'none'}\n- Active site: ${ctx.activeSite ?? 'none'}\n` +
-      `- Engineers/supervisors: ${ctx.engineers.join(', ') || 'none'}\n- Known dealers: ${ctx.dealers.join(', ') || 'none'}\n` +
-      (ctx.awaiting ? `- Bot is currently waiting for: ${ctx.awaiting}\n` : '');
+    const contextText = contextOf(ctx);
     const parts: string[] = [contextText];
     if (spoken) parts.push(`Voice note transcript (Hinglish, may have speech-to-text errors): ${spoken}`);
     if (input.text) parts.push(`${hasImage ? 'Image caption' : 'Message'}: ${input.text}`);
@@ -59,7 +55,7 @@ export class OpenAICompatEngine implements AiEngine {
       { role: 'system', content: `${SYSTEM}\n\nJSON schema of your answer:\n${JSON.stringify(SCHEMA)}` },
       { role: 'user', content: userContent },
     ]);
-    const parsed = this.normalize(this.extractJson(raw));
+    const parsed = normalizeInterpretation(extractJson(raw), this.name);
     if (spoken && !parsed.transcript) parsed.transcript = spoken;
     if (hasImage && !this.cfg.vision && !input.text) parsed.ocrConfidence = 0;
     // The model sometimes leaves the payee only in the item ("Shyam ko 1512 diye" → item "Shyam").
@@ -96,30 +92,40 @@ export class OpenAICompatEngine implements AiEngine {
       signal: AbortSignal.timeout(this.cfg.timeoutMs),
     });
   }
+}
 
-  /** Tolerates ```json fences and leftover <think> blocks. */
-  private extractJson(text: string): any {
-    const cleaned = text.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/```(?:json)?/g, '').trim();
-    const start = cleaned.indexOf('{');
-    const end = cleaned.lastIndexOf('}');
-    if (start < 0 || end <= start) throw new Error(`LLM returned no JSON: ${cleaned.slice(0, 120)}`);
-    return JSON.parse(cleaned.slice(start, end + 1));
-  }
+/** Tolerates ```json fences and leftover <think> blocks. */
+export function extractJson(text: string): any {
+  const cleaned = text.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/```(?:json)?/g, '').trim();
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error(`LLM returned no JSON: ${cleaned.slice(0, 120)}`);
+  return JSON.parse(cleaned.slice(start, end + 1));
+}
 
-  private normalize(p: any): Interpretation {
-    const out = (p ?? {}) as Interpretation;
-    if (!INTENTS.includes(out.intent)) out.intent = 'UNKNOWN';
-    out.confidence = typeof out.confidence === 'number' ? out.confidence : 0.7;
-    out.engine = this.name;
-    if (out.expense?.items) {
-      out.expense.items = out.expense.items
-        .filter((i) => Number(i.amount) > 0)
-        .map((i) => ({ ...i, amount: Number(i.amount), category: (EXPENSE_CATEGORIES as readonly string[]).includes(i.category) ? i.category : 'OTHER' }));
-      out.expense.total = out.expense.items.reduce((a, b) => a + b.amount, 0);
-      if (!out.expense.items.length) out.expense = null;
-    }
-    if (out.upi && !(Number(out.upi.amount) > 0)) out.upi = null;
-    if (out.imprest && !(Number(out.imprest.amount) > 0)) out.imprest = null;
-    return out;
+export function normalizeInterpretation(p: any, engine: string): Interpretation {
+  const out = (p ?? {}) as Interpretation;
+  if (!INTENTS.includes(out.intent)) out.intent = 'UNKNOWN';
+  out.confidence = typeof out.confidence === 'number' ? out.confidence : 0.7;
+  out.engine = engine;
+  if (out.expense?.items) {
+    out.expense.items = out.expense.items
+      .filter((i) => Number(i.amount) > 0)
+      .map((i) => ({ ...i, amount: Number(i.amount), category: (EXPENSE_CATEGORIES as readonly string[]).includes(i.category) ? i.category : 'OTHER' }));
+    out.expense.total = out.expense.items.reduce((a, b) => a + b.amount, 0);
+    if (!out.expense.items.length) out.expense = null;
   }
+  if (out.upi && !(Number(out.upi.amount) > 0)) out.upi = null;
+  if (out.imprest && !(Number(out.imprest.amount) > 0)) out.imprest = null;
+  return out;
+}
+
+/** The facts about the sender the model needs (sites, people, what we're waiting for). */
+export function contextOf(ctx: AiContext): string {
+  return (
+      `Context:\n- Today (IST): ${ctx.today}\n- Sender role: ${ctx.role}${ctx.userName ? ` (${ctx.userName})` : ''}\n` +
+      `- Known sites: ${ctx.sites.join(', ') || 'none'}\n- Active site: ${ctx.activeSite ?? 'none'}\n` +
+      `- Engineers/supervisors: ${ctx.engineers.join(', ') || 'none'}\n- Known dealers: ${ctx.dealers.join(', ') || 'none'}\n` +
+      (ctx.awaiting ? `- Bot is currently waiting for: ${ctx.awaiting}\n` : '')
+  );
 }

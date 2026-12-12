@@ -27,7 +27,8 @@ const QUICK: Record<Role, string[]> = {
     'Balance',
     'Switch site',
   ],
-  DEALER: ['Hello'],
+  TRADE: ['Bathroom fitting complete 2nd floor', 'Tile 450 sqft laga', '40000 payment chahiye', 'Mera hisaab'],
+  DEALER: ['Hello', 'Hisaab'],
   UNKNOWN: ['Hi'],
   GROUP: [],
 };
@@ -65,6 +66,18 @@ const GROUP_QUICK = [
       </div>
     }
 
+    @if (contactForm()) {
+      <div class="draft">
+        <div class="draft-head">
+          <b>📇 Share contact card</b>
+          <button class="x" (click)="contactForm.set(false)">✕</button>
+        </div>
+        <input [(ngModel)]="cName" placeholder="Name (e.g. Raju Plumber)" />
+        <input [(ngModel)]="cPhone" placeholder="Mobile number" inputmode="tel" (keydown.enter)="sendContact()" />
+        <button class="send-draft" (click)="sendContact()" [disabled]="busy() || !contactOk()">Send contact ➤</button>
+      </div>
+    }
+
     @if (quick().length && !draft()) {
       <div class="quick">
         @for (q of quick(); track q) {
@@ -84,6 +97,7 @@ const GROUP_QUICK = [
             <button (click)="sample('parchi')">📄 Sample kachchi parchi</button>
             <button (click)="sample('challan')">🚚 Sample challan</button>
             <button (click)="sample('site')">🏗️ Sample site photo</button>
+            <button (click)="openContact()">📇 Share contact</button>
           </div>
         }
       </div>
@@ -199,6 +213,31 @@ export class Composer {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  readonly contactForm = signal(false);
+  cName = '';
+  cPhone = '';
+
+  contactOk() {
+    return this.cPhone.replace(/\D/g, '').length >= 10;
+  }
+
+  openContact() {
+    this.menu.set(false);
+    this.contactForm.set(true);
+  }
+
+  sendContact() {
+    const phone = this.cPhone.replace(/\D/g, '');
+    if (phone.length < 10) return;
+    const contact = { name: this.cName.trim() || 'Contact', phone };
+    this.run(async () => {
+      await this.store.send({ contact });
+      this.contactForm.set(false);
+      this.cName = '';
+      this.cPhone = '';
+    });
   }
 
   sendText() {

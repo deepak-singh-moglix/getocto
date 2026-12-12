@@ -41,6 +41,7 @@ export class AuthController {
     const base = { kind: 'user', phone: s.phone, via: s.via ?? 'phone', aiEngine: this.ai.engineName, aiReadsImages: this.ai.readsImages };
     if (actor.kind === 'user')
       return { ...base, name: actor.user.name, role: actor.user.role, company: actor.company.name, sites: actor.sites.map((x) => x.name) };
+    if (actor.kind === 'trade') return { ...base, name: actor.trade.name, role: 'TRADE', company: actor.company.name, sites: actor.sites.map((x) => x.name) };
     if (actor.kind === 'dealer') return { ...base, name: actor.dealers[0].name, role: 'DEALER', company: '', sites: [] };
     return { ...base, name: null, role: 'UNKNOWN', company: '', sites: [] };
   }

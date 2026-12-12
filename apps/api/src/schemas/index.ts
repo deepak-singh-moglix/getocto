@@ -84,6 +84,32 @@ export const DealerSchema = new Schema<Dealer>(
   ts,
 );
 
+/**
+ * A trade subcontractor (plumber, electrician, tile fixer, labour thekedar …). Talks to OCTO
+ * 1:1: work photos, measurements and payout requests, verified by the site supervisor.
+ */
+export interface Trade {
+  _id: Id;
+  companyId: Id;
+  name: string;
+  phone: string;
+  trade: string;
+  siteIds: Id[];
+  active: boolean;
+  createdAt: Date;
+}
+export const TradeSchema = new Schema<Trade>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    name: { type: String, required: true },
+    phone: { type: String, required: true, index: true },
+    trade: { type: String, default: 'Subcon' },
+    siteIds: { type: [ObjectId], default: [] },
+    active: { type: Boolean, default: true },
+  },
+  ts,
+);
+
 /* ───────────────────────── Conversation ───────────────────────── */
 
 export interface Awaiting {
@@ -433,9 +459,11 @@ DailyProgressSchema.index({ siteId: 1, dateKey: 1 }, { unique: true });
 export interface Alert {
   _id: Id;
   companyId: Id;
-  kind: 'DUPLICATE_BILL' | 'DUPLICATE_UTR' | 'RATE_SPIKE' | 'DISPUTE';
+  kind: 'DUPLICATE_BILL' | 'DUPLICATE_UTR' | 'RATE_SPIKE' | 'DISPUTE' | string;
   message: string;
   refs?: any;
+  status?: 'OPEN' | 'APPROVED' | 'REJECTED' | null;
+  resolvedAt?: Date | null;
   createdAt: Date;
 }
 export const AlertSchema = new Schema<Alert>(
@@ -444,6 +472,8 @@ export const AlertSchema = new Schema<Alert>(
     kind: { type: String, required: true },
     message: { type: String, required: true },
     refs: { type: Schema.Types.Mixed, default: null },
+    status: { type: String, default: 'OPEN' },
+    resolvedAt: { type: Date, default: null },
   },
   ts,
 );
@@ -453,6 +483,7 @@ export const MODELS = [
   { name: 'Site', schema: SiteSchema },
   { name: 'User', schema: UserSchema },
   { name: 'Dealer', schema: DealerSchema },
+  { name: 'Trade', schema: TradeSchema },
   { name: 'ConversationState', schema: ConversationStateSchema },
   { name: 'Group', schema: GroupSchema },
   { name: 'MessageLog', schema: MessageLogSchema },
