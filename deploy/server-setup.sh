@@ -36,8 +36,9 @@ if ! command -v caddy >/dev/null; then
   sudo apt-get install -y caddy
 fi
 
-echo "== App folder =="
-sudo mkdir -p /opt/octo
-sudo chown "$USER":"$USER" /opt/octo
+echo "== App folder + log folder =="
+sudo mkdir -p /opt/octo /var/log/getocto
+sudo chown "$USER":"$USER" /opt/octo /var/log/getocto
+sudo chmod 750 /var/log/getocto
 
 echo "Done. Next: clone the repo into /opt/octo (see docs/deploy.md step 9)."

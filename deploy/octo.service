@@ -10,6 +10,8 @@ User=ubuntu
 WorkingDirectory=/opt/octo
 # .env is read by the app itself; NODE_ENV only switches libraries to production mode.
 Environment=NODE_ENV=production
+# Winston log files: app.log, error.log, access.log (rotated daily, older days gzipped).
+Environment=LOG_DIR=/var/log/getocto
 ExecStart=/usr/bin/node apps/api/dist/main.js
 Restart=always
 RestartSec=3

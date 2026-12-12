@@ -7,9 +7,23 @@ import compression from 'compression';
 import { join } from 'path';
 import { findRepoRoot, rememberOrigin } from './common/util';
 import { siteMiddleware } from './site/site.middleware';
+import { accessLog, createLoggers, WinstonNestLogger } from './common/logger';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const logs = createLoggers();
+  const logger = new WinstonNestLogger(logs.app);
+  // Log a crash, then exit so systemd starts a clean process (half-broken state is worse than a restart).
+  const crash = (what: string) => (e: any) => {
+    logs.app.error(`${what}: ${e?.message ?? e}`, { context: 'Process', stack: e?.stack });
+    setTimeout(() => process.exit(1), 500).unref();
+  };
+  process.on('uncaughtException', crash('Uncaught exception'));
+  process.on('unhandledRejection', crash('Unhandled rejection'));
+
+  const app = await NestFactory.create(AppModule, { rawBody: true, bufferLogs: true });
+  app.useLogger(logger);
+  // First: every request (API, website, portals, media) gets an access-log line.
+  app.use(accessLog(logs.access));
   app.setGlobalPrefix('api');
   // Links on WhatsApp point at the address people reach us on (tunnel / domain).
   app.use((req: any, _res: any, next: () => void) => {
@@ -21,6 +35,7 @@ async function bootstrap() {
   app.use(siteMiddleware(join(findRepoRoot(), 'apps/web/dist/web')));
   const port = Number(process.env.PORT || 3000);
   await app.listen(port);
+  Logger.log(logs.dir ? `Logs: ${logs.dir} (app.log, error.log, access.log; rotated daily, old days gzipped)` : 'Logs: console only', 'Bootstrap');
   Logger.log(`OCTO running on http://localhost:${port}  (website at /, API at /api, admin at /admin, simulator at /login)`, 'Bootstrap');
 }
 bootstrap();

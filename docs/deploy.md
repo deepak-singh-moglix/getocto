@@ -206,11 +206,30 @@ Click **Verify and save**, then subscribe to **messages**.
 ssh -i ~/Downloads/octo-prod.pem ubuntu@SERVER_IP 'bash /opt/octo/deploy/update.sh'
 ```
 
-**Live logs:**
+**Logs** are in `/var/log/getocto` (Winston, one file per day, older days compressed to `.gz`):
+
+| File | What's in it | Kept |
+|---|---|---|
+| `access.log` | one line per request: time, method, URL, status, ms, IP, browser | 30 days |
+| `app.log` | everything the app reports (startup, AI engine, scheduler, WhatsApp) | 30 days |
+| `error.log` | warnings and errors only, with stack traces | 90 days |
+
+`access.log`, `app.log` and `error.log` always point at today's file; older days look like
+`access-2026-12-11.log.gz`. Login links, khata links and tokens are replaced by `[redacted]`.
 
 ```bash
-sudo journalctl -u octo -f
+tail -f /var/log/getocto/access.log
 ```
+
+```bash
+tail -f /var/log/getocto/error.log
+```
+
+```bash
+zcat /var/log/getocto/access-2026-12-11.log.gz | grep '"status":500'
+```
+
+The service's console output is also in the system journal: `sudo journalctl -u octo -f`.
 
 **Restart:**
 
