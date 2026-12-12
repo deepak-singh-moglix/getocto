@@ -287,6 +287,7 @@ async function dashboard(companyId) {
   await phaseA();
   await phaseB();
   await phaseC();
+  await website();
 
   console.log(failures ? `\n${failures} FAILED` : '\nALL CHECKS PASSED');
   process.exit(failures ? 1 : 0);
@@ -505,4 +506,51 @@ async function phaseC() {
   expect(ss.role === 'SUPERVISOR' && ss.sites.length === 1 && ss.sites[0].name === 'Jhatikara' && Array.isArray(ss.passbook) && !ss.dealers, 'supervisor: own site, passbook, no dealer khata');
   expect(ss.passbook[0]?.balance === ss.wallets[0]?.balance, 'passbook balance matches wallet');
   expect((await fetch(`${API}/dash/otp/verify`, json({ phone: '9999000002', code }))).status === 401, 'OTP works only once');
+}
+
+/* ───────────────────────── Public website + demo requests ───────────────────────── */
+async function website() {
+  console.log('\n— Website —');
+  const ORIGIN = API.replace(/\/api$/, '');
+  const page = async (path) => {
+    const r = await fetch(ORIGIN + path, { redirect: 'manual' });
+    return { status: r.status, headers: r.headers, html: r.status < 300 || r.status === 404 ? await r.text() : '' };
+  };
+  const pages = ['/', '/features', '/how-it-works', '/pricing', '/faq', '/about', '/contact', '/privacy', '/terms', '/blog', '/blog/ra-bill-format-for-contractors', '/for/site-engineers'];
+  const titles = new Set();
+  for (const path of pages) {
+    const { status, html } = await page(path);
+    const title = html.match(/<title>([^<]+)<\/title>/)?.[1];
+    const canon = html.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
+    titles.add(title);
+    expect(
+      status === 200 && !!title && /<meta name="description" content="[^"]{50,}"/.test(html) && canon === ORIGIN + path.replace(/^\/$/, '/') && (html.match(/<h1/g) || []).length === 1 && !html.includes('__SITE_'),
+      `website ${path}: 200, pre-rendered title/description/canonical, one h1`,
+    );
+  }
+  expect(titles.size === pages.length, 'every website page has its own title');
+  const faq = (await page('/faq')).html.match(/<script id="octo-ld" type="application\/ld\+json">(.*?)<\/script>/s)?.[1];
+  expect(!!faq && JSON.parse(faq)['@graph'].some((x) => x['@type'] === 'FAQPage'), 'FAQ page has FAQPage structured data');
+  const nf = await page('/no-such-page');
+  expect(nf.status === 404 && /noindex/.test(nf.html), 'unknown page: 404 + noindex');
+  const app = await page('/admin/overview');
+  expect(app.status === 200 && /noindex/.test(app.headers.get('x-robots-tag') ?? ''), 'app routes served but noindex');
+  expect((await page('/pricing/')).headers.get('location') === '/pricing', 'trailing slash redirects');
+  const sm = (await page('/sitemap.xml')).html;
+  expect(sm.includes(`<loc>${ORIGIN}/features</loc>`) && !sm.includes('/404') && !sm.includes('/admin'), 'sitemap lists site pages only');
+  expect((await page('/robots.txt')).html.includes(`Sitemap: ${ORIGIN}/sitemap.xml`), 'robots.txt points to sitemap');
+
+  const lead = { name: 'E2E Lead', phone: '+91 98765 00001', company: 'Test Infra', city: 'Gurgaon', sites: '3–5', role: 'Contractor', utm: { utm_source: 'e2e' } };
+  expect((await fetch(`${API}/leads`, json({ ...lead, phone: '12345' }))).status === 400, 'demo form: bad phone rejected');
+  expect((await fetch(`${API}/leads`, json(lead))).status === 201, 'demo form: lead saved');
+  expect((await fetch(`${API}/leads`, json({ ...lead, name: 'Bot', website: 'http://spam' }))).status === 201, 'demo form: honeypot accepted silently');
+  expect((await fetch(`${API}/admin/leads`)).status === 401, 'leads list needs admin login');
+  const leads = await j('/admin/leads');
+  const mine = leads.find((l) => l.name === 'E2E Lead');
+  expect(!!mine && mine.phone === '919876500001' && mine.status === 'NEW' && mine.utm?.utm_source === 'e2e' && !leads.some((l) => l.name === 'Bot'), 'admin sees the lead (normalised phone, utm), not the bot');
+  const upd = await j(`/admin/leads/${mine._id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'CONTACTED' }) });
+  expect(upd.status === 'CONTACTED', 'lead marked contacted');
+  let limited = false;
+  for (let i = 0; i < 6 && !limited; i++) limited = (await fetch(`${API}/leads`, json({ ...lead, name: `Flood ${i}` }))).status === 429;
+  expect(limited, 'demo form is rate limited per IP');
 }

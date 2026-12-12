@@ -51,6 +51,7 @@ Parameters may not contain line breaks. OCTO turns line breaks into ` · ` befor
 | `octo_transfer_incoming` | – | 🚚 {{1}} se maal aa raha hai: {{2}} → {{3}} site. Bheja: {{4}}. Pahunchne par batayein. | Jhatikara · 40 bori Cement · Sector 57 · Sunil | ✅ Received · ⚠️ Kam aaya | Inter-site transfer logged (Flow 14) |
 | `octo_transfer_status` | – | 🚚 OCTO transfer update: {{1}} | Received: 40 bori Cement · Jhatikara → Sector 57 (Vikas) | – | Transfer received / short (Flow 14) |
 | `octo_rental_nudge` | – | ⏱️ Kiraya chal raha hai: {{1}} = {{2}} days, {{3}} accrued · {{4}} site. Kaam khatam ho to wapas karein. | 120 Shuttering Plate · 24 · ₹14,400 · Jhatikara | ✅ Return ho gaya | Monday 10 AM, each open rental (Flow 14) |
+| `octo_new_lead` | – | 🆕 Website demo request: {{1}} · {{2}} · Sites: {{3}}. Call them back today. | Ramesh, Shiv Infra, Jaipur · +91 98765 43210 · 3–5 | – | Someone fills the website's “Book a demo” form (to LEADS_NOTIFY_PHONE) |
 | `octo_login_otp` | – | *Authentication* category, language English: Meta's standard "{{1}} is your verification code" body with a Copy code button. | 482913 | Copy code | Dashboard login by code (Flow 7) |
 
 `octo_login_otp` is the one exception to "Utility": create it under **Authentication**.

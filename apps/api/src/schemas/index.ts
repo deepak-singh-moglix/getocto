@@ -718,7 +718,42 @@ export const RaBillSchema = new Schema<RaBill>(
   ts,
 );
 
+/* ───────────────────────── Website demo requests ───────────────────────── */
+
+export interface Lead {
+  _id: Id;
+  name: string;
+  phone: string;
+  company?: string | null;
+  city?: string | null;
+  sites?: string | null;
+  role?: string | null;
+  message?: string | null;
+  source?: string | null;
+  utm?: Record<string, string>;
+  status: 'NEW' | 'CONTACTED' | 'WON' | 'LOST';
+  note?: string | null;
+  createdAt: Date;
+}
+export const LeadSchema = new Schema<Lead>(
+  {
+    name: { type: String, required: true },
+    phone: { type: String, required: true, index: true },
+    company: { type: String, default: null },
+    city: { type: String, default: null },
+    sites: { type: String, default: null },
+    role: { type: String, default: null },
+    message: { type: String, default: null },
+    source: { type: String, default: null },
+    utm: { type: Object, default: {} },
+    status: { type: String, enum: ['NEW', 'CONTACTED', 'WON', 'LOST'], default: 'NEW', index: true },
+    note: { type: String, default: null },
+  },
+  ts,
+);
+
 export const MODELS = [
+  { name: 'Lead', schema: LeadSchema },
   { name: 'Company', schema: CompanySchema },
   { name: 'Site', schema: SiteSchema },
   { name: 'User', schema: UserSchema },

@@ -179,7 +179,8 @@ export class DevController {
   @Post('reset')
   async reset() {
     this.destructiveGuard();
-    for (const c of Object.values(this.conn.collections)) await c.deleteMany({});
+    // Demo requests from the website are real enquiries, not test data: keep them.
+    for (const c of Object.values(this.conn.collections)) if (c.collectionName !== 'leads') await c.deleteMany({});
     this.events.emit({ type: 'data-changed' });
     return { ok: true };
   }

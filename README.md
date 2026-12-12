@@ -40,6 +40,7 @@ API=http://localhost:3000 npm run test:e2e
 
 | URL | Who | What |
 |---|---|---|
+| `/` (features, pricing, FAQ, blog, `for/…`, contact) | Public | Marketing website, pre-rendered at build time for search engines (titles, canonical, Open Graph, JSON-LD, `/sitemap.xml`, `/robots.txt`). The demo form saves to **Website leads** in the admin console. Set `PUBLIC_URL`, `SITE_WHATSAPP`, `LEADS_NOTIFY_PHONE` in `.env`. |
 | `/login` → `/chat` | Owners, supervisors, dealers | Log in with a phone number, then a simple WhatsApp-style 1:1 chat with OCTO: text, buttons, lists, photos, voice notes, PDFs. **No OTP yet** (it's a test simulator). A new number starts owner sign-up. |
 | `/admin/login` → `/admin` | You | Username + password from `.env` (`ADMIN_USERNAME` / `ADMIN_PASSWORD`). All conversations (read-only), the control room (Seed demo, Reset, run 6 PM / 7 PM jobs, close a 24h window) and live Today / Ledger / UPI / Material views. **Open chat as…** opens that person's chat in a new tab. |
 

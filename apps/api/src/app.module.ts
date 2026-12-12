@@ -2,7 +2,6 @@ import { Module, OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ScheduleModule } from '@nestjs/schedule';
-import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 import { AiService } from './ai/ai.service';
 import { AuthController } from './auth/auth.controller';
@@ -41,6 +40,7 @@ import { SiteResolver } from './flows/site.resolver';
 import { UpiFlow } from './flows/upi.flow';
 import { MODELS } from './schemas';
 import { PublicController } from './public/public.controller';
+import { LeadsController } from './site/leads.controller';
 
 const ROOT = findRepoRoot();
 
@@ -51,12 +51,8 @@ const ROOT = findRepoRoot();
     MongooseModule.forFeature(MODELS),
     ScheduleModule.forRoot(),
     // Single process: the built Angular app is served by Nest; /api stays with the controllers.
-    ServeStaticModule.forRoot({
-      rootPath: join(ROOT, 'apps/web/dist/web/browser'),
-      exclude: ['/api/{*path}'],
-    }),
   ],
-  controllers: [AuthController, WebChannelController, WhatsAppController, DevController, PublicController, DashboardController],
+  controllers: [AuthController, WebChannelController, WhatsAppController, DevController, PublicController, DashboardController, LeadsController],
   providers: [
     AuthService,
     EventsService,

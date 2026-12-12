@@ -227,6 +227,7 @@ export class AdminConsole implements OnInit, OnDestroy {
     { path: 'payments', label: 'UPI payments', icon: 'card', badge: () => this.store.dashboard()?.summary?.pendingUpi?.length ?? 0 },
     { path: 'materials', label: 'Materials', icon: 'truck' },
     { path: 'alerts', label: 'Alerts', icon: 'bell', badge: () => this.store.dashboard()?.alerts?.length ?? 0 },
+    { path: 'leads', label: 'Website leads', icon: 'user' },
   ];
   readonly secondary: NavItem[] = [
     { path: 'people', label: 'People & sites', icon: 'users' },
