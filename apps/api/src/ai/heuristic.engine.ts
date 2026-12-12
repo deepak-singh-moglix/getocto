@@ -99,14 +99,36 @@ function parseExpense(t: string): Interpretation['expense'] {
   return { items, total: items.reduce((a, b) => a + b.amount, 0) };
 }
 
+const DEALER_STOP = /^(\d.*|bori|boriyan|boriya|bags?|ton|tons|tonne|mt|kg|quintal|qtl|trolley|trolly|truck|cft|brass|pcs|nos|pieces?|ft|feet|bundles?|coil|ltr|leke|lekar|aaj|kal|ka|ki|ke|maal|mal|saman|samaan)$/;
+
+/** The dealer in "<qty> <unit> <material> <dealer>" (or just "<dealer>"): trailing words, up to 4. */
+function dealerWordsBefore(prefix: string): string | null {
+  const words = prefix.trim().split(/\s+/).filter(Boolean);
+  // The first word after a quantity (and its unit) names the material, never the dealer.
+  let floor = -1;
+  words.forEach((w, i) => {
+    if (/^\d/.test(w)) floor = i + (DEALER_STOP.test(words[i + 1] ?? '') && !/^\d/.test(words[i + 1] ?? '') ? 2 : 1);
+  });
+  const picked: string[] = [];
+  for (let k = words.length - 1; k > floor && picked.length < 4; k--) {
+    const w = words[k];
+    if (DEALER_STOP.test(w) || MATERIAL_WORDS.some(([, re]) => re.test(w)) || new RegExp(FILLER.source).test(` ${w} `)) break;
+    picked.unshift(w);
+  }
+  return picked.length && /[a-z]{2}/.test(picked.join('')) ? picked.join(' ') : null;
+}
+
 function parseMaterial(t: string, dealers: string[]): Interpretation['material'] {
   let dealerName: string | null = fuzzyPick(t, dealers, (d) => [d]) ?? null;
   if (dealerName && !new RegExp(dealerName.split(' ')[0], 'i').test(t)) dealerName = null;
   let body = t;
   const se = t.match(/(?:aaya|aya|aayi|aai|aa gaya|aa gayi|aagya|aagyi|received|delivered|aaye|utra|utri|aayi hai|aaya hai)\s+(.+?)\s+(?:se|say|sey)\b/);
   const from = t.match(/\bfrom\s+(.+?)(?=\s+(?:aaya|aya|aayi|aai|received|delivered|today|aaj|challan|truck|vehicle|$)|[,.]|$)/);
-  const seBefore = t.match(/\b([a-z][a-z .&]{2,40}?)\s+(?:se|say|sey)\s+(?:\d|aaya|aya|aayi|aai|aa\b)/);
-  const raw = (se?.[1] ?? from?.[1] ?? seBefore?.[1])?.trim();
+  // "Rakesh Traders se 200 bori aaya" and "200 bori cement Rakesh Traders se aaya": the dealer is
+  // the last few words before "se" that are not quantity, unit or material.
+  const seBefore = t.match(/^(.*?)\s+(?:se|say|sey)\s+(?:\d|aaya|aya|aatya|aayi|aai|aa\b|aa gaya|aagya)/);
+  const seRaw = se ? (/\d/.test(se[1]) ? dealerWordsBefore(se[1]) : se[1]) : null;
+  const raw = (seRaw ?? from?.[1] ?? (seBefore ? dealerWordsBefore(seBefore[1]) : null))?.trim() || null;
   if (raw) {
     if (!dealerName) dealerName = titleCase(raw.replace(FILLER, ' ').replace(/\s+/g, ' ').trim());
     body = t.replace(raw, ' ');
@@ -462,8 +484,11 @@ export class HeuristicEngine implements AiEngine {
     // ── Material receipt ──
     const deliveryVerb = /\b(aaya|aya|aatya|aaye|aayi|aai|aa gaya|aa gayi|aagya|aagyi|leke|le aaya|le aaye|lekar|mangaya|mangwaya|received|delivered|delivery|unload|utra|utri|gaadi aayi)\b/.test(t);
     const hasMaterialWord = CATEGORY_WORDS.find(([c]) => c === 'MATERIAL')![1].test(t);
-    const hasMoney = amountsIn(t).length > 0 && /(rs|rupaye|rupay|rupees|ka\b|ki\b|ke\b|\/-)/.test(t);
-    if ((deliveryVerb && hasMaterialWord && !hasMoney) || imageKind === 'CHALLAN') {
+    // Word-bounded: "Rakesh Traders" ends in "rs" but is not rupees.
+    const hasMoney = amountsIn(t).length > 0 && /\b(rs|rupaye|rupay|rupees|ka|ki|ke)(?=\b|\d)|\/-|₹/.test(t);
+    // "200 bags cement from Rakesh Traders challan 4471": a challan number is not an amount.
+    const challanLine = /\b(challan|bilty)\b/.test(t) && new RegExp(QTY_RE.source).test(t);
+    if (((deliveryVerb || challanLine) && hasMaterialWord && !hasMoney) || imageKind === 'CHALLAN') {
       // The site name isn't part of the material ("2 trolley ret aa gayi Jhatikara").
       const material = parseMaterial(siteName ? t.replace(new RegExp(`\\b${siteName.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\b`), ' ') : t, ctx.dealers);
       if (material) return out({ intent: 'MATERIAL_RECEIPT', imageKind: hasImage ? 'CHALLAN' : null, material });

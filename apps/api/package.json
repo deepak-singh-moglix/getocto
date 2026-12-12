@@ -6,6 +6,7 @@
     "build": "nest build",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main.js",
+    "test:rules": "node test/heuristic-material.cjs",
     "test:e2e": "node test/e2e-flows.mjs"
   },
   "dependencies": {
