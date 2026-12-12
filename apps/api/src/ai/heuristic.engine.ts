@@ -119,7 +119,7 @@ function parseMaterial(t: string, dealers: string[]): Interpretation['material']
     if (!q) continue;
     const material = clause
       .replace(q[0], ' ')
-      .replace(/\b(aaya|aya|aayi|aai|aa|gaya|gayi|received|delivered|aaye|hai|se|say|from|challan|site|par|pe|me|mein|aaj)\b/g, ' ')
+      .replace(/\b(aaya|aya|aatya|aayi|aai|aa|gaya|gayi|received|delivered|aaye|hai|se|say|from|challan|site|par|pe|me|mein|aaj|leke|lekar|le|ke|kar|ko|liya|laya|layi|lekr)\b/g, ' ')
       .replace(/[^a-z\s]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();

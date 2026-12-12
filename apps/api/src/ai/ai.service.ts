@@ -64,11 +64,30 @@ export class AiService {
     if (this.gemini && !order.includes(this.gemini)) order.push(this.gemini);
     for (const engine of order) {
       try {
-        return await engine.interpret(input, ctx);
+        return await this.guard(input, ctx, await engine.interpret(input, ctx));
       } catch (e) {
         this.log.error(`${engine.name} failed${order.at(-1) === engine ? ', using heuristic' : ', trying next'}: ${e.message}`);
       }
     }
     return this.heuristic.interpret(input, ctx);
   }
+
+  /**
+   * "Rakesh se ab tak kitna maal le chuke?" asks for a material total. A model sometimes reads it
+   * as a new delivery (which would send the dealer a bogus confirm) or as a payment question.
+   * When the text is plainly a quantity question with no number in it and the rules see a
+   * material-total query, the rules win: logging a delivery from a question is the costly mistake.
+   */
+  private async guard(input: AiInput, ctx: AiContext, r: Interpretation): Promise<Interpretation> {
+    const t = input.text?.trim() ?? '';
+    if (!t || input.audio || input.images?.length || r.intent === 'MATERIAL_TOTAL') return r;
+    if (!OVERRIDABLE.has(r.intent) || /\d/.test(t) || !QUESTION_RE.test(t)) return r;
+    const h = await this.heuristic.interpret(input, ctx);
+    if (h.intent !== 'MATERIAL_TOTAL') return r;
+    this.log.warn(`${r.engine ?? 'engine'} read "${t}" as ${r.intent}; using MATERIAL_TOTAL`);
+    return { ...h, engine: `${r.engine ?? 'llm'}+rules` };
+  }
 }
+
+const OVERRIDABLE = new Set<string>(['MATERIAL_RECEIPT', 'PAYEE_TOTAL', 'EXPENSE', 'UNKNOWN', 'HELP']);
+const QUESTION_RE = /\b(kitna|kitni|kitne|kitta|kya kya|kaun kaun|how much|how many)\b|\?\s*$/i;

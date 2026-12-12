@@ -457,6 +457,17 @@ async function phaseC() {
   await send(OWNER, { interactive: r.payload.buttons[0] });
   expect((await lastOut(OWNER)).text.includes('Rs. 600') && (await lastOut(OWNER)).text.includes('Return'), 'rental returned with total rent');
 
+  console.log('\n═══ Regression: a question while OCTO waits for a dealer name (9 Dec chat) ═══');
+  await send(SUNIL, { text: '4 ton sariya leke aaya' });
+  expect((await lastOut(SUNIL)).text.includes('Dealer ka naam'), 'delivery without dealer asks for the name');
+  await send(SUNIL, { text: 'rakesh se ab kitna maal le chuke?' });
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('📦') && r.text.includes('Rakesh') && !r.text.includes('confirm ke liye'), 'question is answered with the material total, not taken as the dealer name');
+  await send(SUNIL, { text: 'rakesh se ab tk kitna saman le chuke?' });
+  r = await lastOut(SUNIL);
+  expect(!/payment nahi mila/.test(r.text) && r.text.includes('Rakesh'), 'saman question is not a payment question');
+  await send(SUNIL, { text: 'skip' });
+
   console.log('\n═══ FLOW 9: client RA bill ═══');
   await send(OWNER, { text: 'Jhatikara client bill bana de' });
   r = await lastOut(OWNER);
