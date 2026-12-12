@@ -41,6 +41,8 @@ import { UpiFlow } from './flows/upi.flow';
 import { MODELS } from './schemas';
 import { PublicController } from './public/public.controller';
 import { LeadsController } from './site/leads.controller';
+import { PlatformController } from './platform/platform.controller';
+import { PlatformService } from './platform/platform.service';
 
 const ROOT = findRepoRoot();
 
@@ -52,8 +54,9 @@ const ROOT = findRepoRoot();
     ScheduleModule.forRoot(),
     // Single process: the built Angular app is served by Nest; /api stays with the controllers.
   ],
-  controllers: [AuthController, WebChannelController, WhatsAppController, DevController, PublicController, DashboardController, LeadsController],
+  controllers: [AuthController, WebChannelController, WhatsAppController, DevController, PublicController, DashboardController, LeadsController, PlatformController],
   providers: [
+    PlatformService,
     AuthService,
     EventsService,
     MediaService,

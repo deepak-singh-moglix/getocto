@@ -1,18 +1,27 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, HttpStatus, Logger, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, HttpStatus, Logger, NotFoundException, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Request } from 'express';
 import { Model, Types } from 'mongoose';
-import { AdminGuard } from '../auth/auth.guards';
+import { AdminGuard, Sess } from '../auth/auth.guards';
+import type { Session } from '../auth/auth.service';
 import { MessagingService } from '../core/messaging.service';
-import { Lead } from '../schemas';
+import { Company, Lead, LEAD_STATUSES, LeadActivity, LeadStatus, User } from '../schemas';
 
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n) || null : null);
 const WINDOW_MS = 60 * 60_000;
 const MAX_PER_WINDOW = 5;
+export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = { NEW: 'New', CONTACTED: 'Contacted', DEMO: 'Demo done', WON: 'Won', LOST: 'Lost' };
+
+/** 10-digit Indian mobile (with or without +91) → stored form 91XXXXXXXXXX, else null. */
+function mobile(raw: unknown): string | null {
+  const d = String(raw ?? '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+  return /^[6-9]\d{9}$/.test(d) ? `91${d}` : null;
+}
 
 /**
- * Demo requests from the website's contact page. Saved for the admin console, and the team is
- * alerted on WhatsApp (LEADS_NOTIFY_PHONE, comma-separated) so a lead gets a call the same day.
+ * Demo requests from the website's contact page, and the sales pipeline the OCTO team works them
+ * through (New → Contacted → Demo done → Won / Lost) with a timeline of notes, calls and follow-ups.
+ * The team is alerted on WhatsApp (LEADS_NOTIFY_PHONE, comma-separated) for each new request.
  */
 @Controller()
 export class LeadsController {
@@ -21,6 +30,8 @@ export class LeadsController {
 
   constructor(
     @InjectModel('Lead') private readonly leads: Model<Lead>,
+    @InjectModel('Company') private readonly companies: Model<Company>,
+    @InjectModel('User') private readonly users: Model<User>,
     private readonly messaging: MessagingService,
   ) {}
 
@@ -30,10 +41,95 @@ export class LeadsController {
     // Bots fill the hidden "website" field; accept silently, store nothing.
     if (clip(b?.website, 200)) return { ok: true };
     this.limit(req);
+    const lead = await this.save(b, 'Website form', clip(b?.source, 300));
+    void this.notify(lead);
+    return { ok: true };
+  }
+
+  /* ── Admin: the pipeline ── */
+
+  @Get('admin/leads')
+  @UseGuards(AdminGuard)
+  list(@Query('status') status?: string) {
+    const q = status && LEAD_STATUSES.includes(status as LeadStatus) ? { status: status as LeadStatus } : {};
+    return this.leads.find(q).sort({ createdAt: -1 }).limit(1000).lean();
+  }
+
+  /** A lead the team heard about some other way (a call, a referral). */
+  @Post('admin/leads')
+  @UseGuards(AdminGuard)
+  async add(@Body() b: Record<string, unknown>, @Sess() s: Session) {
+    return (await this.save(b, s.sub, clip(b?.source, 300) ?? 'Added by team')).toObject();
+  }
+
+  @Patch('admin/leads/:id')
+  @UseGuards(AdminGuard)
+  async update(@Param('id') id: string, @Body() b: { status?: string; followUpAt?: string | null; note?: string }, @Sess() s: Session) {
+    const lead = await this.find(id);
+    const add: LeadActivity[] = [];
+    const $set: Partial<Lead> = {};
+    if (b?.status && LEAD_STATUSES.includes(b.status as LeadStatus) && b.status !== lead.status) {
+      $set.status = b.status as LeadStatus;
+      add.push(this.act('STATUS', `${LEAD_STATUS_LABEL[lead.status]} → ${LEAD_STATUS_LABEL[b.status as LeadStatus]}`, s));
+      // A closed lead needs no reminder.
+      if (b.status === 'WON' || b.status === 'LOST') $set.followUpAt = null;
+    }
+    if (b && 'followUpAt' in b) {
+      const at = b.followUpAt ? new Date(b.followUpAt) : null;
+      if (at && isNaN(+at)) throw new BadRequestException('Bad follow-up date');
+      $set.followUpAt = at;
+      add.push(this.act('FOLLOW_UP', at ? `Follow up on ${at.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}` : 'Follow-up cleared', s));
+    }
+    if (typeof b?.note === 'string') $set.note = b.note.slice(0, 1000);
+    return this.leads.findByIdAndUpdate(lead._id, { $set, ...(add.length ? { $push: { activity: { $each: add } } } : {}) }, { new: true }).lean();
+  }
+
+  /** Log a note or a call on the lead's timeline. A call on a new lead moves it to Contacted. */
+  @Post('admin/leads/:id/activity')
+  @UseGuards(AdminGuard)
+  async activity(@Param('id') id: string, @Body() b: { kind?: string; text?: string }, @Sess() s: Session) {
+    const lead = await this.find(id);
+    const kind = b?.kind === 'CALL' ? 'CALL' : 'NOTE';
+    const text = clip(b?.text, 1000);
+    if (!text) throw new BadRequestException('Write something');
+    const add = [this.act(kind, text, s)];
+    const $set: Partial<Lead> = {};
+    if (kind === 'CALL' && lead.status === 'NEW') {
+      $set.status = 'CONTACTED';
+      add.push(this.act('STATUS', 'New → Contacted', s));
+    }
+    return this.leads.findByIdAndUpdate(lead._id, { $set, $push: { activity: { $each: add } } }, { new: true }).lean();
+  }
+
+  /** Mark the lead Won and link it to the customer company it became. */
+  @Post('admin/leads/:id/convert')
+  @UseGuards(AdminGuard)
+  async convert(@Param('id') id: string, @Body() b: { companyId?: string }, @Sess() s: Session) {
+    const lead = await this.find(id);
+    let company: Company | null = null;
+    if (b?.companyId) {
+      if (!Types.ObjectId.isValid(b.companyId)) throw new BadRequestException();
+      company = await this.companies.findById(b.companyId).lean();
+    } else {
+      // Same phone as an owner who already signed up on WhatsApp.
+      const owner = await this.users.findOne({ phone: lead.phone, role: 'OWNER' }).lean();
+      if (owner) company = await this.companies.findById(owner.companyId).lean();
+    }
+    if (!company) throw new NotFoundException('No customer found for this lead. Pick one.');
+    return this.leads
+      .findByIdAndUpdate(
+        lead._id,
+        { $set: { status: 'WON', companyId: company._id, followUpAt: null }, $push: { activity: this.act('CONVERTED', `Became customer: ${company.name}`, s) } },
+        { new: true },
+      )
+      .lean();
+  }
+
+  private async save(b: Record<string, unknown>, by: string, source: string | null) {
     const name = clip(b?.name, 80);
-    const phone = String(b?.phone ?? '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+    const phone = mobile(b?.phone);
     if (!name) throw new BadRequestException('Name is required');
-    if (!/^[6-9]\d{9}$/.test(phone)) throw new BadRequestException('Enter a valid 10-digit mobile number');
+    if (!phone) throw new BadRequestException('Enter a valid 10-digit mobile number');
     const utm: Record<string, string> = {};
     if (b?.utm && typeof b.utm === 'object') {
       for (const k of ['utm_source', 'utm_medium', 'utm_campaign']) {
@@ -41,36 +137,29 @@ export class LeadsController {
         if (v) utm[k] = v;
       }
     }
-    const lead = await this.leads.create({
+    return this.leads.create({
       name,
-      phone: `91${phone}`,
+      phone,
       company: clip(b?.company, 120),
       city: clip(b?.city, 80),
       sites: clip(b?.sites, 20),
       role: clip(b?.role, 40),
       message: clip(b?.message, 1000),
-      source: clip(b?.source, 300),
+      source,
       utm,
+      activity: [{ at: new Date(), kind: 'CREATED', text: by === 'Website form' ? 'Requested a demo on the website' : 'Added by the team', by }],
     });
-    void this.notify(lead.toObject());
-    return { ok: true };
   }
 
-  @Get('admin/leads')
-  @UseGuards(AdminGuard)
-  list(@Query('status') status?: string) {
-    const q = status && ['NEW', 'CONTACTED', 'WON', 'LOST'].includes(status) ? { status: status as Lead['status'] } : {};
-    return this.leads.find(q).sort({ createdAt: -1 }).limit(500).lean();
-  }
-
-  @Patch('admin/leads/:id')
-  @UseGuards(AdminGuard)
-  async update(@Param('id') id: string, @Body() b: { status?: string; note?: string }) {
+  private async find(id: string) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException();
-    const $set: Partial<Lead> = {};
-    if (b?.status && ['NEW', 'CONTACTED', 'WON', 'LOST'].includes(b.status)) $set.status = b.status as Lead['status'];
-    if (typeof b?.note === 'string') $set.note = b.note.slice(0, 1000);
-    return this.leads.findByIdAndUpdate(id, { $set }, { new: true }).lean();
+    const lead = await this.leads.findById(id).lean();
+    if (!lead) throw new NotFoundException();
+    return lead;
+  }
+
+  private act(kind: LeadActivity['kind'], text: string, s: Session): LeadActivity {
+    return { at: new Date(), kind, text, by: s?.sub ?? 'admin' };
   }
 
   private limit(req: Request) {

@@ -12,7 +12,7 @@ type Job = 'haazri-prompt' | 'progress-prompt' | 'pending-upi' | 'daily-summary'
     <div class="o-page">
       <div class="o-page-head">
         <div>
-          <h1>Operations</h1>
+          <h1>Tools</h1>
           <p>System status, scheduled jobs, WhatsApp policy and demo data.</p>
         </div>
       </div>

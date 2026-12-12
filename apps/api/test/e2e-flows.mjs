@@ -288,6 +288,7 @@ async function dashboard(companyId) {
   await phaseB();
   await phaseC();
   await website();
+  await platform();
 
   console.log(failures ? `\n${failures} FAILED` : '\nALL CHECKS PASSED');
   process.exit(failures ? 1 : 0);
@@ -553,4 +554,37 @@ async function website() {
   let limited = false;
   for (let i = 0; i < 6 && !limited; i++) limited = (await fetch(`${API}/leads`, json({ ...lead, name: `Flood ${i}` }))).status === 429;
   expect(limited, 'demo form is rate limited per IP');
+}
+
+/* ───────────────────────── OCTO admin portal: pipeline + customers ───────────────────────── */
+async function platform() {
+  console.log('\n— Admin portal —');
+  const patch = (path, body) => j(path, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  // A lead the team adds by hand, from the owner's own number.
+  const lead = await j('/admin/leads', json({ name: 'Harshit', phone: '9999000001', company: 'Marbella Infra', source: 'Referral' }));
+  expect(lead.status === 'NEW' && lead.activity?.[0]?.kind === 'CREATED' && lead.source === 'Referral', 'team can add a lead (timeline starts)');
+  let l = await j(`/admin/leads/${lead._id}/activity`, json({ kind: 'CALL', text: 'Called, demo Monday' }));
+  expect(l.status === 'CONTACTED' && l.activity.some((a) => a.kind === 'CALL') && l.activity.some((a) => a.kind === 'STATUS'), 'logging a call moves a new lead to Contacted');
+  expect((await fetch(`${API}/admin/leads/${lead._id}/activity`, { ...json({ kind: 'NOTE', text: '  ' }), headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken}` } })).status === 400, 'empty note rejected');
+  l = await patch(`/admin/leads/${lead._id}`, { followUpAt: new Date(Date.now() - 3600_000).toISOString(), status: 'DEMO' });
+  expect(l.status === 'DEMO' && !!l.followUpAt && l.activity.some((a) => a.kind === 'FOLLOW_UP'), 'status + follow-up saved on the timeline');
+  let stats = await j('/admin/platform/stats');
+  expect(stats.leads.due.some((d) => d.id === lead._id) && stats.leads.dueToday >= 1 && stats.leads.byStatus.DEMO >= 1, 'home: follow-up due shows up');
+  l = await j(`/admin/leads/${lead._id}/convert`, json({}));
+  expect(l.status === 'WON' && !!l.companyId && !l.followUpAt && l.activity.some((a) => a.kind === 'CONVERTED'), 'convert matches the owner by phone and links the customer');
+  const nobody = await j('/admin/leads', json({ name: 'Nobody', phone: '9811100000' }));
+  expect((await fetch(`${API}/admin/leads/${nobody._id}/convert`, { ...json({}), headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken}` } })).status === 404, 'convert without a matching owner asks to pick one');
+
+  stats = await j('/admin/platform/stats');
+  expect(stats.customers.companies >= 1 && stats.customers.owners >= 1 && stats.customers.sites >= 2 && stats.customers.active7d >= 1, 'home: customers, owners, sites, active');
+  expect(stats.usage.spendMonth > 0 && stats.leads.conversion != null && stats.series.length === 12 && stats.series.at(-1).messages > 0, 'home: money tracked, conversion, weekly series');
+  expect(stats.feed.some((f) => f.kind === 'lead:CONVERTED') && stats.feed.some((f) => f.kind === 'signup'), 'home: recent updates feed');
+  const customers = await j('/admin/customers');
+  const me = customers.find((c) => c.id === l.companyId);
+  expect(!!me && me.owner?.phone === '919999000001' && me.sites === 2 && me.messages7d > 0 && me.spendMonth > 0 && me.fromLead, 'customers list: owner, sites, activity, spend, from lead');
+  const c = await j(`/admin/customers/${me.id}`);
+  const jh = c.sites.find((s) => s.name === 'Jhatikara');
+  expect(c.lead?.id === lead._id && c.people.some((p) => p.role === 'Owner' && p.messages > 0) && c.people.some((p) => p.role === 'Dealer'), 'customer: lead link and team with activity');
+  expect(!!jh && jh.spendMonth > 0 && jh.deliveries > 0 && jh.disputed >= 1 && jh.supervisors.includes('Sunil') && c.usage.days.length === 14 && c.usage.inbound7d > 0, 'customer: per-site spend, deliveries, disputes, 14-day usage');
+  expect((await fetch(`${API}/admin/customers/${me.id}`)).status === 401 && (await fetch(`${API}/admin/platform/stats`)).status === 401, 'admin portal needs admin login');
 }

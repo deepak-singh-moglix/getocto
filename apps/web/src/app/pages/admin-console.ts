@@ -5,6 +5,7 @@ import { filter, map } from 'rxjs';
 import { Store } from '../store';
 import { Icon } from '../ui/icon';
 import { Ui } from '../ui/ui.service';
+import { AdminApi } from './admin/biz';
 
 interface NavItem {
   path: string;
@@ -24,27 +25,22 @@ interface NavItem {
         <img src="/favicon.svg" alt="" />
         <div class="brand-text">
           <b>OCTO</b>
-          <span>Operations Console</span>
+          <span>Admin portal</span>
         </div>
       </div>
 
       <nav>
-        <div class="section">Workspace</div>
-        @for (item of primary; track item.path) {
-          <a [routerLink]="item.path" routerLinkActive="active" [title]="item.label">
-            <octo-icon [name]="item.icon" />
-            <span class="label">{{ item.label }}</span>
-            @if (item.badge?.(); as n) {
-              <span class="count">{{ n }}</span>
-            }
-          </a>
-        }
-        <div class="section">Administration</div>
-        @for (item of secondary; track item.path) {
-          <a [routerLink]="item.path" routerLinkActive="active" [title]="item.label">
-            <octo-icon [name]="item.icon" />
-            <span class="label">{{ item.label }}</span>
-          </a>
+        @for (group of groups; track group.title) {
+          <div class="section">{{ group.title }}</div>
+          @for (item of group.items; track item.path) {
+            <a [routerLink]="item.path" routerLinkActive="active" [title]="item.label">
+              <octo-icon [name]="item.icon" />
+              <span class="label">{{ item.label }}</span>
+              @if (item.badge?.(); as n) {
+                <span class="count">{{ n }}</span>
+              }
+            </a>
+          }
         }
       </nav>
 
@@ -68,13 +64,14 @@ interface NavItem {
       <header class="top">
         <button class="icon-btn" title="Toggle navigation" (click)="ui.toggleNav()"><octo-icon name="menu" /></button>
         <div class="crumbs">
-          <span class="muted">{{ store.company()?.name ?? 'No company' }}</span>
+          <span class="muted">{{ companyScoped() ? (store.company()?.name ?? 'No company') : 'OCTO' }}</span>
           <span class="sep">/</span>
           <b>{{ title() }}</b>
         </div>
 
         <div class="top-right">
-          @if (store.companies().length > 1) {
+          @if (!companyScoped()) {
+          } @else if (store.companies().length > 1) {
             <label class="company">
               <octo-icon name="building" [size]="16" />
               <select [value]="store.companyId() ?? ''" (change)="store.setCompany($any($event.target).value)">
@@ -220,19 +217,31 @@ export class AdminConsole implements OnInit, OnDestroy {
   readonly ui = inject(Ui);
   private readonly router = inject(Router);
 
-  readonly primary: NavItem[] = [
-    { path: 'overview', label: 'Overview', icon: 'dashboard' },
-    { path: 'conversations', label: 'Conversations', icon: 'chat', badge: () => Object.values(this.store.unread()).reduce((a, b) => a + b, 0) },
-    { path: 'ledger', label: 'Cash ledger', icon: 'ledger' },
-    { path: 'payments', label: 'UPI payments', icon: 'card', badge: () => this.store.dashboard()?.summary?.pendingUpi?.length ?? 0 },
-    { path: 'materials', label: 'Materials', icon: 'truck' },
-    { path: 'alerts', label: 'Alerts', icon: 'bell', badge: () => this.store.dashboard()?.alerts?.length ?? 0 },
-    { path: 'leads', label: 'Website leads', icon: 'user' },
+  private readonly api = inject(AdminApi);
+  readonly groups: { title: string; items: NavItem[] }[] = [
+    {
+      title: 'Business',
+      items: [
+        { path: 'home', label: 'Home', icon: 'dashboard' },
+        { path: 'leads', label: 'Leads', icon: 'user', badge: () => this.api.leadBadge() },
+        { path: 'customers', label: 'Customers', icon: 'building' },
+      ],
+    },
+    {
+      title: 'Company view',
+      items: [
+        { path: 'overview', label: 'Today', icon: 'activity' },
+        { path: 'conversations', label: 'Conversations', icon: 'chat', badge: () => Object.values(this.store.unread()).reduce((a, b) => a + b, 0) },
+        { path: 'ledger', label: 'Cash ledger', icon: 'ledger' },
+        { path: 'payments', label: 'UPI payments', icon: 'card', badge: () => this.store.dashboard()?.summary?.pendingUpi?.length ?? 0 },
+        { path: 'materials', label: 'Materials', icon: 'truck' },
+        { path: 'alerts', label: 'Alerts', icon: 'bell', badge: () => this.store.dashboard()?.alerts?.length ?? 0 },
+        { path: 'people', label: 'People & sites', icon: 'users' },
+      ],
+    },
+    { title: 'Administration', items: [{ path: 'operations', label: 'Tools', icon: 'settings' }] },
   ];
-  readonly secondary: NavItem[] = [
-    { path: 'people', label: 'People & sites', icon: 'users' },
-    { path: 'operations', label: 'Operations', icon: 'settings' },
-  ];
+  private static readonly BUSINESS = new Set(['home', 'leads', 'customers']);
 
   private readonly url = toSignal(
     this.router.events.pipe(
@@ -242,9 +251,12 @@ export class AdminConsole implements OnInit, OnDestroy {
     { initialValue: this.router.url },
   );
   readonly title = computed(() => {
-    const seg = this.url().split('?')[0].split('/')[2] ?? 'overview';
-    return [...this.primary, ...this.secondary].find((i) => i.path === seg)?.label ?? 'Overview';
+    const seg = this.seg();
+    return this.groups.flatMap((g) => g.items).find((i) => i.path === seg)?.label ?? 'Home';
   });
+  private readonly seg = computed(() => this.url().split('?')[0].split('/')[2] ?? 'home');
+  /** Company views follow the company picker; business pages span every customer. */
+  readonly companyScoped = computed(() => !AdminConsole.BUSINESS.has(this.seg()));
   readonly fullBleed = computed(() => this.url().startsWith('/admin/conversations'));
   readonly engineLabel = computed(() => {
     const e = this.store.info()?.aiEngine;
@@ -255,6 +267,7 @@ export class AdminConsole implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.store.init();
+    this.api.refreshBadge();
   }
 
   ngOnDestroy() {

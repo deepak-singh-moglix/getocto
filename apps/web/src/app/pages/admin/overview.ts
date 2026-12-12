@@ -12,7 +12,7 @@ import { EmptyCompany } from './shared';
     <div class="o-page">
       <div class="o-page-head">
         <div>
-          <h1>Overview</h1>
+          <h1>Today</h1>
           <p>{{ d()?.summary?.dateLabel ?? 'Today' }} · site spend, cash in hand and verifications across {{ store.company()?.name ?? 'your company' }}</p>
         </div>
         <div class="o-actions">

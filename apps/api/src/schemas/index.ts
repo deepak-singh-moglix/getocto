@@ -718,8 +718,16 @@ export const RaBillSchema = new Schema<RaBill>(
   ts,
 );
 
-/* ───────────────────────── Website demo requests ───────────────────────── */
+/* ───────────────────────── Website demo requests (sales pipeline) ───────────────────────── */
 
+export type LeadStatus = 'NEW' | 'CONTACTED' | 'DEMO' | 'WON' | 'LOST';
+export const LEAD_STATUSES: LeadStatus[] = ['NEW', 'CONTACTED', 'DEMO', 'WON', 'LOST'];
+export interface LeadActivity {
+  at: Date;
+  kind: 'CREATED' | 'NOTE' | 'CALL' | 'STATUS' | 'FOLLOW_UP' | 'CONVERTED';
+  text: string;
+  by: string;
+}
 export interface Lead {
   _id: Id;
   name: string;
@@ -731,9 +739,14 @@ export interface Lead {
   message?: string | null;
   source?: string | null;
   utm?: Record<string, string>;
-  status: 'NEW' | 'CONTACTED' | 'WON' | 'LOST';
+  status: LeadStatus;
   note?: string | null;
+  followUpAt?: Date | null;
+  /** The customer company this lead became. */
+  companyId?: Id | null;
+  activity: LeadActivity[];
   createdAt: Date;
+  updatedAt: Date;
 }
 export const LeadSchema = new Schema<Lead>(
   {
@@ -746,8 +759,14 @@ export const LeadSchema = new Schema<Lead>(
     message: { type: String, default: null },
     source: { type: String, default: null },
     utm: { type: Object, default: {} },
-    status: { type: String, enum: ['NEW', 'CONTACTED', 'WON', 'LOST'], default: 'NEW', index: true },
+    status: { type: String, enum: LEAD_STATUSES, default: 'NEW', index: true },
     note: { type: String, default: null },
+    followUpAt: { type: Date, default: null },
+    companyId: { type: ObjectId, default: null },
+    activity: {
+      type: [{ _id: false, at: Date, kind: String, text: String, by: String }],
+      default: [],
+    },
   },
   ts,
 );
