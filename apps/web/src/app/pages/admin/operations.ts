@@ -140,7 +140,7 @@ type Job = 'haazri-prompt' | 'progress-prompt' | 'pending-upi' | 'daily-summary'
     </div>
   `,
   styles: `
-    .status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
     .stat { padding: 16px 18px; display: grid; gap: 6px; justify-items: start; border-right: 1px solid var(--o-border); }
     .stat:last-child { border-right: 0; }
     .k { font-size: 12px; color: var(--o-text-2); font-weight: 500; }
@@ -151,10 +151,10 @@ type Job = 'haazri-prompt' | 'progress-prompt' | 'pending-upi' | 'daily-summary'
     .when { font-family: var(--o-mono); font-size: 12px; font-weight: 600; color: var(--o-primary-ink); background: var(--o-primary-soft); padding: 4px 8px; border-radius: 6px; white-space: nowrap; }
     .job .body { flex: 1; display: grid; font-size: 13.5px; }
     .job .body .o-muted { font-size: 12.5px; }
-    .stack { display: grid; gap: 12px; }
+    .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .stack p { margin: 0; font-size: 13.5px; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; }
-    .grow { flex: 1; min-width: 180px; }
+    .grow { flex: 1; min-width: min(180px, 100%); }
     .toggle { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; font-size: 13.5px; }
     .toggle input { position: absolute; opacity: 0; pointer-events: none; }
     .sw { width: 36px; height: 20px; border-radius: 10px; background: var(--o-border-strong); position: relative; flex: none; margin-top: 1px; transition: background .15s; }

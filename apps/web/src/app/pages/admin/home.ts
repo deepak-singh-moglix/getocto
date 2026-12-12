@@ -170,7 +170,7 @@ interface Stats {
     .funnel { display: grid; gap: 12px; }
     .stage { display: grid; grid-template-columns: 110px 1fr 36px; align-items: center; gap: 14px; color: inherit; text-decoration: none; }
     .stage b { text-align: right; font-variant-numeric: tabular-nums; }
-    .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 26px; }
+    .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 26px; }
     .mini-title { font-size: 12px; font-weight: 620; color: var(--o-text-2); margin-bottom: 10px; text-transform: uppercase; letter-spacing: .06em; }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: inherit; text-decoration: none; cursor: pointer; }
     .row > div { display: grid; gap: 2px; min-width: 0; }

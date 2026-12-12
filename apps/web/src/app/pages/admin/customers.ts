@@ -285,7 +285,7 @@ interface Customer {
     .value.sm { font-size: 22px; }
     .value.warn { color: var(--o-warn-ink); }
     .value small { font-size: 14px; color: var(--o-text-3); font-weight: 500; }
-    .sites { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; padding: 16px; }
+    .sites { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px; padding: 16px; }
     .site { border: 1px solid var(--o-border); border-radius: 14px; padding: 14px 16px; display: grid; gap: 8px; background: var(--o-surface-2); }
     .site.inactive { opacity: .6; }
     .site .top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }

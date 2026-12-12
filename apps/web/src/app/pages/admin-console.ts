@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnDestroy, OnInit } from '@angular/core';
+import { Component, computed, effect, inject, OnDestroy, OnInit, signal, untracked } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
@@ -18,8 +18,9 @@ interface NavItem {
 @Component({
   selector: 'octo-admin-console',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon],
-  host: { class: 'o-admin', '[attr.data-theme]': 'ui.theme()', '[class.collapsed]': 'ui.navCollapsed()' },
+  host: { class: 'o-admin', '[attr.data-theme]': 'ui.theme()', '[class.collapsed]': 'ui.navCollapsed()', '[class.drawer-open]': 'drawer()' },
   template: `
+    <div class="scrim" (click)="drawer.set(false)"></div>
     <aside class="nav">
       <div class="brand">
         <img src="/favicon.svg" alt="" />
@@ -62,7 +63,7 @@ interface NavItem {
 
     <div class="main">
       <header class="top">
-        <button class="icon-btn" title="Toggle navigation" (click)="ui.toggleNav()"><octo-icon name="menu" /></button>
+        <button class="icon-btn" title="Menu" aria-label="Menu" (click)="menu()"><octo-icon name="menu" /></button>
         <div class="crumbs">
           <span class="muted">{{ companyScoped() ? (store.company()?.name ?? 'No company') : 'OCTO' }}</span>
           <span class="sep">/</span>
@@ -210,6 +211,30 @@ interface NavItem {
     main { flex: 1; overflow-y: auto; min-height: 0; }
     main.full { overflow: hidden; display: flex; padding: 12px; }
     @media (max-width: 860px) { .live, .crumbs .muted, .crumbs .sep { display: none; } }
+    .scrim { display: none; }
+
+    /* Phones and small tablets: the rail becomes a slide-in drawer. */
+    @media (max-width: 900px) {
+      :host, :host(.collapsed) { grid-template-columns: minmax(0, 1fr); }
+      :host(.collapsed) .label, :host(.collapsed) .brand-text, :host(.collapsed) .section, :host(.collapsed) .count { display: revert; }
+      :host(.collapsed) nav a, :host(.collapsed) .status { justify-content: flex-start; }
+      :host(.collapsed) .me { justify-content: flex-start; flex-direction: row; }
+      :host(.collapsed) .brand-text { display: grid; }
+      :host(.collapsed) .count { display: grid; }
+      .nav {
+        position: fixed; z-index: 60; top: 0; bottom: 0; left: 0; width: min(290px, 86vw); margin: 8px; border-radius: 20px;
+        background: var(--o-bg); transform: translateX(-110%); transition: transform .24s cubic-bezier(.2,.7,.2,1); visibility: hidden;
+      }
+      :host(.drawer-open) .nav { transform: none; visibility: visible; }
+      .scrim { position: fixed; inset: 0; z-index: 59; background: rgba(8, 15, 20, .45); opacity: 0; pointer-events: none; transition: opacity .2s; display: block; }
+      :host(.drawer-open) .scrim { opacity: 1; pointer-events: auto; }
+      .top { margin: 8px 8px 0; padding: 0 10px 0 6px; height: 56px; gap: 6px; }
+      .crumbs { font-size: 15px; }
+      .company { max-width: 46vw; padding: 0 4px 0 10px; }
+      .company select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+      .company.static { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      main.full { padding: 8px; }
+    }
   `,
 })
 export class AdminConsole implements OnInit, OnDestroy {
@@ -264,6 +289,18 @@ export class AdminConsole implements OnInit, OnDestroy {
     if (e === 'heuristic') return 'AI: rule-based (offline)';
     return 'AI: ' + e.replace(/^llm:/, '');
   });
+
+  /** Slide-in menu on phones; closes on navigation. */
+  readonly drawer = signal(false);
+  private readonly closeOnNav = effect(() => {
+    this.url();
+    untracked(() => this.drawer.set(false));
+  });
+
+  menu() {
+    if (matchMedia('(max-width: 900px)').matches) this.drawer.update((v) => !v);
+    else this.ui.toggleNav();
+  }
 
   ngOnInit() {
     this.store.init();

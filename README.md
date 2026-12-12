@@ -70,6 +70,10 @@ transcript for voice notes. Images then need a caption; the sample images fill o
 New numbers onboard themselves as owners (company name → owner name → first site). Owners add people with
 `add site …`, `add supervisor <name> <phone> <site>` and `add dealer <name> <phone>`.
 
+## UI rules
+
+Every screen must be responsive (phone 360px, tablet 768px, laptop 1024px, desktop). The full checklist and the overflow check live in [`.claude/skills/octo-ui/SKILL.md`](.claude/skills/octo-ui/SKILL.md).
+
 ## Architecture
 
 ```

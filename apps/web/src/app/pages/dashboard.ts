@@ -210,7 +210,7 @@ interface Summary {
     .kpis span { display: block; font-size: 11px; color: #6b7280; text-transform: uppercase; letter-spacing: .04em; }
     .kpis b { font-size: 20px; }
     .kpis .warn b { color: #b45309; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 14px; }
     .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 16px 18px; min-width: 0; }
     .card.wide { grid-column: 1 / -1; }
     h2 { margin: 0 0 12px; font-size: 15px; }

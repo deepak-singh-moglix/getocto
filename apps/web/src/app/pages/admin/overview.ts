@@ -158,13 +158,13 @@ import { EmptyCompany } from './shared';
     .small { font-size: 12px; }
     .o-kpi small { font-size: 13px; font-weight: 500; color: var(--o-text-2); }
     .amt { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
-    .site { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-    @media (max-width: 760px) { .site { grid-template-columns: 1fr; } }
-    .col { display: grid; gap: 10px; align-content: start; }
+    .site { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+    @media (max-width: 760px) { .site { grid-template-columns: minmax(0, 1fr); } }
+    .col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; min-width: 0; }
     .mini-title { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--o-text-3); font-weight: 600; margin-top: 2px; }
-    .cat { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 13.5px; }
+    .cat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; font-size: 13.5px; }
     .cat .o-bar { grid-column: 1 / -1; }
-    .wallet { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 13.5px; }
+    .wallet { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; font-size: 13.5px; }
     .wallet .o-muted { grid-column: 1 / -1; }
     .who { display: inline-flex; align-items: center; gap: 6px; }
     .prog { margin: 0; font-size: 13.5px; }

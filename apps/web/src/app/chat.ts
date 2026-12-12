@@ -1,4 +1,4 @@
-import { Component, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { Bubble } from './bubble';
 import { ChatMessage, Person, ROLE_LABEL } from './models';
 import { Store } from './store';
@@ -10,6 +10,9 @@ import { initials } from './wa-format';
   template: `
     @if (store.activePerson(); as p) {
       <header class="head">
+        @if (backable()) {
+          <button class="back" aria-label="Back to conversations" (click)="back.emit()">←</button>
+        }
         <span class="avatar" [attr.data-role]="p.role">{{ initials(p.name) }}</span>
         <div class="who">
           <div class="name">{{ p.name }} <span class="as">{{ p.role === 'GROUP' ? '· group with OCTO' : '→ chatting with OCTO' }}</span></div>
@@ -128,6 +131,15 @@ import { initials } from './wa-format';
     .window { font-size: 11.5px; padding: 4px 10px; border-radius: 12px; background: #fee2e2; color: #991b1b; display: flex; gap: 6px; align-items: center; white-space: nowrap; }
     .window.open { background: #dcfce7; color: #166534; }
     .window button { border: 0; background: rgba(0,0,0,.08); border-radius: 8px; font-size: 11px; cursor: pointer; padding: 1px 6px; }
+    .back { display: none; border: 0; background: transparent; font-size: 22px; line-height: 1; width: 36px; height: 36px; border-radius: 10px; cursor: pointer; color: inherit; flex: none; }
+    @media (max-width: 760px) {
+      .back { display: grid; place-items: center; margin-left: -6px; }
+      .head { flex-wrap: wrap; gap: 8px 10px; padding: 8px 10px; }
+      .avatar { width: 34px; height: 34px; }
+      .as { display: none; }
+      .window { white-space: normal; }
+      .scroll { padding: 12px 10px; }
+    }
     .scroll { flex: 1; overflow-y: auto; padding: 16px 6% 12px; display: flex; flex-direction: column; }
     .day { align-self: center; background: #fff8c5; color: #6b5d00; font-size: 12px; padding: 5px 12px; border-radius: 8px; margin-bottom: 12px; box-shadow: 0 1px 0.5px rgba(0,0,0,.1); text-align: center; }
     .dots { align-self: flex-start; background: var(--bubble-out); border-radius: 8px; padding: 10px 12px; display: flex; gap: 4px; box-shadow: 0 1px 0.5px rgba(0,0,0,.13); }
@@ -153,6 +165,9 @@ import { initials } from './wa-format';
 })
 export class Chat {
   readonly store = inject(Store);
+  /** Shows a back arrow on phones (conversation monitor: list → chat → back). */
+  readonly backable = input(false);
+  readonly back = output<void>();
   readonly roleLabel = ROLE_LABEL;
   readonly initials = initials;
   readonly sheet = signal<ChatMessage | null>(null);
