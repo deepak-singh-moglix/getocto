@@ -7,7 +7,21 @@ export const routes: Routes = [
   { path: 'k/:token', loadComponent: () => import('./pages/khata-page').then((m) => m.KhataPage), title: 'Khata · OCTO' },
   { path: 'd/:token', loadComponent: () => import('./pages/dash-login').then((m) => m.DashLogin), title: 'OCTO Dashboard' },
   { path: 'dash/login', loadComponent: () => import('./pages/dash-login').then((m) => m.DashLogin), title: 'OCTO Dashboard · Login' },
-  { path: 'dash', canActivate: [dashGuard], loadComponent: () => import('./pages/dashboard').then((m) => m.Dashboard), title: 'OCTO Dashboard' },
+  {
+    path: 'dash',
+    canActivate: [dashGuard],
+    loadComponent: () => import('./pages/portal/portal').then((m) => m.PortalShell),
+    children: [
+      { path: '', pathMatch: 'full', loadComponent: () => import('./pages/portal/overview').then((m) => m.PortalOverview), title: 'Overview · OCTO' },
+      { path: 'site/:id', loadComponent: () => import('./pages/portal/site').then((m) => m.PortalSite), title: 'Site · OCTO' },
+      { path: 'money', loadComponent: () => import('./pages/portal/sections').then((m) => m.PortalMoney), title: 'Money · OCTO' },
+      { path: 'materials', loadComponent: () => import('./pages/portal/sections').then((m) => m.PortalMaterials), title: 'Material & dealers · OCTO' },
+      { path: 'labour', loadComponent: () => import('./pages/portal/sections').then((m) => m.PortalLabour), title: 'Labour · OCTO' },
+      { path: 'alerts', loadComponent: () => import('./pages/portal/sections').then((m) => m.PortalAlerts), title: 'Alerts · OCTO' },
+      { path: 'reports', loadComponent: () => import('./pages/portal/sections').then((m) => m.PortalReports), title: 'Reports · OCTO' },
+      { path: '**', redirectTo: '' },
+    ],
+  },
   { path: 'admin/login', loadComponent: () => import('./pages/admin-login').then((m) => m.AdminLogin), title: 'OCTO Admin · Sign in' },
   {
     path: 'admin',

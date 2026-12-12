@@ -507,6 +507,50 @@ async function phaseC() {
   expect(ss.role === 'SUPERVISOR' && ss.sites.length === 1 && ss.sites[0].name === 'Jhatikara' && Array.isArray(ss.passbook) && !ss.dealers, 'supervisor: own site, passbook, no dealer khata');
   expect(ss.passbook[0]?.balance === ss.wallets[0]?.balance, 'passbook balance matches wallet');
   expect((await fetch(`${API}/dash/otp/verify`, json({ phone: '9999000002', code }))).status === 401, 'OTP works only once');
+
+  await ownerPortal(sess.token, sup.token);
+}
+
+/* ───────────────────────── Owner portal: overview, site 360°, reports ───────────────────────── */
+async function ownerPortal(owner, sup) {
+  console.log('\n═══ FLOW: owner portal ═══');
+  const at = (path, token) => fetch(`${API}/dash${path}`, { headers: { authorization: `Bearer ${token}` } });
+  const me = await j('/dash/me', {}, owner);
+  expect(me.role === 'OWNER' && me.sites.length === 2, 'portal: owner sees both sites');
+  const ov = await j('/dash/overview', {}, owner);
+  const jh = ov.sites.find((x) => x.name === 'Jhatikara');
+  expect(ov.kpis.spend > 0 && ov.kpis.spend === ov.sites.reduce((a, x) => a + x.spend, 0), 'overview: total spend = sum of sites');
+  expect(jh?.upi === 6500 && jh.disputed === 1, 'overview: Jhatikara UPI and disputed delivery');
+  expect(ov.attention.some((a) => a.link === `/dash/site/${jh.id}`), 'overview: attention links to the site');
+  expect(ov.trend.length === ov.range.days, 'overview: one trend point per day');
+  const site = await j(`/dash/site/${jh.id}`, {}, owner);
+  expect(site.site.name === 'Jhatikara' && site.entries.length > 0 && site.materials.deliveries.length > 0 && site.progress.length > 0, 'site 360: money, material, progress');
+  expect(site.kpis.spend === jh.spend, 'site 360: spend matches overview');
+  const ledger = await j(`/dash/ledger?site=${jh.id}`, {}, owner);
+  expect(ledger.length > 0 && ledger.every((r) => r.site === 'Jhatikara'), 'ledger: filtered to one site');
+  const lab = await j('/dash/labour', {}, owner);
+  expect(lab.sites.length === 2 && lab.grid.length > 0, 'labour: day × site grid');
+  const dealers = await j('/dash/dealers', {}, owner);
+  expect(dealers.some((d) => d.name === 'Rakesh Traders' && d.rows.length > 0), 'dealers: khata with statement');
+  expect(Array.isArray(await j('/dash/alerts', {}, owner)), 'alerts: list');
+  expect((await at('/overview?from=2026-13-01', owner)).status === 400, 'bad date rejected');
+  expect((await at('/overview?from=2026-12-10&to=2026-12-01', owner)).status === 400, 'start after end rejected');
+  const pdf = await fetch(`${API}/dash/report?type=summary&format=pdf&token=${owner}`);
+  expect(pdf.ok && pdf.headers.get('content-type') === 'application/pdf' && (await pdf.arrayBuffer()).byteLength > 2000, 'PDF report (all sites)');
+  const spdf = await fetch(`${API}/dash/report?type=summary&format=pdf&site=${jh.id}&token=${owner}`);
+  expect(spdf.ok && spdf.headers.get('content-disposition')?.includes('.pdf'), 'PDF report (one site)');
+  for (const type of ['ledger', 'materials', 'labour', 'dealers']) {
+    const r = await fetch(`${API}/dash/report?type=${type}&format=csv&token=${owner}`);
+    expect(r.ok && r.headers.get('content-type').startsWith('text/csv') && (await r.text()).split('\n').length > 1, `CSV report: ${type}`);
+  }
+  expect((await fetch(`${API}/dash/report?type=nope&format=csv&token=${owner}`)).status === 400, 'unknown report rejected');
+  // Supervisors: own site only, no dealer khata or alerts.
+  const sme = await j('/dash/me', {}, sup);
+  const other = me.sites.find((x) => x.id !== jh.id);
+  expect(sme.role === 'SUPERVISOR' && sme.sites.length === 1, 'supervisor: one site');
+  expect((await at(`/site/${other.id}`, sup)).status === 404, "supervisor cannot open another site");
+  expect((await at('/dealers', sup)).status === 403 && (await at('/alerts', sup)).status === 403, 'supervisor: no dealers or alerts');
+  expect((await at('/overview', '')).status === 401, 'portal needs login');
 }
 
 /* ───────────────────────── Public website + demo requests ───────────────────────── */

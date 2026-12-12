@@ -43,6 +43,8 @@ import { PublicController } from './public/public.controller';
 import { LeadsController } from './site/leads.controller';
 import { PlatformController } from './platform/platform.controller';
 import { PlatformService } from './platform/platform.service';
+import { PortalReportService } from './dashboard/portal-report.service';
+import { PortalService } from './dashboard/portal.service';
 
 const ROOT = findRepoRoot();
 
@@ -57,6 +59,8 @@ const ROOT = findRepoRoot();
   controllers: [AuthController, WebChannelController, WhatsAppController, DevController, PublicController, DashboardController, LeadsController, PlatformController],
   providers: [
     PlatformService,
+    PortalService,
+    PortalReportService,
     AuthService,
     EventsService,
     MediaService,
