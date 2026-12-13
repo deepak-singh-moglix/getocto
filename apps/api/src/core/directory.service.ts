@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { fuzzyPick, normalizePhone, titleCase } from '../common/util';
-import { Company, ConversationState, Dealer, Site, Trade, User } from '../schemas';
+import { AwaitingType, Company, ConversationState, Dealer, Site, Trade, User } from '../schemas';
 
 export type Actor =
   | { kind: 'user'; user: User; company: Company; sites: Site[] }
@@ -62,7 +62,7 @@ export class DirectoryService {
     await this.states.updateOne({ phone }, { $set: patch }, { upsert: true });
   }
 
-  async setAwaiting(phone: string, type: string | null, data?: any, ttlMinutes = 180) {
+  async setAwaiting(phone: string, type: AwaitingType | null, data?: any, ttlMinutes = 180) {
     await this.setState(phone, {
       awaiting: type ? { type, data, expiresAt: new Date(Date.now() + ttlMinutes * 60_000) } : null,
     });

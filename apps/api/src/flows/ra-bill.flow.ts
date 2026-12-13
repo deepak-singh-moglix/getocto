@@ -9,6 +9,7 @@ import { MediaService } from '../core/media.service';
 import { Attendance, Company, DailyProgress, LedgerEntry, MaterialReceipt, RaBill, Site } from '../schemas';
 import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
+import { FlowHandler, FlowRoutes } from './flow-registry';
 
 const DAYS = 15;
 
@@ -35,7 +36,7 @@ interface RaData {
  * and previous vs current claim. Footer: "Prepared with OCTO".
  */
 @Injectable()
-export class RaBillFlow {
+export class RaBillFlow implements FlowHandler {
   private readonly log = new Logger(RaBillFlow.name);
 
   constructor(
@@ -47,6 +48,10 @@ export class RaBillFlow {
     private readonly sites: SiteResolver,
     private readonly media: MediaService,
   ) {}
+
+  routes(): FlowRoutes {
+    return { intents: { RA_BILL: (t, i, site) => this.generate(t, i, site) } };
+  }
 
   async generate(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
     if (turn.user.role !== 'OWNER') return turn.reply('Client bill sirf Malik bana sakte hain.');

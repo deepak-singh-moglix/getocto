@@ -9,7 +9,8 @@
     "test:rules": "node test/heuristic-material.cjs",
     "test:e2e": "node test/e2e-flows.mjs",
     "test:llm-audit": "node test/llm-audit.mjs",
-    "test:media-s3": "node test/media-s3.mjs"
+    "test:media-s3": "node test/media-s3.mjs",
+    "test:routes": "node test/flow-routes.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",

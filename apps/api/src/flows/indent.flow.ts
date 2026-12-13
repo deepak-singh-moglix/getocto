@@ -10,6 +10,7 @@ import { MessagingService } from '../core/messaging.service';
 import { Dealer, Indent, MaterialReceipt } from '../schemas';
 import { SiteResolver } from './site.resolver';
 import { oid, Turn } from './turn';
+import { FlowHandler, FlowRoutes } from './flow-registry';
 
 /**
  * Flow 12: material indent. Supervisor asks ("50 bori cement chahiye Rakesh se") → owner
@@ -17,13 +18,35 @@ import { oid, Turn } from './turn';
  * logged later (Flow 4) is linked back to the indent.
  */
 @Injectable()
-export class IndentFlow {
+export class IndentFlow implements FlowHandler {
   constructor(
     @InjectModel('Indent') readonly indents: Model<Indent>,
     private readonly dir: DirectoryService,
     private readonly sites: SiteResolver,
     private readonly messaging: MessagingService,
   ) {}
+
+  routes(): FlowRoutes {
+    return {
+      intents: { INDENT: (t, i, site) => this.create(t, i, site) },
+      buttons: {
+        indent_ok: (t, [indent]) => this.approve(t, indent),
+        indent_dealer: (t, [indent, dealer]) => this.approve(t, indent, dealer),
+        indent_edit: (t, [indent]) => this.editQty(t, indent),
+        indent_hold: (t, [indent]) => this.hold(t, indent),
+      },
+      replies: {
+        INDENT_QTY: async (turn, a, ctx) => {
+          if (!ctx.text || turn.media) return false;
+          if (ctx.isSkip) {
+            await this.dir.setAwaiting(turn.user.phone, null);
+            return true;
+          }
+          return this.onQty(turn, a.data.indentId, ctx.text);
+        },
+      },
+    };
+  }
 
   async create(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
     const m = interp.material;

@@ -8,13 +8,15 @@ import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
 import { istDateLabel, istDateKey, inr } from '../common/util';
 import { Alert, Media, User } from '../schemas';
+import { FlowHandler, FlowRoutes } from './flow-registry';
+import { Turn } from './turn';
 
 /**
  * Silent checks that only the owner sees: recycled parchi photos, re-used UTRs and
  * abnormal rate jumps. They never block the supervisor's entry.
  */
 @Injectable()
-export class GuardService {
+export class GuardService implements FlowHandler {
   private readonly log = new Logger(GuardService.name);
 
   constructor(
@@ -24,6 +26,40 @@ export class GuardService {
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
   ) {}
+
+  routes(): FlowRoutes {
+    return {
+      buttons: {
+        fraud_view: (t, [alert]) => this.showPhotos(t, alert),
+        fraud_ok: async (t, [alert]) => {
+          if (t.user.role !== 'OWNER') return t.reply('Ye sirf Malik ke liye hai.');
+          const al = await this.approve(alert, t.user);
+          return t.reply(al ? '✅ Theek hai, entry approve kar di. Flag hata diya.' : 'Alert nahi mila.');
+        },
+        fraud_undo: async (t, [alert]) => {
+          if (t.user.role !== 'OWNER') return t.reply('Ye sirf Malik ke liye hai.');
+          const al = await this.reject(alert, t.user);
+          return t.reply(al ? '🗑️ Entry hata di (reversed). Hisaab se nikal gayi.' : 'Alert nahi mila.');
+        },
+      },
+    };
+  }
+
+  /** [View Both Photos]: the old and the new photo, side by side in the chat. */
+  private async showPhotos(turn: Turn, alertId: string) {
+    if (turn.user.role !== 'OWNER') return turn.reply('Ye sirf Malik ke liye hai.');
+    const al = await this.alert(alertId);
+    if (!al || String(al.companyId) !== String(turn.company._id)) return turn.reply('Alert nahi mila.');
+    const ids: string[] = (al.refs?.mediaIds ?? []).filter(Boolean).map(String);
+    const labels = ['1️⃣ Pehle wali photo', '2️⃣ Abhi wali photo'];
+    for (const [i, mid] of ids.slice(0, 2).entries()) {
+      const m = await this.media.get(mid);
+      if (m) await turn.reply({ kind: 'image', mediaId: String(m._id), caption: `${labels[i]} · ${istDateKey(new Date(m.createdAt))}` });
+    }
+    const buttons = [{ id: `fraud_ok:${alertId}`, title: '✅ Approve Anyway' }];
+    if (al.refs?.groupId) buttons.push({ id: `fraud_undo:${alertId}`, title: '🗑️ Entry Hatao' });
+    return turn.reply({ kind: 'buttons', text: al.status && al.status !== 'OPEN' ? `Ye alert pehle hi ${al.status === 'APPROVED' ? 'approve' : 'reject'} ho chuka hai.` : 'Dono photo dekh li? Faisla karein:', buttons });
+  }
 
   /**
    * Private alert to the owner. With photos or a ledger entry in refs it carries the

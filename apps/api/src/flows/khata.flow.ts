@@ -9,6 +9,7 @@ import { DirectoryService, escapeRe } from '../core/directory.service';
 import { MessagingService } from '../core/messaging.service';
 import { Dealer, LedgerEntry, MaterialReceipt, Payee, UpiPayment } from '../schemas';
 import { Turn } from './turn';
+import { FlowHandler, FlowRoutes } from './flow-registry';
 
 export interface KhataRow {
   at: Date;
@@ -39,7 +40,7 @@ export interface Khata {
  * statement; [Share Balance Link] gives a page the dealer can open without logging in.
  */
 @Injectable()
-export class KhataFlow {
+export class KhataFlow implements FlowHandler {
   constructor(
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
@@ -49,6 +50,25 @@ export class KhataFlow {
     @InjectModel('UpiPayment') private readonly payments: Model<UpiPayment>,
     @InjectModel('Payee') private readonly payees: Model<Payee>,
   ) {}
+
+  routes(): FlowRoutes {
+    return {
+      buttons: { khata_link: (t, [dealer]) => this.shareLink(t, dealer) },
+      replies: {
+        // The bill amount for a delivery: "76000", "₹76,000", "76000 ka bill".
+        RECEIPT_AMOUNT: async (turn, a, ctx) => {
+          if (!ctx.text || turn.media) return false;
+          const amt = ctx.text.match(/^(?:rs\.?|₹)?\s*(\d[\d,]*)\s*(?:rs|rupaye|\/-|ka bill|bill)?\s*$/i);
+          if (ctx.isSkip || !amt) {
+            await this.dir.setAwaiting(turn.user.phone, null);
+            return ctx.isSkip;
+          }
+          await this.onReceiptAmount(turn, a.data.receiptId, Number(amt[1].replace(/,/g, '')));
+          return true;
+        },
+      },
+    };
+  }
 
   async findDealer(companyId: Types.ObjectId, name: string | null | undefined) {
     if (!name) return null;

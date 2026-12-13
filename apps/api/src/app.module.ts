@@ -37,6 +37,8 @@ import { QueryFlow } from './flows/query.flow';
 import { ReportFlow } from './flows/report.flow';
 import { ReportService } from './flows/report.service';
 import { RouterService } from './flows/router.service';
+import { CrossFlowRoutes } from './flows/cross-flow.routes';
+import { FLOW_HANDLERS, FlowHandler, FlowRegistry } from './flows/flow-registry';
 import { SchedulerService } from './flows/scheduler.service';
 import { SiteResolver } from './flows/site.resolver';
 import { UpiFlow } from './flows/upi.flow';
@@ -49,6 +51,28 @@ import { PortalReportService } from './dashboard/portal-report.service';
 import { PortalService } from './dashboard/portal.service';
 
 const ROOT = findRepoRoot();
+
+/**
+ * Every feature that answers chat messages. Each declares its intents, buttons and replies
+ * in routes() (flows/flow-registry.ts); add a new flow here and the router picks it up.
+ */
+const FLOW_HANDLER_CLASSES = [
+  AdminFlow,
+  ExpenseFlow,
+  UpiFlow,
+  MaterialFlow,
+  ProgressFlow,
+  ReportFlow,
+  QueryFlow,
+  KhataFlow,
+  LabourFlow,
+  IndentFlow,
+  TradeFlow,
+  SiteOpsFlow,
+  RaBillFlow,
+  GuardService,
+  CrossFlowRoutes,
+];
 
 @Module({
   imports: [
@@ -76,22 +100,11 @@ const ROOT = findRepoRoot();
     WebChannelAdapter,
     WhatsAppAdapter,
     SiteResolver,
-    GuardService,
-    AdminFlow,
-    ExpenseFlow,
-    UpiFlow,
-    IndentFlow,
-    MaterialFlow,
-    KhataFlow,
-    LabourFlow,
-    TradeFlow,
-    SiteOpsFlow,
-    RaBillFlow,
     DashboardService,
-    ProgressFlow,
     ReportService,
-    ReportFlow,
-    QueryFlow,
+    ...FLOW_HANDLER_CLASSES,
+    { provide: FLOW_HANDLERS, useFactory: (...flows: FlowHandler[]) => flows, inject: FLOW_HANDLER_CLASSES },
+    FlowRegistry,
     RouterService,
     SchedulerService,
   ],

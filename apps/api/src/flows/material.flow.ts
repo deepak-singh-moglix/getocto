@@ -11,12 +11,16 @@ import { GuardService } from './guard.service';
 import { IndentFlow } from './indent.flow';
 import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
+import { FlowHandler, FlowRoutes } from './flow-registry';
+
+/** A question, not an answer: "kitna", "kya", "kab", "?"… */
+const QUESTION_RE = /\?|\b(kitna|kitne|kitni|kya|kab|kaise|kaun|kahan|kyu|kyun|how|what|when|which|batao|btao|bata do)\b/i;
 
 export { itemsText } from '../common/util';
 
 /** Flow B: material receiving and dealer verification (Confirm / Dispute). */
 @Injectable()
-export class MaterialFlow {
+export class MaterialFlow implements FlowHandler {
   constructor(
     @InjectModel('MaterialReceipt') private readonly receipts: Model<MaterialReceipt>,
     private readonly dir: DirectoryService,
@@ -26,6 +30,61 @@ export class MaterialFlow {
     private readonly guard: GuardService,
     private readonly indents: IndentFlow,
   ) {}
+
+  routes(): FlowRoutes {
+    return {
+      intents: {
+        MATERIAL_RECEIPT: (t, i, site) => this.receive(t, i, site),
+      },
+      buttons: {
+        // Dealers tap these from their own chat (RouterService); here an owner or supervisor did.
+        mat_ok: (t) => t.reply('Ye button dealer ke liye hai.'),
+        mat_dispute: (t) => t.reply('Ye button dealer ke liye hai.'),
+      },
+      replies: {
+        DEALER_PHONE: async (turn, a, ctx) => {
+          if (ctx.isSkip) {
+            await this.dir.setAwaiting(turn.user.phone, null);
+            await turn.reply('Theek hai, dealer verification baad mein. Entry PENDING rahegi.');
+            return true;
+          }
+          if (!/\d{10}/.test(ctx.text.replace(/\D/g, ''))) return false;
+          await this.onDealerPhone(turn, a.data.receiptId, ctx.text);
+          return true;
+        },
+        // Only a short answer naming the dealer ("Rakesh Traders", "Rakesh Traders 9936056605").
+        // Questions ("rakesh se kitna maal liya?") and other entries go through as new messages.
+        DEALER_NAME: async (turn, a, ctx) => {
+          const text = ctx.text;
+          if (!text || turn.media || ctx.isSkip) {
+            if (ctx.isSkip) await this.dir.setAwaiting(turn.user.phone, null);
+            return ctx.isSkip;
+          }
+          if (QUESTION_RE.test(text)) return false;
+          const phone = (text.match(/\+?\d[\d\s-]{9,14}/)?.[0] ?? '').replace(/\D/g, '');
+          const name = text
+            .replace(/\+?\d[\d\s-]{9,14}/g, ' ')
+            .replace(/\b(se|from|dealer|ka|ki|ke|contact|number|no|mobile|mob|phone|whatsapp|hai|he|h)\b\.?/gi, ' ')
+            .replace(/[^A-Za-z .&]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (!name || name.split(' ').length > 5 || (/\d/.test(text) && phone.length < 10)) return false;
+          await this.onDealerName(turn, a.data.receiptId, name, phone.length >= 10 ? phone : null);
+          return true;
+        },
+        // What a challan photo was, typed after tapping "Challan (Maal)".
+        CHALLAN_CLARIFY: async (turn, a, ctx) => {
+          if (turn.media?.mimeType.startsWith('image/')) return false;
+          const interp = await ctx.interpret('material delivered: items, quantity, dealer');
+          if (interp.intent !== 'MATERIAL_RECEIPT' && !interp.material) return false;
+          await this.dir.setAwaiting(turn.user.phone, null);
+          const media = await this.media.get(a.data.mediaId);
+          await this.receive({ ...turn, media }, { ...interp, intent: 'MATERIAL_RECEIPT' });
+          return true;
+        },
+      },
+    };
+  }
 
   async receive(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
     const m = interp.material;

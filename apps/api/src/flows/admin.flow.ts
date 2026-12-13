@@ -5,6 +5,10 @@ import { DirectoryService } from '../core/directory.service';
 import { MessagingService } from '../core/messaging.service';
 import { oid, siteList, Turn } from './turn';
 import { Types } from 'mongoose';
+import { FlowHandler, FlowRoutes, IntentRoute } from './flow-registry';
+
+/** Words that say what a new contact is; without one, "Raj 8737836035" gets asked about. */
+const ROLE_WORD = /\b(dealer|supplier|vendor|dukaan|dukan|shop|traders?|hardware|store|supervisor|engineer|munshi|incharge|in-charge|site wala)\b/i;
 
 export const OWNER_HELP = `🤖 *OCTO — aapka site munshi*
 Bas WhatsApp par bolo ya bhejo:
@@ -46,11 +50,43 @@ Sawal ho to *@octo* likh ke poochein:
 
 /** Owner self-onboarding and admin commands (sites, supervisors, dealers). */
 @Injectable()
-export class AdminFlow {
+export class AdminFlow implements FlowHandler {
   constructor(
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
   ) {}
+
+  routes(): FlowRoutes {
+    const addPerson = (add: (t: Turn, i: Interpretation) => Promise<unknown>): IntentRoute => (turn, interp) => {
+      // A bare "Raj 8737836035" doesn't say who Raj is: ask instead of guessing.
+      if (turn.user.role === 'OWNER' && interp.person?.name && interp.person.phone && !ROLE_WORD.test(turn.msg.text ?? '')) {
+        return this.askRole(turn, interp.person.name, interp.person.phone);
+      }
+      return add(turn, interp);
+    };
+    return {
+      intents: {
+        ADD_SITE: (t, i) => this.addSite(t, i),
+        ADD_SUPERVISOR: addPerson((t, i) => this.addSupervisor(t, i)),
+        ADD_DEALER: addPerson((t, i) => this.addDealer(t, i)),
+        LIST_SITES: (t) => this.listSites(t),
+        HELP: (t, i) => this.help(t, i),
+      },
+      buttons: {
+        help: (t) => this.help(t),
+        add_as: (t, [kind, name, phone]) => (kind === 'NONE' || !name || !phone ? t.reply('Theek hai, kisi ko add nahi kiya.') : this.onRole(t, kind, name, phone)),
+        add_trade: (t, _args, id) => this.onTradeType(t, id.slice('add_trade:'.length)),
+        add_site_for: (t, [site]) => this.onPersonSite(t, site),
+      },
+      replies: {
+        ONBOARD_SITE: async (turn, _a, ctx) => {
+          if (!ctx.text || turn.media) return false;
+          await this.onboardSite(turn, ctx.text);
+          return true;
+        },
+      },
+    };
+  }
 
   /* ───────── Unknown number → owner onboarding ───────── */
   async onboarding(phone: string, text: string | undefined, awaiting: { type: string; data?: any } | null | undefined) {

@@ -10,6 +10,7 @@ import { MessagingService } from '../core/messaging.service';
 import { Payee, Site, UpiPayment, User } from '../schemas';
 import { GuardService } from './guard.service';
 import { oid, siteList, Turn } from './turn';
+import { FlowHandler, FlowRoutes } from './flow-registry';
 
 const TAG_OPTIONS: { cat: ExpenseCategory; title: string }[] = [
   { cat: 'MATERIAL', title: '1) Material' },
@@ -20,7 +21,7 @@ const TAG_OPTIONS: { cat: ExpenseCategory; title: string }[] = [
 
 /** Flow A.3: UPI / online payment screenshot capture, payee memory, and the 7 PM tag prompt. */
 @Injectable()
-export class UpiFlow {
+export class UpiFlow implements FlowHandler {
   constructor(
     @InjectModel('UpiPayment') private readonly payments: Model<UpiPayment>,
     @InjectModel('Payee') private readonly payees: Model<Payee>,
@@ -30,6 +31,48 @@ export class UpiFlow {
     private readonly media: MediaService,
     private readonly guard: GuardService,
   ) {}
+
+  routes(): FlowRoutes {
+    return {
+      intents: {
+        UPI_PAYMENT: (t, i) => this.capture(t, i),
+        PENDING_TAGS: async (t) => {
+          if (t.user.role !== 'OWNER') return t.reply('Ye sirf Malik ke liye hai.');
+          await this.promptNext(t.user);
+        },
+      },
+      buttons: {
+        upi_next: (t) => this.promptNext(t.user),
+        upi_ask: (t, [payment]) => this.askOne(t, payment),
+        upi_cat: (t, [payment, cat]) => this.onCategory(t, payment, cat as ExpenseCategory),
+        upi_site: (t, [payment, cat, site]) => this.onSite(t, payment, cat as ExpenseCategory, site),
+        payee_skip: (t, [payee]) => this.setPayeeLabel(t, payee, null),
+      },
+      replies: {
+        PAYEE_LABEL: async (turn, a, ctx) => {
+          if (!ctx.text || turn.media) return false;
+          await this.setPayeeLabel(turn, a.data.payeeId, ctx.isSkip ? null : ctx.text);
+          return true;
+        },
+        // Amount / payee / UTR typed after a screenshot that could not be read.
+        UPI_CLARIFY: async (turn, a, ctx) => {
+          if (turn.media?.mimeType.startsWith('image/')) return false;
+          const interp = await ctx.interpret('UPI payment details: amount, payee name, UTR');
+          const upi = interp.upi ?? (interp.expense ? { amount: interp.expense.total, payeeName: interp.expense.paidTo ?? interp.expense.items[0]?.item } : null);
+          if (!upi?.amount) {
+            if (ctx.isSkip) {
+              await this.dir.setAwaiting(turn.user.phone, null);
+              await turn.reply('Theek hai, screenshot skip kiya.');
+            } else await turn.reply('Amount nahi mila. Jaise: "4500 Ramesh Kumar UTR 434112345678" — ya "skip"');
+            return true;
+          }
+          await this.dir.setAwaiting(turn.user.phone, null);
+          await this.capture({ ...turn, media: null }, { ...interp, intent: 'UPI_PAYMENT', upi, ocrConfidence: 1 }, a.data.mediaId);
+          return true;
+        },
+      },
+    };
+  }
 
   async capture(turn: Turn, interp: Interpretation, mediaIdOverride?: string) {
     const upi = interp.upi;

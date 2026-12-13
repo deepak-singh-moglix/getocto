@@ -8,6 +8,7 @@ import { LedgerEntry, MaterialReceipt, Payee, ReceiptStatus, UpiPayment } from '
 import { itemsText } from '../common/util';
 import { SiteOpsFlow } from './site-ops.flow';
 import { Turn } from './turn';
+import { FlowHandler, FlowRoutes } from './flow-registry';
 
 export const PERIOD_LABEL: Record<QueryPeriod, string> = {
   ALL: 'ab tak',
@@ -68,7 +69,7 @@ interface Line {
  * otherwise the sites the asker can see.
  */
 @Injectable()
-export class QueryFlow {
+export class QueryFlow implements FlowHandler {
   constructor(
     private readonly dir: DirectoryService,
     @InjectModel('LedgerEntry') private readonly entries: Model<LedgerEntry>,
@@ -77,6 +78,10 @@ export class QueryFlow {
     @InjectModel('MaterialReceipt') private readonly receipts: Model<MaterialReceipt>,
     private readonly siteOps: SiteOpsFlow,
   ) {}
+
+  routes(): FlowRoutes {
+    return { intents: { MATERIAL_TOTAL: (t, i) => this.materialTotal(t, i) } };
+  }
 
   /**
    * "rakesh se ab tak kitna maal liya?", "is mahine kitna cement aaya": material received,

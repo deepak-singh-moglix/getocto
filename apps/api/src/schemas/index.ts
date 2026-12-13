@@ -112,8 +112,28 @@ export const TradeSchema = new Schema<Trade>(
 
 /* ───────────────────────── Conversation ───────────────────────── */
 
+/** Questions the bot can be waiting on an answer to (see FlowRoutes.replies). */
+export type AwaitingType =
+  | 'ONBOARD_NAME'
+  | 'ONBOARD_COMPANY'
+  | 'ONBOARD_SITE'
+  | 'ADD_PERSON'
+  | 'PICK_SITE'
+  | 'PAYEE_LABEL'
+  | 'DEALER_PHONE'
+  | 'DEALER_NAME'
+  | 'DISPUTE_NOTE'
+  | 'EXPENSE_CLARIFY'
+  | 'UPI_CLARIFY'
+  | 'CHALLAN_CLARIFY'
+  | 'PROGRESS'
+  | 'HAAZRI'
+  | 'TRANSFER_NOTE'
+  | 'INDENT_QTY'
+  | 'RECEIPT_AMOUNT';
+
 export interface Awaiting {
-  type: string;
+  type: AwaitingType;
   data?: any;
   expiresAt?: Date | null;
   /** Conversation the question was asked in, when not the 1:1 chat (a group key). */

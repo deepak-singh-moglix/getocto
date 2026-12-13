@@ -10,6 +10,7 @@ import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
 import { Company, DailyProgress, LedgerEntry, Media, Site, Trade, TradeJob } from '../schemas';
 import { oid, Turn } from './turn';
+import { FlowHandler, FlowRoutes } from './flow-registry';
 
 /** Payouts are booked with this item prefix, so they are not mistaken for advances. */
 const PAYOUT_ITEM = 'Trade payout';
@@ -21,7 +22,7 @@ const PAYOUT_ITEM = 'Trade payout';
  * advance already given deducted.
  */
 @Injectable()
-export class TradeFlow {
+export class TradeFlow implements FlowHandler {
   constructor(
     @InjectModel('TradeJob') readonly jobs: Model<TradeJob>,
     @InjectModel('LedgerEntry') private readonly entries: Model<LedgerEntry>,
@@ -32,6 +33,17 @@ export class TradeFlow {
     private readonly messaging: MessagingService,
     private readonly ledger: LedgerService,
   ) {}
+
+  routes(): FlowRoutes {
+    return {
+      buttons: {
+        tj_ok: (t, [job]) => this.verify(t, job),
+        tj_no: (t, [job]) => this.reject(t, job),
+        tj_pay: (t, [job]) => this.pay(t, job),
+        tj_later: (t, [job]) => this.later(t, job),
+      },
+    };
+  }
 
   /* ───────── Messages from the trade ───────── */
 

@@ -9,10 +9,11 @@ import { MessagingService } from '../core/messaging.service';
 import { DailyProgress, Site, User } from '../schemas';
 import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
+import { FlowHandler, FlowRoutes } from './flow-registry';
 
 /** Flow C: 6 PM progress & labour prompt (utility template), replies and site photos. */
 @Injectable()
-export class ProgressFlow {
+export class ProgressFlow implements FlowHandler {
   constructor(
     @InjectModel('DailyProgress') private readonly progress: Model<DailyProgress>,
     private readonly dir: DirectoryService,
@@ -20,6 +21,13 @@ export class ProgressFlow {
     private readonly messaging: MessagingService,
     private readonly media: MediaService,
   ) {}
+
+  routes(): FlowRoutes {
+    return {
+      intents: { PROGRESS_UPDATE: (t, i, site) => this.update(t, i, site) },
+      buttons: { prog_start: (t, [site]) => this.start(t, site) },
+    };
+  }
 
   /** 6 PM: one pre-approved utility template per supervisor × site. Their reply reopens the 24h window. */
   async promptSupervisor(sup: User, site: Site) {

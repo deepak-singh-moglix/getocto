@@ -44,6 +44,13 @@ npm run build -w @octo/api && npm run test:llm-audit -w @octo/api
 
 Media in S3 (fake S3 server, own server on :3102, DB `octo_s3test`): `npm run test:media-s3 -w @octo/api`.
 
+Chat routing (every intent, button and reply has exactly one handler; no database): `npm run test:routes -w @octo/api`.
+
+**Adding a chat feature:** write a flow in `apps/api/src/flows/` that `implements FlowHandler` and declares
+its `routes()` (intents, buttons, replies), then add the class to `FLOW_HANDLER_CLASSES` in
+`app.module.ts`. The router finds it through `FlowRegistry`; two flows claiming the same key stop the
+server at startup.
+
 ## Two apps
 
 | URL | Who | What |

@@ -9,12 +9,13 @@ import { MessagingService } from '../core/messaging.service';
 import { GuardService } from './guard.service';
 import { SiteResolver } from './site.resolver';
 import { oid, siteList, Turn } from './turn';
+import { FlowHandler, FlowRoutes } from './flow-registry';
 
 const OCR_MIN = 0.75;
 
 /** Flow A: imprest credit, cash expenses (voice/text/parchi), balance, undo, correction, site switch. */
 @Injectable()
-export class ExpenseFlow {
+export class ExpenseFlow implements FlowHandler {
   constructor(
     private readonly dir: DirectoryService,
     private readonly ledger: LedgerService,
@@ -24,6 +25,39 @@ export class ExpenseFlow {
     private readonly media: MediaService,
     private readonly ai: AiService,
   ) {}
+
+  routes(): FlowRoutes {
+    return {
+      intents: {
+        IMPREST_CREDIT: (t, i, site) => this.imprest(t, i, site),
+        UNDO: (t) => this.undo(t),
+        CORRECTION: (t, i) => this.correct(t, i),
+        SWITCH_SITE: (t, i) => this.switchActive(t, i),
+      },
+      buttons: {
+        undo: (t, [entry]) => this.undo(t, entry),
+        switch_site: (t, [entry]) => this.askSwitch(t, entry),
+        move: (t, [entry, site]) => this.moveGroup(t, entry, site),
+        set_site: (t, [site]) => this.setActive(t, site),
+      },
+      replies: {
+        // The total and items of a blurry parchi, typed or spoken after the photo.
+        EXPENSE_CLARIFY: async (turn, _a, ctx) => {
+          if (turn.media?.mimeType.startsWith('image/')) return false;
+          const interp = await ctx.interpret('total amount and items of a blurry bill (parchi)');
+          if (interp.intent === 'UNDO' || interp.intent === 'REPORT') return false;
+          const items = interp.expense?.items ?? (interp.upi ? [{ category: 'OTHER' as const, item: interp.upi.payeeName ?? 'Parchi', amount: interp.upi.amount }] : []);
+          if (!items.length) {
+            await turn.reply('Amount nahi mila. Jaise: "3800 - beldar 3000, diesel 800" — ya "skip"');
+            if (ctx.isSkip) await this.dir.setAwaiting(turn.user.phone, null);
+            return true;
+          }
+          await this.expense(turn, { ...interp, intent: 'EXPENSE', expense: { items, total: items.reduce((x, y) => x + y.amount, 0) } });
+          return true;
+        },
+      },
+    };
+  }
 
   /* ───────── Imprest: "Gave Rs 20,000 cash to Sunil for Jhatikara" ───────── */
   async imprest(turn: Turn, interp: Interpretation, forcedSiteId?: string) {

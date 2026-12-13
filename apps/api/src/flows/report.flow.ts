@@ -5,15 +5,23 @@ import { MessagingService } from '../core/messaging.service';
 import { Company, User } from '../schemas';
 import { ReportService } from './report.service';
 import { Turn } from './turn';
+import { FlowHandler, FlowRoutes } from './flow-registry';
 
 /** Flow D: "Report" / "Hisaab" on demand, and the 7 PM push. */
 @Injectable()
-export class ReportFlow {
+export class ReportFlow implements FlowHandler {
   constructor(
     private readonly reports: ReportService,
     private readonly messaging: MessagingService,
     private readonly ledger: LedgerService,
   ) {}
+
+  routes(): FlowRoutes {
+    return {
+      intents: { REPORT: (t) => this.onDemand(t) },
+      buttons: { report: (t) => this.onDemand(t) },
+    };
+  }
 
   async onDemand(turn: Turn) {
     if (turn.user.role !== 'OWNER') {

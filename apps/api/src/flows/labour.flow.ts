@@ -11,6 +11,7 @@ import { Attendance, LedgerEntry, Site, User, Worker } from '../schemas';
 import { PERIOD_LABEL, periodRange } from './query.flow';
 import { SiteResolver } from './site.resolver';
 import { oid, Turn } from './turn';
+import { FlowHandler, FlowRoutes } from './flow-registry';
 
 /** Hafta settlements are written with this item label, so they are not counted as kharchi. */
 const HAFTA_ITEM = 'Hafta settlement';
@@ -23,7 +24,7 @@ const HAFTA_ITEM = 'Hafta settlement';
  *  - Hafta: "Raju mistri hafta" → Days × Rate − Kharchi (cash advances to him) = Net Payable.
  */
 @Injectable()
-export class LabourFlow {
+export class LabourFlow implements FlowHandler {
   constructor(
     @InjectModel('Worker') readonly workers: Model<Worker>,
     @InjectModel('Attendance') readonly attendance: Model<Attendance>,
@@ -34,6 +35,21 @@ export class LabourFlow {
     private readonly messaging: MessagingService,
     private readonly media: MediaService,
   ) {}
+
+  routes(): FlowRoutes {
+    return {
+      intents: {
+        ADD_WORKER: (t, i, site) => this.addWorker(t, i, site),
+        ATTENDANCE: (t, i, site) => this.record(t, i, site),
+        HAFTA: (t, i) => this.hafta(t, i),
+      },
+      buttons: {
+        haazri_start: (t, [site]) => this.start(t, site),
+        haazri_all: (t, [site]) => this.markAll(t, site),
+        hafta_pay: (t, [worker, amount]) => this.pay(t, worker, Number(amount)),
+      },
+    };
+  }
 
   /* ───────── Workers ───────── */
 

@@ -8,6 +8,7 @@ import { MessagingService } from '../core/messaging.service';
 import { Rental, Site, Transfer } from '../schemas';
 import { SiteResolver } from './site.resolver';
 import { oid, Turn } from './turn';
+import { FlowHandler, FlowRoutes } from './flow-registry';
 
 const DAY = 86_400_000;
 
@@ -28,7 +29,7 @@ export function rentAccrued(r: Pick<Rental, 'startedAt' | 'returnedAt' | 'qty' |
  *    says what has accrued ("120 plates = 24 days, Rs 14,400 accrued") until it is returned.
  */
 @Injectable()
-export class SiteOpsFlow {
+export class SiteOpsFlow implements FlowHandler {
   constructor(
     @InjectModel('Transfer') readonly transfers: Model<Transfer>,
     @InjectModel('Rental') readonly rentals: Model<Rental>,
@@ -36,6 +37,29 @@ export class SiteOpsFlow {
     private readonly sites: SiteResolver,
     private readonly messaging: MessagingService,
   ) {}
+
+  routes(): FlowRoutes {
+    return {
+      intents: {
+        TRANSFER: (t, i) => this.transfer(t, i),
+        RENTAL_START: (t, i, site) => this.rentalStart(t, i, site),
+        RENTAL_RETURN: (t, i) => this.rentalReturn(t, i),
+      },
+      buttons: {
+        tr_ok: (t, [transfer]) => this.received(t, transfer),
+        tr_short: (t, [transfer]) => this.short(t, transfer),
+        rent_ret: (t, [rental]) => this.rentalReturn(t, { intent: 'RENTAL_RETURN', confidence: 1 }, rental),
+      },
+      replies: {
+        TRANSFER_NOTE: async (turn, a, ctx) => {
+          if (!ctx.text || turn.media) return false;
+          await this.dir.setAwaiting(turn.user.phone, null);
+          if (!ctx.isSkip) await this.received(turn, a.data.transferId, ctx.text);
+          return true;
+        },
+      },
+    };
+  }
 
   /* ───────── Transfers ───────── */
 
