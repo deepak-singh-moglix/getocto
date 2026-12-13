@@ -394,6 +394,43 @@ async function phaseB() {
   await send(OWNER, { text: 'Raju mistri hafta' });
   expect((await lastOut(OWNER)).text.includes('Net Payable: Rs. 0'), 'paid hafta is not owed again');
 
+  console.log('\n═══ FLOW 10b: weekly hafta sheet ═══');
+  await send(SUNIL, { text: 'Mohan beldar 700 roz' });
+  await send(SUNIL, { text: 'haazri: Mohan' });
+  await j('/admin/run/wage-sheet', json({}));
+  await flush();
+  r = await lastOut(OWNER);
+  expect(r.text.startsWith('👷 *Hafta sheet* · Jhatikara') && r.payload?.buttons?.map((b) => b.title).join('|') === '✅ Approve|💸 Maine de diya', 'pay-day job sends the owner the sheet with Approve / Paid');
+  await send(SUNIL, { text: 'hafta sheet' });
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('Raju (Mistri): 1 din × Rs. 900 = Rs. 900 − advance Rs. 500 − pehle diya Rs. 400 = kuch baaki nahi'), 'sheet: Raju already settled one by one');
+  expect(r.text.includes('Shyam (Beldar): 1 din × Rs. 600 = Rs. 600 − advance Rs. 1,500 = Rs. 900 advance agle hafte katega'), 'sheet: an advance bigger than the wages carries to next week');
+  expect(r.text.includes('Mohan (Beldar): 1 din × Rs. 700 = Rs. 700 = *Rs. 700*') && r.text.includes('*Kul dena: Rs. 700* (1 worker)'), 'sheet: Mohan owed Rs. 700, total');
+  const wid = r.payload?.buttons?.[0]?.id ?? '';
+  expect(wid.startsWith('wage_ask:'), 'supervisor can send it to the owner for approval');
+  await send(SUNIL, { interactive: { id: wid.replace('wage_ask', 'wage_pay'), title: '💸 Sab ko diye' } });
+  expect((await lastOut(SUNIL)).text.includes('Pehle Malik hafta approve karein'), 'supervisor cannot pay before approval');
+  await send(SUNIL, { interactive: r.payload.buttons[0] });
+  expect((await lastOut(SUNIL)).text.includes('Malik ko approve ke liye bhej diya'), 'sent for approval');
+  r = await lastOut(OWNER);
+  expect(r.text.includes('Hafta sheet') && r.payload?.buttons?.[0]?.id === wid.replace('wage_ask', 'wage_ok'), 'owner receives it with Approve');
+  await send(OWNER, { interactive: r.payload.buttons[0] });
+  expect((await lastOut(OWNER)).text.includes('ka hafta approve: Rs. 700') && (await lastOut(OWNER)).text.includes('Sunil'), 'owner approves; told who will pay');
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('✅ Malik ne approve kiya') && r.payload?.buttons?.[0]?.title === '💸 Sab ko diye', 'supervisor gets the approved sheet with one pay button');
+  await send(SUNIL, { interactive: r.payload.buttons[0] });
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('hafta Rs. 700 aapke site cash se diya') && r.text.includes('Mohan Rs. 700') && !r.text.includes('Shyam') && r.payload?.buttons?.[0]?.title === 'Undo', 'supervisor pays everyone in one tap, from site cash, with Undo');
+  expect((await lastOut(OWNER)).text.includes('Sunil') && (await lastOut(OWNER)).text.includes('💸 Paid'), 'owner told it was paid');
+  await send(SUNIL, { interactive: { id: wid.replace('wage_ask', 'wage_pay'), title: '💸 Sab ko diye' } });
+  expect((await lastOut(SUNIL)).text.includes('pehle hi de diya'), 'a second tap does not pay twice');
+  await send(OWNER, { text: 'Mohan beldar hafta' });
+  expect((await lastOut(OWNER)).text.includes('Net Payable: Rs. 0'), "the worker's own hafta shows it paid");
+  await send(SUNIL, { text: 'undo' });
+  await send(SUNIL, { text: 'hafta sheet' });
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('✅ Malik ne approve kiya') && r.payload?.buttons?.[0]?.title === '💸 Sab ko diye', 'undo puts the sheet back to approved, payable again');
+
   console.log('\n═══ FLOW 12: material indent ═══');
   await send(SUNIL, { text: '50 bori cement chahiye Rakesh Traders se' });
   expect((await lastOut(SUNIL)).text.includes('Indent #1'), 'supervisor indent logged');
@@ -510,6 +547,29 @@ async function phaseC() {
 
   await ownerPortal(sess.token, sup.token);
   await budgets(sess.token, sup.token);
+  await wageSheets(sess.token, sup.token);
+}
+
+/* ───────────────────────── Hafta sheet in the portal ───────────────────────── */
+async function wageSheets(owner, sup) {
+  console.log('\n═══ FLOW: hafta sheet in the portal ═══');
+  const me = await j('/dash/me', {}, owner);
+  const jh = me.sites.find((s) => s.name === 'Jhatikara');
+  let w = await j(`/dash/wages?site=${jh.id}`, {}, owner);
+  expect(w.status === 'APPROVED' && w.total === 700 && w.lines.some((l) => l.name === 'Mohan' && l.net === 700) && w.lines.some((l) => l.name === 'Shyam' && l.net === -900) && w.running && w.nextWeek === null, 'portal: this week approved, Rs. 700 owed');
+  const ws = await j(`/dash/wages?site=${jh.id}`, {}, sup);
+  expect(ws.total === 700, 'supervisor can see their site sheet');
+  const post = (path, token, body) => fetch(`${API}/dash${path}`, { ...json(body), headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` } });
+  expect((await post('/wages/pay', sup, { site: jh.id, week: w.week.to })).status === 403, 'supervisor cannot pay from the portal');
+  w = await (await post('/wages/pay', owner, { site: jh.id, week: w.week.to })).json();
+  expect(w.status === 'PAID' && !!w.paidAt, 'owner marks it paid from the portal');
+  const prev = await j(`/dash/wages?site=${jh.id}&week=${w.prevWeek}`, {}, owner);
+  expect(prev.week.to === w.prevWeek && prev.nextWeek === w.week.to && prev.status === 'OPEN', 'previous week opens, links forward');
+  expect((await post('/settings/wage-day', sup, { day: 0 })).status === 403, 'supervisor cannot change the pay day');
+  expect((await (await post('/settings/wage-day', owner, { day: 0 })).json()).day === 'Sunday', 'owner sets pay day to Sunday');
+  const sun = await j(`/dash/wages?site=${jh.id}`, {}, owner);
+  expect(sun.wageDay === 0 && sun.week.to === new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10) === (new Date(Date.now() + 5.5 * 3600_000).getUTCDay() === 0), 'week now ends on Sunday');
+  await post('/settings/wage-day', owner, { day: 6 });
 }
 
 /* ───────────────────────── Site budgets: set, alerts at 80% / 100%, portal ───────────────────────── */

@@ -269,6 +269,11 @@ function phaseBIntent(q: string, raw: string, ctx: AiContext): Partial<Interpret
       .replace(/[^a-z ]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+    // "hafta sheet" / "sabka hafta" / "Jhatikara hafta": the whole site's sheet (name null).
+    const rest = name.replace(/\b(sheet|sab|sabka|sabki|sabhi|saare|sare|list|site|all|puri|poori|nikalo|dikhao|bhejo|show)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    const letters = (x: string) => x.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+    const site = rest ? (ctx.sites ?? []).find((s) => letters(s) === rest) : undefined;
+    if (/\b(hafta|weekly|sheet)\b/.test(q) && (!rest || site)) return { intent: 'HAFTA', ...(site ? { siteName: site } : {}), query: { name: null, period: periodOf(q) === 'LAST_WEEK' ? 'LAST_WEEK' : 'WEEK' } };
     // "pichle hafte kitna kharcha hua" is a spend question: "Kharcha Hua" is not a worker.
     if (name && name.split(' ').length <= 3 && !/\b(kharcha|kharche|kharch|kharchaa|spend|spent|expenses?)\b/.test(name)) return { intent: 'HAFTA', query: { name: titleCase(name), period: periodOf(q) === 'ALL' ? 'WEEK' : periodOf(q) } };
   }

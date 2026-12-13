@@ -9,9 +9,10 @@ import { ProgressFlow } from './progress.flow';
 import { SiteOpsFlow } from './site-ops.flow';
 import { ReportFlow } from './report.flow';
 import { UpiFlow } from './upi.flow';
+import { WagesService } from './wages.service';
 import { config } from '../config';
 
-export type JobName = 'progress-prompt' | 'daily-summary' | 'pending-upi' | 'haazri-prompt' | 'rental-nudge';
+export type JobName = 'progress-prompt' | 'daily-summary' | 'pending-upi' | 'haazri-prompt' | 'rental-nudge' | 'wage-sheet';
 
 /**
  * Daily jobs in IST. 9 AM: haazri prompt to supervisors. 6 PM: progress prompt to supervisors. 7 PM: unknown-payee question
@@ -30,6 +31,7 @@ export class SchedulerService {
     private readonly events: EventsService,
     private readonly labour: LabourFlow,
     private readonly siteOps: SiteOpsFlow,
+    private readonly wages: WagesService,
   ) {}
 
   @Cron('0 9 * * *', { timeZone: IST_TZ, name: 'haazri-prompt' })
@@ -41,6 +43,12 @@ export class SchedulerService {
   @Cron('0 10 * * 1', { timeZone: IST_TZ, name: 'rental-nudge' })
   async mondayTen() {
     if (this.enabled) await this.run('rental-nudge');
+  }
+
+  /** 5 PM on each company's pay day: the week's hafta sheet per site to the owner. */
+  @Cron('0 17 * * *', { timeZone: IST_TZ, name: 'wage-sheet' })
+  async fivePm() {
+    if (this.enabled) await this.run('wage-sheet');
   }
 
   @Cron('0 18 * * *', { timeZone: IST_TZ, name: 'progress-prompt' })
@@ -55,7 +63,8 @@ export class SchedulerService {
     await this.run('daily-summary');
   }
 
-  async run(job: JobName, companyId?: string) {
+  /** anyDay: run the pay-day job now, whatever the day (simulator / admin). */
+  async run(job: JobName, companyId?: string, anyDay = false) {
     const filter: any = companyId ? { _id: new Types.ObjectId(companyId) } : {};
     const companies = await this.dir.companies.find(filter).lean();
     let sent = 0;
@@ -71,6 +80,8 @@ export class SchedulerService {
               sent++;
             }
           }
+        } else if (job === 'wage-sheet') {
+          sent += await this.wages.sendDue(company._id, anyDay);
         } else if (job === 'rental-nudge') {
           sent += await this.siteOps.nudge(company._id);
         } else {

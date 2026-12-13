@@ -30,6 +30,8 @@ import { LabourFlow } from './flows/labour.flow';
 import { RaBillFlow } from './flows/ra-bill.flow';
 import { BudgetFlow } from './flows/budget.flow';
 import { BudgetService } from './flows/budget.service';
+import { WagesFlow } from './flows/wages.flow';
+import { WagesService } from './flows/wages.service';
 import { SiteOpsFlow } from './flows/site-ops.flow';
 import { TradeFlow } from './flows/trade.flow';
 import { DashboardService } from './dashboard/dashboard.service';
@@ -74,6 +76,7 @@ const FLOW_HANDLER_CLASSES = [
   SiteOpsFlow,
   RaBillFlow,
   BudgetFlow,
+  WagesFlow,
   GuardService,
   CrossFlowRoutes,
 ];
@@ -99,6 +102,7 @@ const FLOW_HANDLER_CLASSES = [
     GroupService,
     LedgerService,
     BudgetService,
+    WagesService,
     LlmAuditService,
     LlmUsageService,
     AiService,

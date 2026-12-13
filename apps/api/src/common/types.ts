@@ -71,6 +71,8 @@ export interface ExpenseItem {
   qty?: number | null;
   unit?: string | null;
   amount: number;
+  /** Overrides the group's paidTo for this line (one wage payment per worker in a hafta sheet). */
+  paidTo?: string | null;
 }
 
 export interface MaterialItem {

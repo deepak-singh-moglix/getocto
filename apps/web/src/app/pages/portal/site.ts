@@ -3,13 +3,14 @@ import { FormsModule } from '@angular/forms';
 import { fmtDay, INDENT, inr, JOB, lakh, Portal, RECEIPT, Shares, Trend, when } from './portal';
 import type { BudgetView, SiteDetail as SiteData } from '@octo/shared';
 import { PtBudget } from './budget';
+import { PtWages } from './wages';
 
 type Tab = 'summary' | 'money' | 'material' | 'labour' | 'progress' | 'bills';
 
 /** One site in full: money, material, labour, subcontractors, daily progress and client bills. */
 @Component({
   selector: 'pt-site',
-  imports: [Trend, Shares, FormsModule, PtBudget],
+  imports: [Trend, Shares, FormsModule, PtBudget, PtWages],
   template: `
     @if (d(); as d) {
       <div class="head">
@@ -145,6 +146,7 @@ type Tab = 'summary' | 'money' | 'material' | 'labour' | 'progress' | 'bills';
           </section>
         }
         @case ('labour') {
+          <pt-wages [siteId]="d.site.id" [owner]="p.me()?.role === 'OWNER'" />
           <div class="grid g2">
             <section class="card">
               <h2>Haazri (attendance)</h2>

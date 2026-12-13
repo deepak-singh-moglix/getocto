@@ -8,7 +8,8 @@ export interface Company {
   _id: Id;
   name: string;
   ownerId: Id;
-  settings: { timezone: string; progressPromptAt: string; summaryAt: string };
+  /** wageDay: weekday the hafta is paid (0 = Sunday … 6 = Saturday); the wage week ends on it. */
+  settings: { timezone: string; progressPromptAt: string; summaryAt: string; wageDay: number };
   createdAt: Date;
 }
 export const CompanySchema = new Schema<Company>(
@@ -19,6 +20,7 @@ export const CompanySchema = new Schema<Company>(
       timezone: { type: String, default: 'Asia/Kolkata' },
       progressPromptAt: { type: String, default: '18:00' },
       summaryAt: { type: String, default: '19:00' },
+      wageDay: { type: Number, default: 6, min: 0, max: 6 },
     },
   },
   ts,

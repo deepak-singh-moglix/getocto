@@ -53,3 +53,76 @@ export const AttendanceSchema = new Schema<Attendance>(
   ts,
 );
 AttendanceSchema.index({ siteId: 1, dateKey: 1 }, { unique: true });
+
+/** One worker's line in a weekly wage sheet. */
+export interface WageLine {
+  workerId: Id;
+  name: string;
+  kind: string;
+  rate: number;
+  days: number;
+  gross: number;
+  /** Kharchi (cash advances) given to the worker in the week. */
+  advance: number;
+  /** Hafta already paid to the worker in the week (one-by-one "Raju hafta"). */
+  paid: number;
+  /** Left over from the last paid sheet: negative when advances were more than the wages. */
+  carry: number;
+  net: number;
+}
+
+/**
+ * A site's hafta for one wage week, saved when the owner approves it or it is paid, so what is
+ * paid is what was approved. Weeks with no saved sheet are worked out live from haazri.
+ */
+export interface WageSheet {
+  _id: Id;
+  companyId: Id;
+  siteId: Id;
+  /** Wage week, IST date keys, both days included. */
+  weekFrom: string;
+  weekTo: string;
+  lines: WageLine[];
+  total: number;
+  status: 'APPROVED' | 'PAID';
+  approvedBy?: Id | null;
+  approvedAt?: Date | null;
+  paidBy?: Id | null;
+  paidAt?: Date | null;
+  /** Ledger group of the payment (undo puts the sheet back to approved). */
+  groupId?: string | null;
+  createdAt: Date;
+}
+const WageLineSchema = new Schema<WageLine>(
+  {
+    workerId: { type: ObjectId, required: true },
+    name: String,
+    kind: String,
+    rate: Number,
+    days: Number,
+    gross: Number,
+    advance: Number,
+    paid: Number,
+    carry: Number,
+    net: Number,
+  },
+  { _id: false },
+);
+export const WageSheetSchema = new Schema<WageSheet>(
+  {
+    companyId: { type: ObjectId, required: true, index: true },
+    siteId: { type: ObjectId, required: true },
+    weekFrom: { type: String, required: true },
+    weekTo: { type: String, required: true },
+    lines: { type: [WageLineSchema], default: [] },
+    total: { type: Number, default: 0 },
+    status: { type: String, enum: ['APPROVED', 'PAID'], default: 'APPROVED' },
+    approvedBy: { type: ObjectId, default: null },
+    approvedAt: { type: Date, default: null },
+    paidBy: { type: ObjectId, default: null },
+    paidAt: { type: Date, default: null },
+    groupId: { type: String, default: null },
+  },
+  ts,
+);
+WageSheetSchema.index({ siteId: 1, weekTo: 1 }, { unique: true });

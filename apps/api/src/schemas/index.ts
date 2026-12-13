@@ -4,7 +4,7 @@ import { CompanySchema, DealerSchema, SiteSchema, TradeSchema, UserSchema } from
 import { ConversationStateSchema, GroupSchema, MediaSchema, MessageLogSchema } from './conversation';
 import { LedgerEntrySchema, PayeeSchema, UpiPaymentSchema } from './ledger';
 import { AlertSchema, DailyProgressSchema, MaterialReceiptSchema } from './materials';
-import { AttendanceSchema, WorkerSchema } from './labour';
+import { AttendanceSchema, WageSheetSchema, WorkerSchema } from './labour';
 import { IndentSchema } from './indent';
 import { TradeJobSchema } from './trades';
 import { RentalSchema, TransferSchema } from './transfers';
@@ -48,6 +48,7 @@ export const MODELS = [
   { name: 'Alert', schema: AlertSchema },
   { name: 'Worker', schema: WorkerSchema },
   { name: 'Attendance', schema: AttendanceSchema },
+  { name: 'WageSheet', schema: WageSheetSchema },
   { name: 'Indent', schema: IndentSchema },
   { name: 'TradeJob', schema: TradeJobSchema },
   { name: 'Transfer', schema: TransferSchema },

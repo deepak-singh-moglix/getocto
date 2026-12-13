@@ -12,9 +12,10 @@ import { PERIOD_LABEL, periodRange } from './query.flow';
 import { SiteResolver } from './site.resolver';
 import { oid, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
+import { previousWeek, wageWeek } from './wages';
 
 /** Hafta settlements are written with this item label, so they are not counted as kharchi. */
-const HAFTA_ITEM = 'Hafta settlement';
+export const HAFTA_ITEM = 'Hafta settlement';
 
 /**
  * Flow 10: 9 AM haazri and weekly wages.
@@ -41,7 +42,6 @@ export class LabourFlow implements FlowHandler {
       intents: {
         ADD_WORKER: (t, i, site) => this.addWorker(t, i, site),
         ATTENDANCE: (t, i, site) => this.record(t, i, site),
-        HAFTA: (t, i) => this.hafta(t, i),
       },
       buttons: {
         haazri_start: (t, [site]) => this.start(t, site),
@@ -167,6 +167,11 @@ export class LabourFlow implements FlowHandler {
 
   async calc(companyId: Types.ObjectId, worker: Worker, period: QueryPeriod) {
     const { from, to } = periodRange(period);
+    return this.tally(companyId, worker, from, to);
+  }
+
+  /** Haazri days, kharchi (advances) and hafta already paid for one worker between two instants (to exclusive). */
+  async tally(companyId: Types.ObjectId, worker: Pick<Worker, '_id' | 'name' | 'dailyRate'>, from: Date | null, to: Date | null) {
     const keys = (d: Date | null) => (d ? istDateKey(d) : null);
     const fromKey = keys(from);
     const toKey = to ? istDateKey(new Date(to.getTime() - 1)) : istDateKey();
@@ -204,7 +209,13 @@ export class LabourFlow implements FlowHandler {
       );
     }
     const period: QueryPeriod = !interp.query?.period || interp.query.period === 'ALL' ? 'WEEK' : interp.query.period;
-    const c = await this.calc(turn.company._id, worker, period);
+    // "This week" / "last week" are wage weeks ending on the pay day, the same as the hafta sheet.
+    let c: Awaited<ReturnType<LabourFlow['tally']>>;
+    if (period === 'WEEK' || period === 'LAST_WEEK') {
+      let wk = wageWeek(turn.company.settings?.wageDay ?? 6);
+      if (period === 'LAST_WEEK') wk = previousWeek(wk);
+      c = await this.tally(turn.company._id, worker, istDayRange(wk.from).start, istDayRange(wk.to).end);
+    } else c = await this.calc(turn.company._id, worker, period);
     const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
     const range = c.from ? `${day(c.from)} – ${day(c.to ? new Date(c.to.getTime() - 1) : new Date())}` : PERIOD_LABEL[period];
     const text =

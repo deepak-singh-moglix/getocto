@@ -202,3 +202,40 @@ export interface DashSummary {
   passbook?: { at: string; site: string; what: string; credit: number; debit: number; balance: number }[];
   bills?: { at: string; site: string; category: string; item?: string | null; amount: number; mode: string; paidTo?: string | null; mediaId?: string | null }[];
 }
+
+/** One worker's line in a weekly hafta sheet (rupees). */
+export interface WageLineView {
+  name: string;
+  kind: string;
+  rate: number;
+  days: number;
+  gross: number;
+  /** Cash advances (kharchi) in the week. */
+  advance: number;
+  /** Hafta already paid to this worker in the week. */
+  paid: number;
+  /** Left from last paid week: negative = advance still to recover. */
+  carry: number;
+  /** Owed now; negative = advance carried into next week. */
+  net: number;
+}
+
+/** GET /dash/wages: a site's hafta sheet for one wage week. */
+export interface WageSheetView {
+  site: { id: string; name: string };
+  /** IST date keys, both days included. */
+  week: { from: string; to: string; label: string };
+  /** weekTo of the week before / after (null when this is the current week). */
+  prevWeek: string;
+  nextWeek: string | null;
+  /** The week is not over yet. */
+  running: boolean;
+  status: 'OPEN' | 'APPROVED' | 'PAID';
+  lines: WageLineView[];
+  /** Sum of the lines with something owed. */
+  total: number;
+  approvedAt: string | null;
+  paidAt: string | null;
+  /** Pay day, 0 = Sunday … 6 = Saturday. */
+  wageDay: number;
+}

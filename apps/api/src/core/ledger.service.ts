@@ -80,7 +80,7 @@ export class LedgerService {
         qty: it.qty ?? null,
         unit: it.unit ?? null,
         amount: round2(it.amount),
-        paidTo: p.paidTo ?? null,
+        paidTo: it.paidTo ?? p.paidTo ?? null,
         createdBy: p.createdBy,
         sourceMessageId: p.sourceMessageId ?? null,
         mediaIds: p.mediaIds ?? [],

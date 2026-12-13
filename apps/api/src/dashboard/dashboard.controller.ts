@@ -1,11 +1,12 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { Sess, SessionGuard } from '../auth/auth.guards';
 import type { Session } from '../auth/auth.service';
 import { DashboardService } from './dashboard.service';
 import { PortalReportService } from './portal-report.service';
 import { PortalService } from './portal.service';
-import type { AlertRow, BudgetInput, BudgetView, DashSummary, DealerAccount, LabourGrid, LedgerRow, Overview, PortalMe, SiteDetail, TokenResponse } from '@octo/shared';
+import { WagesService } from '../flows/wages.service';
+import type { WageSheetView, AlertRow, BudgetInput, BudgetView, DashSummary, DealerAccount, LabourGrid, LedgerRow, Overview, PortalMe, SiteDetail, TokenResponse } from '@octo/shared';
 import { Wire } from '../common/wire';
 
 /** A dashboard session comes from a WhatsApp magic link or OTP, never the phone-only simulator login. */
@@ -20,6 +21,7 @@ export class DashboardController {
     private readonly dash: DashboardService,
     private readonly portal: PortalService,
     private readonly reports: PortalReportService,
+    private readonly wages: WagesService,
   ) {}
 
   @Post('magic')
@@ -98,6 +100,38 @@ export class DashboardController {
   @UseGuards(SessionGuard)
   async setBudget(@Sess() s: Session, @Param('id') id: string, @Body() body: BudgetInput): Promise<Wire<BudgetView | null>> {
     return this.portal.setBudget(dashUser(s), id, body);
+  }
+
+  /** A site's hafta sheet. ?site=<id>&week=<last day of the wage week, YYYY-MM-DD> (default: this week). */
+  @Get('wages')
+  @UseGuards(SessionGuard)
+  async wageSheet(@Sess() s: Session, @Query('site') site: string, @Query('week') week?: string): Promise<Wire<WageSheetView>> {
+    const { company, sites } = await this.dash.user(dashUser(s));
+    const w = this.wages.week(company, week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? week : undefined);
+    return this.wages.view(await this.wages.load(this.wages.site(sites, site), w), this.wages.wageDay(company));
+  }
+
+  /** Owner approves the sheet (supervisors get it on WhatsApp) or marks it paid from their own pocket. */
+  @Post('wages/:action')
+  @UseGuards(SessionGuard)
+  async wageAction(@Sess() s: Session, @Param('action') action: string, @Body() body: { site: string; week: string }): Promise<Wire<WageSheetView>> {
+    const { user, company, sites } = await this.dash.user(dashUser(s));
+    if (user.role !== 'OWNER') throw new ForbiddenException('Only the owner can approve or pay the hafta here');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(body?.week ?? '')) throw new BadRequestException('week: YYYY-MM-DD');
+    const site = this.wages.site(sites, body.site);
+    const w = this.wages.week(company, body.week);
+    if (action === 'approve') await this.wages.approve(user, site, w);
+    else if (action === 'pay') await this.wages.pay(user, site, w);
+    else throw new BadRequestException('approve or pay');
+    return this.wages.view(await this.wages.load(site, w), this.wages.wageDay(company));
+  }
+
+  /** The weekday the hafta is paid on (0 = Sunday … 6 = Saturday). */
+  @Post('settings/wage-day')
+  @UseGuards(SessionGuard)
+  async wageDay(@Sess() s: Session, @Body() body: { day: number }) {
+    const { user } = await this.dash.user(dashUser(s));
+    return { day: await this.wages.setWageDay(user, Number(body?.day)) };
   }
 
   @Get('alerts')

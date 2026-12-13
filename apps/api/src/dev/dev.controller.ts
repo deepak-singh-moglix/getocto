@@ -168,8 +168,8 @@ export class DevController {
 
   @Post('run/:job')
   run(@Param('job') job: JobName, @Body() body: { companyId?: string }) {
-    if (!['haazri-prompt', 'progress-prompt', 'daily-summary', 'pending-upi', 'rental-nudge'].includes(job)) throw new BadRequestException('unknown job');
-    return this.scheduler.run(job, body?.companyId);
+    if (!['haazri-prompt', 'progress-prompt', 'daily-summary', 'pending-upi', 'rental-nudge', 'wage-sheet'].includes(job)) throw new BadRequestException('unknown job');
+    return this.scheduler.run(job, body?.companyId, true);
   }
 
   /** Pretend the user last messaged 25h ago, to test template fallback. */
