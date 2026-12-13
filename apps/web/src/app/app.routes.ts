@@ -40,6 +40,7 @@ export const routes: Routes = [
       { path: 'customers', loadComponent: () => import('./pages/admin/customers').then((m) => m.CustomersPage), title: 'Customers · OCTO Admin' },
       { path: 'customers/:id', loadComponent: () => import('./pages/admin/customers').then((m) => m.CustomerPage), title: 'Customer · OCTO Admin' },
       { path: 'people', loadComponent: () => import('./pages/admin/people').then((m) => m.PeoplePage), title: 'People & sites · OCTO Admin' },
+      { path: 'ai-usage', loadComponent: () => import('./pages/admin/ai-usage').then((m) => m.AiUsagePage), title: 'AI usage · OCTO Admin' },
       { path: 'operations', loadComponent: () => import('./pages/admin/operations').then((m) => m.OperationsPage), title: 'Tools · OCTO Admin' },
       { path: '**', redirectTo: 'home' },
     ],

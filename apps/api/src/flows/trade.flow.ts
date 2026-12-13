@@ -49,7 +49,15 @@ export class TradeFlow {
         audio: media?.mimeType.startsWith('audio/') ? { buffer: this.media.read(media), mimeType: media.mimeType } : null,
         images: media?.mimeType.startsWith('image/') ? [{ buffer: this.media.read(media), mimeType: media.mimeType }] : [],
       },
-      { role: 'TRADE', userName: `${trade.name} (${trade.trade})`, sites: sites.map((s) => s.name), engineers: [], dealers: [], today: istDateKey() },
+      {
+        role: 'TRADE',
+        userName: `${trade.name} (${trade.trade})`,
+        sites: sites.map((s) => s.name),
+        engineers: [],
+        dealers: [],
+        today: istDateKey(),
+        audit: { companyId: company._id, siteId: sites.length === 1 ? sites[0]._id : null, userId: trade._id, phone: trade.phone, channel: msg.channel, mediaId: media?._id, purpose: 'trade_message' },
+      },
     );
     if (interp.intent === 'BALANCE' || interp.intent === 'PAYEE_TOTAL') return this.statement(trade, say);
     if (interp.intent === 'HELP' && !media) return say(`🙏 ${trade.name} ji — kaam ki photo + "2nd floor bathroom fitting complete", naap "tile 450 sqft", ya "40000 payment chahiye" bhejein. "Mera hisaab" se poora khata.`);

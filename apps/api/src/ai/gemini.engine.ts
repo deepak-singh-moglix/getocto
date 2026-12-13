@@ -1,5 +1,5 @@
 import { Interpretation } from '../common/types';
-import { AiContext, AiEngine, AiInput } from './ai.types';
+import { AiContext, AiEngine, AiInput, LlmTrace, SYSTEM_PLACEHOLDER, geminiUsage, omitted } from './ai.types';
 import { paidToOf, preNormalize } from './heuristic.engine';
 import { contextOf, extractJson, normalizeInterpretation } from './openai-compat.engine';
 import { SCHEMA, SYSTEM } from './prompt';
@@ -23,7 +23,7 @@ export class GeminiEngine implements AiEngine {
     this.name = `gemini:${cfg.model}`;
   }
 
-  async interpret(input: AiInput, ctx: AiContext): Promise<Interpretation> {
+  async interpret(input: AiInput, ctx: AiContext, trace: LlmTrace = {}): Promise<Interpretation> {
     const parts: any[] = [];
     const lines: string[] = [contextOf(ctx)];
     if (input.audio) lines.push('A voice note is attached (Hinglish). Put what was said, word for word, in "transcript", then read it like a typed message.');
@@ -36,19 +36,35 @@ export class GeminiEngine implements AiEngine {
     for (const img of input.images ?? []) parts.push({ inline_data: { mime_type: img.mimeType, data: img.buffer.toString('base64') } });
 
     const base = (this.cfg.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
+    const system = `${SYSTEM}\n\nJSON schema of your answer:\n${JSON.stringify(SCHEMA)}`;
+    const generationConfig = { temperature: 0.1, responseMimeType: 'application/json', maxOutputTokens: 2048 };
+    const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig };
+    Object.assign(trace, {
+      provider: 'gemini',
+      model: this.cfg.model,
+      system,
+      userPrompt: lines.join('\n'),
+      params: generationConfig,
+      request: {
+        ...body,
+        systemInstruction: { parts: [{ text: SYSTEM_PLACEHOLDER }] },
+        contents: [{ role: 'user', parts: parts.map((p) => (p.inline_data ? { inline_data: { mime_type: p.inline_data.mime_type, data: omitted(p.inline_data.data) } } : p)) }],
+      },
+    });
     const res = await fetch(`${base}/models/${encodeURIComponent(this.cfg.model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.cfg.apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: `${SYSTEM}\n\nJSON schema of your answer:\n${JSON.stringify(SCHEMA)}` }] },
-        contents: [{ role: 'user', parts }],
-        generationConfig: { temperature: 0.1, responseMimeType: 'application/json', maxOutputTokens: 2048 },
-      }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(this.cfg.timeoutMs),
     });
     const json: any = await res.json().catch(() => ({}));
+    trace.httpStatus = res.status;
+    trace.response = json;
+    trace.usage = geminiUsage(json?.usageMetadata);
     if (!res.ok) throw new Error(`Gemini ${res.status}: ${json?.error?.message?.slice(0, 200) ?? 'request failed'}`);
-    const text = (json?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join('');
+    const text = (json?.candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join('');
+    trace.outputText = text;
+    trace.finishReason = json?.candidates?.[0]?.finishReason ?? null;
     const parsed = normalizeInterpretation(extractJson(text), this.name);
     if (input.audio && !parsed.transcript && input.transcriptHint) parsed.transcript = input.transcriptHint;
     const said = input.text || parsed.transcript;

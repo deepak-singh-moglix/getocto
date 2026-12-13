@@ -1,4 +1,5 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { CallsQuery, LlmUsageService, UsageQuery } from '../ai/llm-usage.service';
 import { AdminGuard } from '../auth/auth.guards';
 import { PlatformService } from './platform.service';
 
@@ -6,7 +7,10 @@ import { PlatformService } from './platform.service';
 @Controller('admin')
 @UseGuards(AdminGuard)
 export class PlatformController {
-  constructor(private readonly platform: PlatformService) {}
+  constructor(
+    private readonly platform: PlatformService,
+    private readonly llm: LlmUsageService,
+  ) {}
 
   @Get('platform/stats')
   stats() {
@@ -21,5 +25,21 @@ export class PlatformController {
   @Get('customers/:id')
   customer(@Param('id') id: string) {
     return this.platform.customer(id);
+  }
+
+  /** AI spend: totals, breakdowns, most expensive calls. */
+  @Get('ai-usage')
+  aiUsage(@Query() q: UsageQuery) {
+    return this.llm.summary(q);
+  }
+
+  @Get('ai-calls')
+  aiCalls(@Query() q: CallsQuery) {
+    return this.llm.list(q);
+  }
+
+  @Get('ai-calls/:id')
+  aiCall(@Param('id') id: string) {
+    return this.llm.detail(id);
   }
 }

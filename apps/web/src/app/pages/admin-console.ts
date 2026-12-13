@@ -250,6 +250,7 @@ export class AdminConsole implements OnInit, OnDestroy {
         { path: 'home', label: 'Home', icon: 'dashboard' },
         { path: 'leads', label: 'Leads', icon: 'user', badge: () => this.api.leadBadge() },
         { path: 'customers', label: 'Customers', icon: 'building' },
+        { path: 'ai-usage', label: 'AI usage', icon: 'cpu' },
       ],
     },
     {
@@ -266,7 +267,7 @@ export class AdminConsole implements OnInit, OnDestroy {
     },
     { title: 'Administration', items: [{ path: 'operations', label: 'Tools', icon: 'settings' }] },
   ];
-  private static readonly BUSINESS = new Set(['home', 'leads', 'customers']);
+  private static readonly BUSINESS = new Set(['home', 'leads', 'customers', 'ai-usage']);
 
   private readonly url = toSignal(
     this.router.events.pipe(

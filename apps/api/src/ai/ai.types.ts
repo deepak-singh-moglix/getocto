@@ -1,4 +1,6 @@
+import { Types } from 'mongoose';
 import { Interpretation } from '../common/types';
+import { LlmUsage } from '../schemas';
 
 export interface AiContext {
   role: 'OWNER' | 'SUPERVISOR' | 'TRADE' | 'DEALER' | 'UNKNOWN';
@@ -12,6 +14,8 @@ export interface AiContext {
   /** What the bot is currently waiting for from this user, if anything. */
   awaiting?: string | null;
   today: string;
+  /** Not sent to the model: who the call is for, saved in llm_calls for the spend audit. */
+  audit?: AiAudit;
 }
 
 export interface AiInput {
@@ -22,7 +26,89 @@ export interface AiInput {
   images?: { buffer: Buffer; mimeType: string }[];
 }
 
+type IdLike = string | Types.ObjectId | null | undefined;
+
+export interface AiAudit {
+  companyId?: IdLike;
+  siteId?: IdLike;
+  userId?: IdLike;
+  phone?: string | null;
+  channel?: string | null;
+  messageLogId?: IdLike;
+  /** Stored media the model was given (voice note or photo). */
+  mediaId?: IdLike;
+  /** What the call was for: message, awaiting, dealer_note, trade_message. */
+  purpose?: string;
+  /** Extra instruction, e.g. "UPI payment details: amount, payee name, UTR". */
+  hint?: string | null;
+}
+
+/** Filled in by an engine as it calls the model, so the call can be audited (llm_calls). */
+export interface LlmTrace {
+  provider?: string;
+  model?: string;
+  /** Full system prompt; stored once in llm_prompts, calls keep its version. */
+  system?: string;
+  userPrompt?: string;
+  params?: any;
+  /** Request body with media and the system prompt left out. */
+  request?: any;
+  response?: any;
+  outputText?: string;
+  finishReason?: string | null;
+  httpStatus?: number;
+  usage?: LlmUsage | null;
+}
+
 export interface AiEngine {
   readonly name: string;
-  interpret(input: AiInput, ctx: AiContext): Promise<Interpretation>;
+  interpret(input: AiInput, ctx: AiContext, trace?: LlmTrace): Promise<Interpretation>;
+}
+
+/** "<base64: 48213 bytes>" in place of media, so logs stay small. */
+export function omitted(b64: string) {
+  return `<base64 omitted: ${Math.floor((b64.length * 3) / 4)} bytes>`;
+}
+
+export const SYSTEM_PLACEHOLDER = '<system prompt: see llm_prompts by promptVersion>';
+
+/** Gemini usageMetadata → OCTO usage. */
+export function geminiUsage(u: any): LlmUsage | null {
+  if (!u) return null;
+  const by = { text: 0, audio: 0, image: 0 };
+  for (const d of u.promptTokensDetails ?? []) {
+    const m = String(d.modality ?? '').toUpperCase();
+    const n = Number(d.tokenCount) || 0;
+    if (m === 'AUDIO') by.audio += n;
+    else if (m === 'IMAGE' || m === 'VIDEO' || m === 'DOCUMENT') by.image += n;
+    else by.text += n;
+  }
+  const input = Number(u.promptTokenCount) || 0;
+  if (!by.text && !by.audio && !by.image) by.text = input;
+  const output = Number(u.candidatesTokenCount) || 0;
+  const thinking = Number(u.thoughtsTokenCount) || 0;
+  return {
+    inputTokens: input,
+    inputByType: by,
+    cachedTokens: Number(u.cachedContentTokenCount) || 0,
+    outputTokens: output,
+    thinkingTokens: thinking,
+    totalTokens: Number(u.totalTokenCount) || input + output + thinking,
+  };
+}
+
+/** OpenAI-style usage → OCTO usage. Reasoning tokens are part of completion_tokens there. */
+export function openAiUsage(u: any): LlmUsage | null {
+  if (!u) return null;
+  const input = Number(u.prompt_tokens) || 0;
+  const completion = Number(u.completion_tokens) || 0;
+  const thinking = Number(u.completion_tokens_details?.reasoning_tokens) || 0;
+  return {
+    inputTokens: input,
+    inputByType: { text: input, audio: 0, image: 0 },
+    cachedTokens: Number(u.prompt_tokens_details?.cached_tokens) || 0,
+    outputTokens: Math.max(0, completion - thinking),
+    thinkingTokens: thinking,
+    totalTokens: Number(u.total_tokens) || input + completion,
+  };
 }

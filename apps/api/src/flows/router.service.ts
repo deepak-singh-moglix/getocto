@@ -291,7 +291,7 @@ export class RouterService {
       if (awaiting?.type === 'DISPUTE_NOTE') {
         let note = text;
         if (!note && media?.mimeType.startsWith('audio/')) {
-          const i = await this.ai.interpret({ audio: { buffer: this.media.read(media), mimeType: media.mimeType }, transcriptHint: extras.transcriptHint }, this.dealerCtx());
+          const i = await this.ai.interpret({ audio: { buffer: this.media.read(media), mimeType: media.mimeType }, transcriptHint: extras.transcriptHint }, { ...this.dealerCtx(), audit: { companyId: actor.dealers?.[0]?.companyId, phone, channel: msg.channel, mediaId: media._id, purpose: 'dealer_note' } });
           note = i.transcript ?? extras.transcriptHint ?? '(voice note)';
         }
         return this.material.dealerNote(phone, awaiting.data.receiptId, note || '(photo)');
@@ -378,6 +378,17 @@ export class RouterService {
         dealers,
         awaiting: awaitingHint ?? (progressAwait ? 'daily progress update: work done, labour count, site photos' : null),
         today: istDateKey(),
+        audit: {
+          companyId: turn.company._id,
+          siteId: active?._id ?? (turn.sites.length === 1 ? turn.sites[0]._id : null),
+          userId: turn.user._id,
+          phone: turn.msg.from,
+          channel: turn.msg.channel,
+          messageLogId: turn.logId,
+          mediaId: media?._id,
+          purpose: awaitingHint ? 'awaiting' : turn.group ? 'group_message' : 'message',
+          hint: awaitingHint ?? null,
+        },
       },
     );
   }

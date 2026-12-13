@@ -107,9 +107,10 @@ export const compactInr = (n: number | null | undefined) => {
 /** Minimal vertical bar chart: one or more series over the same labels. */
 @Component({
   selector: 'octo-bars',
+  host: { '[class.sparse]': 'sparse()' },
   template: `
     <div class="bars" [style.height.px]="height()">
-      @for (col of cols(); track col.label) {
+      @for (col of cols(); track $index) {
         <div class="col" [title]="col.title">
           <div class="stack">
             @for (b of col.bars; track $index) {
@@ -134,7 +135,9 @@ export const compactInr = (n: number | null | undefined) => {
     .col { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .stack { flex: 1; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--o-border); }
     .stack span { flex: 1; min-height: 2px; border-radius: 4px 4px 0 0; transition: height .3s; opacity: .9; }
-    small { font-size: 10.5px; color: var(--o-text-3); text-align: center; white-space: nowrap; overflow: hidden; }
+    small { font-size: 10.5px; color: var(--o-text-3); text-align: center; white-space: nowrap; overflow: hidden; min-height: 1.3em; }
+    /* Few labels on many bars: a label may run over its neighbours' empty slots. */
+    :host(.sparse) small { overflow: visible; display: flex; justify-content: center; }
     .legend { display: flex; gap: 14px; margin-top: 10px; font-size: 12px; color: var(--o-text-2); }
     .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
   `,
@@ -143,6 +146,8 @@ export class Bars {
   readonly labels = input.required<string[]>();
   readonly series = input.required<{ name: string; color: string; values: number[] }[]>();
   readonly height = input(150);
+  /** Most labels are blank, so the rest may spill over their neighbours. */
+  readonly sparse = input(false);
   readonly cols = computed(() => {
     const max = Math.max(1, ...this.series().flatMap((s) => s.values));
     return this.labels().map((label, i) => ({

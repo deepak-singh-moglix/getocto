@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { EXPENSE_CATEGORIES, Interpretation } from '../common/types';
-import { AiContext, AiEngine, AiInput } from './ai.types';
+import { AiContext, AiEngine, AiInput, LlmTrace, SYSTEM_PLACEHOLDER, omitted, openAiUsage } from './ai.types';
 import { INTENTS, SCHEMA, SYSTEM } from './prompt';
 import { HeuristicEngine, paidToOf, preNormalize } from './heuristic.engine';
 
@@ -30,7 +30,7 @@ export class OpenAICompatEngine implements AiEngine {
     this.name = `llm:${cfg.model}`;
   }
 
-  async interpret(input: AiInput, ctx: AiContext): Promise<Interpretation> {
+  async interpret(input: AiInput, ctx: AiContext, trace: LlmTrace = {}): Promise<Interpretation> {
     const spoken = input.audio ? (input.transcriptHint ?? '').trim() : '';
     const hasImage = !!input.images?.length;
     if (input.audio && !spoken && !input.text) return new HeuristicEngine().interpret(input, ctx);
@@ -51,10 +51,15 @@ export class OpenAICompatEngine implements AiEngine {
           ]
         : parts.join('\n');
 
-    const raw = await this.complete([
-      { role: 'system', content: `${SYSTEM}\n\nJSON schema of your answer:\n${JSON.stringify(SCHEMA)}` },
-      { role: 'user', content: userContent },
-    ]);
+    const system = `${SYSTEM}\n\nJSON schema of your answer:\n${JSON.stringify(SCHEMA)}`;
+    Object.assign(trace, { provider: 'gateway', model: this.cfg.model, system, userPrompt: parts.join('\n') });
+    const raw = await this.complete(
+      [
+        { role: 'system', content: system },
+        { role: 'user', content: userContent },
+      ],
+      trace,
+    );
     const parsed = normalizeInterpretation(extractJson(raw), this.name);
     if (spoken && !parsed.transcript) parsed.transcript = spoken;
     if (hasImage && !this.cfg.vision && !input.text) parsed.ocrConfidence = 0;
@@ -64,7 +69,7 @@ export class OpenAICompatEngine implements AiEngine {
     return parsed;
   }
 
-  private async complete(messages: any[]): Promise<string> {
+  private async complete(messages: any[], trace: LlmTrace): Promise<string> {
     const body = (mode: 'json_schema' | 'json_object') => ({
       model: this.cfg.model,
       messages,
@@ -73,15 +78,38 @@ export class OpenAICompatEngine implements AiEngine {
       chat_template_kwargs: { enable_thinking: false },
       response_format: mode === 'json_schema' ? { type: 'json_schema', json_schema: { name: 'octo_interpretation', schema: SCHEMA } } : { type: 'json_object' },
     });
+    const note = (b: any) => {
+      const { messages: _m, ...params } = b;
+      trace.params = { temperature: b.temperature, max_tokens: b.max_tokens, response_format: b.response_format.type };
+      trace.request = {
+        ...params,
+        response_format: b.response_format.type === 'json_schema' ? { type: 'json_schema', json_schema: { name: 'octo_interpretation', schema: '<same schema as in the system prompt>' } } : b.response_format,
+        messages: b.messages.map((m: any) =>
+          m.role === 'system'
+            ? { role: 'system', content: SYSTEM_PLACEHOLDER }
+            : Array.isArray(m.content)
+              ? { ...m, content: m.content.map((c: any) => (c.type === 'image_url' ? { type: 'image_url', image_url: { url: omitted(String(c.image_url.url).split(',')[1] ?? '') } } : c)) }
+              : m,
+        ),
+      };
+    };
+    note(body(this.schemaMode));
     let res = await this.post(body(this.schemaMode));
     if (res.status === 400 && this.schemaMode === 'json_schema') {
       this.log.warn('json_schema rejected by gateway; using json_object from now on');
       this.schemaMode = 'json_object';
+      note(body('json_object'));
       res = await this.post(body('json_object'));
     }
     const json: any = await res.json().catch(() => ({}));
+    trace.httpStatus = res.status;
+    trace.response = json;
+    trace.usage = openAiUsage(json?.usage);
     if (!res.ok) throw new Error(`LLM ${res.status}: ${json?.error?.message?.slice(0, 200) ?? 'request failed'}`);
-    return json?.choices?.[0]?.message?.content ?? '';
+    const content = json?.choices?.[0]?.message?.content ?? '';
+    trace.outputText = content;
+    trace.finishReason = json?.choices?.[0]?.finish_reason ?? null;
+    return content;
   }
 
   private post(body: any) {

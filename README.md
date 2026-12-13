@@ -36,6 +36,12 @@ End-to-end check of every flow over HTTP. It **wipes the configured DB** via `/a
 API=http://localhost:3000 npm run test:e2e
 ```
 
+The AI spend audit has its own self-contained check (fake Gemini and gateway, its own server on :3101, local Mongo DB `octo_llmtest`); build first:
+
+```bash
+npm run build -w @octo/api && npm run test:llm-audit -w @octo/api
+```
+
 ## Two apps
 
 | URL | Who | What |
@@ -55,6 +61,12 @@ in three tabs → follow "Try this script" in the control room. Turn on 🧠 in 
 model `qwen3.8-27b-fp8`, thinking disabled). It reads text and voice transcripts; it reads photos only with `LLM_VISION=true`.
 Without `LLM_API_KEY`, or when a gateway call fails, a rule-based Hinglish reader handles typed text plus the browser's speech
 transcript for voice notes. Images then need a caption; the sample images fill one in for you.
+
+**AI spend audit.** Every model call (gateway or Gemini, including failed ones and fallbacks) is saved in the
+`llm_calls` collection: who it was for (company, site, user, message), the prompt, the answer, input/output/thinking
+tokens (audio counted apart, as Gemini bills it higher), cost in USD and ₹ with the prices used, and the raw request and
+response (media and the system prompt left out). Each distinct system prompt is stored once in `llm_prompts`. Raw bodies
+are cleared after 180 days; tokens and cost are kept. Prices come from `LLM_PRICE_*` in `.env`. See **Admin → AI usage**.
 
 ## Flows (from the MVP plan)
 

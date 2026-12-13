@@ -4,6 +4,8 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { ScheduleModule } from '@nestjs/schedule';
 import { join } from 'path';
 import { AiService } from './ai/ai.service';
+import { LlmAuditService } from './ai/llm-audit.service';
+import { LlmUsageService } from './ai/llm-usage.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { WebChannelAdapter } from './channels/web/web.adapter';
@@ -68,6 +70,8 @@ const ROOT = findRepoRoot();
     DirectoryService,
     GroupService,
     LedgerService,
+    LlmAuditService,
+    LlmUsageService,
     AiService,
     WebChannelAdapter,
     WhatsAppAdapter,

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Interpretation } from '../common/types';
-import { AiContext, AiEngine, AiInput } from './ai.types';
+import { AiContext, AiEngine, AiInput, LlmTrace } from './ai.types';
+import { LlmAuditService } from './llm-audit.service';
 import { GeminiEngine } from './gemini.engine';
 import { HeuristicEngine } from './heuristic.engine';
 import { OpenAICompatEngine } from './openai-compat.engine';
@@ -23,7 +24,7 @@ export class AiService {
   private readonly llm: OpenAICompatEngine | null;
   private readonly gemini: GeminiEngine | null;
 
-  constructor() {
+  constructor(private readonly audit: LlmAuditService) {
     const apiKey = process.env.LLM_API_KEY?.trim();
     this.llm = apiKey
       ? new OpenAICompatEngine({
@@ -36,7 +37,12 @@ export class AiService {
       : null;
     const gKey = process.env.GEMINI_API_KEY?.trim();
     this.gemini = gKey
-      ? new GeminiEngine({ apiKey: gKey, model: process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI, timeoutMs: Number(process.env.LLM_TIMEOUT_MS || 45000) })
+      ? new GeminiEngine({
+          apiKey: gKey,
+          model: process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI,
+          timeoutMs: Number(process.env.LLM_TIMEOUT_MS || 45000),
+          baseUrl: process.env.GEMINI_BASE_URL?.trim() || undefined,
+        })
       : null;
     this.log.log(`AI engine: ${this.engineName}`);
   }
@@ -62,10 +68,15 @@ export class AiService {
     if (media && this.gemini) order.push(this.gemini);
     if (this.llm) order.push(this.llm);
     if (this.gemini && !order.includes(this.gemini)) order.push(this.gemini);
-    for (const engine of order) {
+    for (const [i, engine] of order.entries()) {
+      const trace: LlmTrace = {};
+      const started = Date.now();
       try {
-        return await this.guard(input, ctx, await engine.interpret(input, ctx));
+        const r = await engine.interpret(input, ctx, trace);
+        this.audit.record(trace, { engine: engine.name, attempt: i + 1, status: 'ok', latencyMs: Date.now() - started, input, ctx, parsed: r });
+        return await this.guard(input, ctx, r);
       } catch (e) {
+        this.audit.record(trace, { engine: engine.name, attempt: i + 1, status: 'error', error: e.message, latencyMs: Date.now() - started, input, ctx });
         this.log.error(`${engine.name} failed${order.at(-1) === engine ? ', using heuristic' : ', trying next'}: ${e.message}`);
       }
     }
