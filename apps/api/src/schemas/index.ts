@@ -221,6 +221,8 @@ export interface Media {
   filename?: string | null;
   size: number;
   storageKey: string;
+  /** Where the file was written: local disk or S3. Older records have none (disk). */
+  storage?: 'disk' | 's3' | null;
   sha256: string;
   dhash?: string | null;
   kind?: string | null;
@@ -234,6 +236,7 @@ export const MediaSchema = new Schema<Media>(
     filename: { type: String, default: null },
     size: Number,
     storageKey: { type: String, required: true },
+    storage: { type: String, default: null },
     sha256: { type: String, index: true },
     dhash: { type: String, default: null },
     kind: { type: String, default: null },

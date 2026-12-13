@@ -8,9 +8,11 @@
     "start:prod": "node dist/main.js",
     "test:rules": "node test/heuristic-material.cjs",
     "test:e2e": "node test/e2e-flows.mjs",
-    "test:llm-audit": "node test/llm-audit.mjs"
+    "test:llm-audit": "node test/llm-audit.mjs",
+    "test:media-s3": "node test/media-s3.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
     "@nestjs/common": "^12.6.3",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.6.3",

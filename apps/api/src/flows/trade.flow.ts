@@ -46,8 +46,8 @@ export class TradeFlow {
       {
         text: msg.text,
         transcriptHint,
-        audio: media?.mimeType.startsWith('audio/') ? { buffer: this.media.read(media), mimeType: media.mimeType } : null,
-        images: media?.mimeType.startsWith('image/') ? [{ buffer: this.media.read(media), mimeType: media.mimeType }] : [],
+        audio: media?.mimeType.startsWith('audio/') ? { buffer: await this.media.read(media), mimeType: media.mimeType } : null,
+        images: media?.mimeType.startsWith('image/') ? [{ buffer: await this.media.read(media), mimeType: media.mimeType }] : [],
       },
       {
         role: 'TRADE',

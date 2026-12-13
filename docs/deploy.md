@@ -6,7 +6,7 @@ and Caddy in front for HTTPS (WhatsApp webhooks and logins need `https://`).
 
 ```
 Internet ──443──▶ Caddy (free HTTPS) ──▶ OCTO :3000 ──▶ MongoDB Atlas
-                                        └─▶ data/media (photos, voice notes, bills on the server disk)
+                                        └─▶ media: server disk (data/media) or S3 (photos, voice notes, bills)
 ```
 
 **What you need before starting:** an AWS account, a domain you can edit DNS for (e.g. `octo.example.in`),
@@ -241,9 +241,62 @@ sudo systemctl restart octo
 
 - **Database:** Atlas backs up the cluster (check **Backup** in Atlas; the free tier has no backups, so
   move to a paid tier before you have real customers).
-- **Photos, voice notes and bills** live on the server disk in `/opt/octo/data/media`. Turn on daily disk
-  snapshots: EC2 → **Lifecycle Manager → Create lifecycle policy** → EBS snapshot policy, target the
+- **Photos, voice notes and bills** go to S3 once you follow "Media in S3" below (until then they are on
+  the server disk in `/opt/octo/data/media`). Daily disk snapshots are still worth having for the server
+  itself: EC2 → **Lifecycle Manager → Create lifecycle policy** → EBS snapshot policy, target the
   `octo-prod` volume, every 24 hours, keep 7. Costs a few rupees a month.
+
+## Media in S3
+
+Chat files (photos, voice notes, PDFs) can live in an S3 bucket instead of the server disk: they survive
+the server, never fill its disk, and cost about $0.025 per GB a month in Mumbai. OCTO streams them from
+S3 through its own API, so the bucket stays private and the "who may open this file" checks still apply.
+The server gets access through an IAM role, so no AWS keys go in `.env`.
+
+**1. Bucket** (S3 → Create bucket)
+- Name: something unique, e.g. `getocto-media-prod`. Region: **Asia Pacific (Mumbai) ap-south-1**.
+- Object Ownership: ACLs disabled. **Block all public access: on** (leave it ticked).
+- Bucket Versioning: **Enable** (a deleted or overwritten file can be recovered).
+- Default encryption: SSE-S3 (the default). Create.
+
+**2. Permission for the server** (IAM → Roles → Create role)
+- Trusted entity: AWS service → **EC2**. Next, skip the policy list, name it `octo-ec2`, create.
+- Open the role → Add permissions → **Create inline policy** → JSON (put your bucket name in):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": "arn:aws:s3:::getocto-media-prod/media/*" },
+    { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::getocto-media-prod" }
+  ]
+}
+```
+
+  Name it `octo-media`. No delete permission: OCTO never deletes files, so a bug can't either.
+- EC2 → Instances → octo-001 → Actions → Security → **Modify IAM role** → `octo-ec2` → Update.
+
+**3. Turn it on** (on the server)
+
+```bash
+cat >> /opt/octo/.env <<'EOF2'
+MEDIA_STORAGE=s3
+MEDIA_S3_BUCKET=getocto-media-prod
+MEDIA_S3_PREFIX=media/
+MEDIA_S3_REGION=ap-south-1
+EOF2
+bash /opt/octo/deploy/update.sh
+grep "Media storage" /var/log/getocto/app.log | tail -1     # → Media storage: s3://getocto-media-prod/media/
+```
+
+**4. Copy the files already on disk** (safe to run twice; skips what is already there)
+
+```bash
+cd /opt/octo && node apps/api/scripts/media-to-s3.mjs --dry-run && node apps/api/scripts/media-to-s3.mjs
+```
+
+Until a file is copied, OCTO still reads it from disk, so nothing breaks in between. Once the copy reports
+`failed 0` and photos open in the portal, you can free the disk: `rm -r /opt/octo/data/media`.
 
 ## Security checklist
 

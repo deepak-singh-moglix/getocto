@@ -1,12 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { createHash } from 'crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { Model, Types } from 'mongoose';
-import { join, resolve } from 'path';
+import { Response } from 'express';
+import { resolve } from 'path';
 import sharp from 'sharp';
 import { findRepoRoot } from '../common/util';
 import { Media } from '../schemas';
+import { MediaStorage, storageFromEnv } from './media-storage';
 
 const EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -21,17 +22,19 @@ const EXT: Record<string, string> = {
 };
 
 /**
- * Stores media on local disk (MEDIA_DIR). Swap `write`/`read` for S3/R2 later; everything
- * else only knows media ids.
+ * Stores media (photos, voice notes, PDFs) on local disk (MEDIA_DIR) or in S3
+ * (MEDIA_STORAGE=s3). Everything else only knows media ids.
  */
 @Injectable()
 export class MediaService {
   private readonly log = new Logger(MediaService.name);
-  private readonly dir: string;
+  private readonly store: MediaStorage;
+  /** Files saved in the last moments, so reading one back (to show it to the AI) needs no S3 trip. */
+  private readonly recent = new Map<string, Buffer>();
 
   constructor(@InjectModel('Media') private readonly media: Model<Media>) {
-    this.dir = resolve(findRepoRoot(), process.env.MEDIA_DIR || 'data/media');
-    mkdirSync(this.dir, { recursive: true });
+    this.store = storageFromEnv(resolve(findRepoRoot(), process.env.MEDIA_DIR || 'data/media'));
+    this.log.log(`Media storage: ${this.store.where}`);
   }
 
   async save(input: {
@@ -46,7 +49,8 @@ export class MediaService {
     const id = new Types.ObjectId();
     const ext = EXT[mime] || (input.filename?.split('.').pop() ?? 'bin');
     const key = `${id.toHexString()}.${ext}`;
-    writeFileSync(join(this.dir, key), input.buffer);
+    await this.store.put(key, input.buffer, mime);
+    this.remember(key, input.buffer);
     const sha256 = createHash('sha256').update(input.buffer).digest('hex');
     const dhash = mime.startsWith('image/') ? await this.dHash(input.buffer) : null;
     return this.media.create({
@@ -57,6 +61,7 @@ export class MediaService {
       filename: input.filename ?? null,
       size: input.buffer.length,
       storageKey: key,
+      storage: this.store.kind,
       sha256,
       dhash,
       kind: input.kind ?? null,
@@ -67,12 +72,27 @@ export class MediaService {
     return this.media.findById(id).lean();
   }
 
-  read(m: Pick<Media, 'storageKey'>): Buffer {
-    return readFileSync(join(this.dir, m.storageKey));
+  async read(m: Pick<Media, 'storageKey'>): Promise<Buffer> {
+    const hit = this.recent.get(m.storageKey);
+    if (hit) return hit;
+    return this.store.get(m.storageKey);
   }
 
-  path(m: Pick<Media, 'storageKey'>): string {
-    return join(this.dir, m.storageKey);
+  /** Streams the file to an HTTP response (headers set by the caller). */
+  async send(m: Pick<Media, 'storageKey'>, res: Response) {
+    const { stream, length } = await this.store.open(m.storageKey);
+    if (length != null) res.setHeader('Content-Length', String(length));
+    stream.on('error', (e) => {
+      this.log.error(`media ${m.storageKey}: ${e.message}`);
+      res.destroy(e);
+    });
+    stream.pipe(res);
+  }
+
+  private remember(key: string, buf: Buffer) {
+    if (buf.length > 8 * 1024 * 1024) return;
+    this.recent.set(key, buf);
+    while (this.recent.size > 20) this.recent.delete(this.recent.keys().next().value!);
   }
 
   async setMeta(id: Types.ObjectId, patch: Partial<Pick<Media, 'kind' | 'companyId'>>) {

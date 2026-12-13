@@ -109,7 +109,7 @@ export class RaBillFlow {
     for (const id of photoIds) {
       try {
         const m = await this.media.get(id);
-        if (m?.mimeType.startsWith('image/')) photos.push(await sharp(this.media.read(m)).rotate().resize({ width: 900, withoutEnlargement: true }).jpeg({ quality: 70 }).toBuffer());
+        if (m?.mimeType.startsWith('image/')) photos.push(await sharp(await this.media.read(m)).rotate().resize({ width: 900, withoutEnlargement: true }).jpeg({ quality: 70 }).toBuffer());
       } catch (e) {
         this.log.warn(`RA photo ${id}: ${e.message}`);
       }

@@ -42,6 +42,8 @@ The AI spend audit has its own self-contained check (fake Gemini and gateway, it
 npm run build -w @octo/api && npm run test:llm-audit -w @octo/api
 ```
 
+Media in S3 (fake S3 server, own server on :3102, DB `octo_s3test`): `npm run test:media-s3 -w @octo/api`.
+
 ## Two apps
 
 | URL | Who | What |

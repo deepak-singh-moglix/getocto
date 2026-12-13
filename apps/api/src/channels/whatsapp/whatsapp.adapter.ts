@@ -63,7 +63,7 @@ export class WhatsAppAdapter implements ChannelAdapter {
     const form = new FormData();
     form.append('messaging_product', 'whatsapp');
     form.append('type', m.mimeType);
-    form.append('file', new Blob([new Uint8Array(this.media.read(m))], { type: m.mimeType }), m.filename ?? m.storageKey);
+    form.append('file', new Blob([new Uint8Array(await this.media.read(m))], { type: m.mimeType }), m.filename ?? m.storageKey);
     const res = await fetch(this.url(`${this.phoneId}/media`), { method: 'POST', headers: { Authorization: `Bearer ${this.token}` }, body: form });
     const json: any = await res.json();
     if (!res.ok) throw new Error(`media upload ${res.status}: ${JSON.stringify(json)}`);

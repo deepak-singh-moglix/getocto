@@ -291,7 +291,7 @@ export class RouterService {
       if (awaiting?.type === 'DISPUTE_NOTE') {
         let note = text;
         if (!note && media?.mimeType.startsWith('audio/')) {
-          const i = await this.ai.interpret({ audio: { buffer: this.media.read(media), mimeType: media.mimeType }, transcriptHint: extras.transcriptHint }, { ...this.dealerCtx(), audit: { companyId: actor.dealers?.[0]?.companyId, phone, channel: msg.channel, mediaId: media._id, purpose: 'dealer_note' } });
+          const i = await this.ai.interpret({ audio: { buffer: await this.media.read(media), mimeType: media.mimeType }, transcriptHint: extras.transcriptHint }, { ...this.dealerCtx(), audit: { companyId: actor.dealers?.[0]?.companyId, phone, channel: msg.channel, mediaId: media._id, purpose: 'dealer_note' } });
           note = i.transcript ?? extras.transcriptHint ?? '(voice note)';
         }
         return this.material.dealerNote(phone, awaiting.data.receiptId, note || '(photo)');
@@ -365,8 +365,8 @@ export class RouterService {
       {
         text: turn.msg.text,
         transcriptHint: extras.transcriptHint,
-        audio: media?.mimeType.startsWith('audio/') ? { buffer: this.media.read(media), mimeType: media.mimeType } : null,
-        images: media?.mimeType.startsWith('image/') ? [{ buffer: this.media.read(media), mimeType: media.mimeType }] : [],
+        audio: media?.mimeType.startsWith('audio/') ? { buffer: await this.media.read(media), mimeType: media.mimeType } : null,
+        images: media?.mimeType.startsWith('image/') ? [{ buffer: await this.media.read(media), mimeType: media.mimeType }] : [],
       },
       {
         role: turn.user.role,

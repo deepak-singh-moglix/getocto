@@ -210,6 +210,6 @@ export class WebChannelController {
     res.setHeader('Content-Type', m.mimeType);
     res.setHeader('Cache-Control', 'private, max-age=86400');
     if (m.filename) res.setHeader('Content-Disposition', `inline; filename="${m.filename.replace(/"/g, '')}"`);
-    res.sendFile(this.media.path(m));
+    await this.media.send(m, res);
   }
 }
