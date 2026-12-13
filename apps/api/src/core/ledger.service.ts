@@ -5,6 +5,7 @@ import { Model, Types } from 'mongoose';
 import { ExpenseItem } from '../common/types';
 import { round2 } from '../common/util';
 import { LedgerEntry } from '../schemas';
+import { EventsService } from './events.service';
 
 type Oid = Types.ObjectId;
 
@@ -15,7 +16,16 @@ type Oid = Types.ObjectId;
  */
 @Injectable()
 export class LedgerService {
-  constructor(@InjectModel('LedgerEntry') readonly entries: Model<LedgerEntry>) {}
+  constructor(
+    @InjectModel('LedgerEntry') readonly entries: Model<LedgerEntry>,
+    private readonly events: EventsService,
+  ) {}
+
+  /** Tells listeners (site budgets) that money on these sites changed. */
+  private changed(companyId: Oid, siteIds: Oid[]) {
+    const unique = [...new Map(siteIds.map((s) => [String(s), s])).values()];
+    if (unique.length) this.events.spend.next({ companyId, siteIds: unique });
+  }
 
   async creditImprest(p: {
     companyId: Oid;
@@ -80,6 +90,7 @@ export class LedgerService {
         occurredAt: p.occurredAt ?? new Date(),
       })),
     );
+    this.changed(p.companyId, [p.siteId]);
     return groupId;
   }
 
@@ -88,10 +99,12 @@ export class LedgerService {
   }
 
   async reverseGroup(companyId: Oid, groupId: string, reason: string) {
+    const sites = await this.entries.distinct('siteId', { companyId, groupId, status: 'ACTIVE', kind: 'EXPENSE' });
     const res = await this.entries.updateMany(
       { companyId, groupId, status: 'ACTIVE' },
       { $set: { status: 'REVERSED', reversedAt: new Date(), reversedReason: reason } },
     );
+    if (res.modifiedCount) this.changed(companyId, sites as Oid[]);
     return res.modifiedCount;
   }
 
@@ -107,6 +120,7 @@ export class LedgerService {
         return { ...rest, ...change(e), groupId: newGroup, replacesGroupId: groupId };
       }),
     );
+    this.changed(companyId, old.flatMap((e) => [e.siteId, change(e).siteId ?? e.siteId]));
     return newGroup;
   }
 

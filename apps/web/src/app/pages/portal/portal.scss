@@ -138,6 +138,13 @@
 .pt .flags { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* Attention list */
+.pt .site .budget { display: grid; gap: 5px; font-size: 13px; }
+.pt .site .budget .bt { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--p-ink-2); }
+.pt .site .budget .bt b { color: var(--p-ink); }
+.pt .site .budget .bb { height: 6px; background: var(--p-bg); border-radius: 4px; overflow: hidden; }
+.pt .site .budget .bb span { display: block; height: 100%; border-radius: 4px; background: var(--p-ok); }
+.pt .site .budget .bb span.warn { background: var(--p-warn); }
+.pt .site .budget .bb span.bad { background: var(--p-bad); }
 .pt .attn { display: grid; gap: 8px; }
 .pt .attn a, .pt .attn div { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--p-warn-soft); color: #7c3d0a !important; text-decoration: none; font-size: 13.5px; font-weight: 550; }
 .pt .attn .alert { background: var(--p-bad-soft); color: #8f1a1a !important; }

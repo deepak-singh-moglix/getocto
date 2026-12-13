@@ -92,7 +92,8 @@ export interface Alert {
   kind: 'DUPLICATE_BILL' | 'DUPLICATE_UTR' | 'RATE_SPIKE' | 'DISPUTE' | string;
   message: string;
   refs?: any;
-  status?: 'OPEN' | 'APPROVED' | 'REJECTED' | null;
+  /** INFO: a notice that needs no decision (budget alerts). */
+  status?: 'OPEN' | 'APPROVED' | 'REJECTED' | 'INFO' | null;
   resolvedAt?: Date | null;
   createdAt: Date;
 }

@@ -293,6 +293,21 @@ function parseAttendance(t: string): Interpretation['attendance'] {
   return { headCount, names: names.length ? names : null, all: all || null };
 }
 
+const BUDGET_WORD = /\b(budget|bajat|bujet|budjet)\b/;
+
+/** "Jhatikara ka budget 50 lakh", "cement budget 8 lakh", "material budget hatao", "budget kitna bacha". */
+function budgetIntent(q: string): Partial<Interpretation> | null {
+  if (!BUDGET_WORD.test(q)) return null;
+  const rest = q.replace(new RegExp(BUDGET_WORD.source, 'g'), ' ');
+  const cat = categoryOf(rest);
+  const category = /\b(total|overall|pura|poora|poore|puri)\b/.test(rest) || cat === 'OTHER' || cat === 'PERSONAL' ? null : cat;
+  if (/\b(hatao|hata do|hata|remove|delete|cancel|clear)\b/.test(q)) return { intent: 'BUDGET_SET', budget: { amount: null, category, remove: true } };
+  const asks = /\b(kitna|kitne|kitni|kya|status|bacha|bachi|baki|baaki|left|dikhao|batao|btao|bata|show|kaisa|kaha)\b|\?/.test(q);
+  const amounts = [...q.matchAll(/\b(\d+(?:\.\d+)?)\b/g)].map((m) => Number(m[1])).filter((n) => n >= 1000);
+  if (amounts.length && !asks) return { intent: 'BUDGET_SET', budget: { amount: Math.max(...amounts), category, remove: false } };
+  return { intent: 'BUDGET_STATUS' };
+}
+
 /** Subcontractor messages: payout request, else a work update / measurement. */
 function tradeIntent(t: string): Partial<Interpretation> {
   if (/\b(mera|meri|mere)\s+(hisaab|hisab|khata|payment)\b|^\s*(hisaab|hisab|khata|balance)\s*\??\s*$/.test(t)) return { intent: 'BALANCE' };
@@ -384,6 +399,8 @@ export class HeuristicEngine implements AiEngine {
     if (!hasImage) {
       // The site name is a scope, not part of a person's or dealer's name.
       const q = siteName ? t.replace(new RegExp(`\\b${siteName.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\b`), ' ').replace(/\s+/g, ' ') : t;
+      const budget = budgetIntent(q);
+      if (budget) return out(budget);
       const special = phaseBIntent(q, raw, ctx);
       if (special) return out(special);
       // "Raju ke paas kitna cash bacha hai (aur aaj total kharcha)?"

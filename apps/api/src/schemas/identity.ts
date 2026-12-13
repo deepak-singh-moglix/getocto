@@ -1,4 +1,5 @@
 import { Schema } from 'mongoose';
+import { EXPENSE_CATEGORIES, ExpenseCategory } from '../common/types';
 import { Id, ObjectId, ts } from './common';
 
 /* Who: companies, their sites, people, dealers and subcontractors. */
@@ -23,20 +24,43 @@ export const CompanySchema = new Schema<Company>(
   ts,
 );
 
+/**
+ * What the owner plans to spend on a site over the whole project: a total and/or amounts per
+ * expense head. Spend is counted the same way as the portal: active expenses, not PERSONAL.
+ */
+export interface SiteBudget {
+  total: number | null;
+  categories: { category: ExpenseCategory; amount: number }[];
+  /** Thresholds the owner was already told about ("TOTAL:80", "MATERIAL:100"). */
+  alerted: string[];
+  updatedAt: Date | null;
+}
+
 export interface Site {
   _id: Id;
   companyId: Id;
   name: string;
   aliases: string[];
   active: boolean;
+  budget?: SiteBudget | null;
   createdAt: Date;
 }
+const SiteBudgetSchema = new Schema<SiteBudget>(
+  {
+    total: { type: Number, default: null },
+    categories: { type: [{ category: { type: String, enum: EXPENSE_CATEGORIES }, amount: Number, _id: false }], default: [] },
+    alerted: { type: [String], default: [] },
+    updatedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
 export const SiteSchema = new Schema<Site>(
   {
     companyId: { type: ObjectId, required: true, index: true },
     name: { type: String, required: true },
     aliases: { type: [String], default: [] },
     active: { type: Boolean, default: true },
+    budget: { type: SiteBudgetSchema, default: null },
   },
   ts,
 );

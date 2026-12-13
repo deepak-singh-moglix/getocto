@@ -37,6 +37,8 @@ export interface OverviewSite {
   progressDays: number;
   photos: number;
   lastProgress: { date: string; work: string } | null;
+  /** The site's main budget line (total, else the first head), or null. */
+  budget: { label: string; budget: number; spent: number; pct: number } | null;
   categories: Amount[];
   flags: string[];
 }
@@ -51,10 +53,39 @@ export interface Overview {
   attention: { kind: string; text: string; link?: string }[];
 }
 
+/** One budgeted line of a site (the total, or one expense head) against what is spent. */
+export interface BudgetLineView {
+  key: string;
+  label: string;
+  budget: number;
+  spent: number;
+  /** Negative when over budget. */
+  left: number;
+  /** Whole percent used; can pass 100. */
+  pct: number;
+  /** At the recent speed: rupees per day, days left (0 = used up, null = no recent spend), run-out date. */
+  projection: { perDay: number; daysLeft: number | null; runsOutOn: string | null };
+}
+
+/** A site's budget (whole project, not the date range): total first, then heads. */
+export interface BudgetView {
+  lines: BudgetLineView[];
+  /** Days the speed is averaged over (30, fewer for a new site). */
+  recentDays: number;
+  updatedAt: string | null;
+}
+
+/** POST /dash/site/:id/budget — the owner's budget form. */
+export interface BudgetInput {
+  total: number | null;
+  categories: { category: string; amount: number }[];
+}
+
 /** GET /dash/site/:id — one site in full. */
 export interface SiteDetail {
   range: DateRange;
   site: { id: string; name: string; supervisors: { name: string; phone: string }[] };
+  budget: BudgetView | null;
   kpis: { spend: number; cash: number; upi: number; imprest: number; cashWithEngineers: number; deliveries: number; disputed: number; manDays: number; progressDays: number; photos: number };
   categories: Amount[];
   trend: { day: string; total: number }[];

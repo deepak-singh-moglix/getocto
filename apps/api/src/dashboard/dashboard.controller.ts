@@ -5,7 +5,7 @@ import type { Session } from '../auth/auth.service';
 import { DashboardService } from './dashboard.service';
 import { PortalReportService } from './portal-report.service';
 import { PortalService } from './portal.service';
-import type { AlertRow, DashSummary, DealerAccount, LabourGrid, LedgerRow, Overview, PortalMe, SiteDetail, TokenResponse } from '@octo/shared';
+import type { AlertRow, BudgetInput, BudgetView, DashSummary, DealerAccount, LabourGrid, LedgerRow, Overview, PortalMe, SiteDetail, TokenResponse } from '@octo/shared';
 import { Wire } from '../common/wire';
 
 /** A dashboard session comes from a WhatsApp magic link or OTP, never the phone-only simulator login. */
@@ -91,6 +91,13 @@ export class DashboardController {
   @UseGuards(SessionGuard)
   async dealers(@Sess() s: Session): Promise<Wire<DealerAccount[]>> {
     return this.portal.dealers(dashUser(s));
+  }
+
+  /** The owner's budget form for one site (whole project). */
+  @Post('site/:id/budget')
+  @UseGuards(SessionGuard)
+  async setBudget(@Sess() s: Session, @Param('id') id: string, @Body() body: BudgetInput): Promise<Wire<BudgetView | null>> {
+    return this.portal.setBudget(dashUser(s), id, body);
   }
 
   @Get('alerts')

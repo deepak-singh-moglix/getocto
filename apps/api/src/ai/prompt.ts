@@ -30,6 +30,8 @@ export const INTENTS = [
   'RENTAL_START',
   'RENTAL_RETURN',
   'RA_BILL',
+  'BUDGET_SET',
+  'BUDGET_STATUS',
   'DASHBOARD',
   'HELP',
   'UNKNOWN',
@@ -134,6 +136,14 @@ export const SCHEMA = {
       required: ['item'],
     },
     trade: { type: ['object', 'null'], properties: { work: str, qty: num, unit: str, amount: num } },
+    budget: {
+      type: ['object', 'null'],
+      properties: {
+        amount: { ...num, description: 'Budget in rupees ("50 lakh" = 5000000); null if not said' },
+        category: { type: ['string', 'null'], enum: [...EXPENSE_CATEGORIES, null], description: 'Expense head the budget is for; null = the whole site' },
+        remove: { type: ['boolean', 'null'], description: 'true for "budget hatao / remove budget"' },
+      },
+    },
     reply: { ...str, description: 'Only for HELP/UNKNOWN: a short friendly Hinglish reply' },
   },
   required: ['intent', 'confidence'],
@@ -175,6 +185,8 @@ Questions:
 - TRANSFER: material moved between sites ("40 bori cement Jhatikara se Sector 57 bheja"). material.items + transfer {fromSite, toSite}.
 - RENTAL_START: equipment on hire ("120 shuttering plate kiraye pe aayi 5 rupaye roz Sharma Shuttering se", "mixer machine 800 roz"). rental {item, qty, unit, ratePerDay, vendor}. RENTAL_RETURN: hired equipment sent back ("shuttering plate wapas kar di", "mixer return").
 - TRADE_UPDATE: a subcontractor reporting work done or measurement ("bathroom fitting complete 2nd floor", "tile 450 sqft laga"). trade {work, qty, unit}. PAYOUT_REQUEST: subcontractor asking for payment ("40000 payment chahiye", "bill 40000 ka"). trade {amount, work}.
+- BUDGET_SET: owner sets or removes a site budget ("Jhatikara ka budget 50 lakh", "Sector 57 cement budget 8 lakh" → category MATERIAL, "labour budget 12 lakh", "material budget hatao" → remove true). siteName; budget {amount, category, remove}.
+- BUDGET_STATUS: owner asks about budgets ("budget kitna bacha", "Jhatikara budget", "budget status", "kitna budget bacha hai"). siteName if named.
 - RA_BILL: owner asks for the client running bill ("Jhatikara client bill bana de", "RA bill"). siteName.
 - DASHBOARD: asks for the web dashboard / login link ("dashboard", "website link", "login link bhejo").
 - REPORT: the overall summary/hisaab/report for the day. BALANCE: remaining cash with engineers ("Raju ke paas kitna cash bacha hai aur aaj total kharcha?" → BALANCE, query.name "Raju"; "engineers ke paas kitna cash" → BALANCE, query.name null).

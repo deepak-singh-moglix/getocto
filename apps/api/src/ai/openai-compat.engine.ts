@@ -145,6 +145,14 @@ export function normalizeInterpretation(p: any, engine: string): Interpretation 
   }
   if (out.upi && !(Number(out.upi.amount) > 0)) out.upi = null;
   if (out.imprest && !(Number(out.imprest.amount) > 0)) out.imprest = null;
+  if (out.budget) {
+    const amount = Number(out.budget.amount);
+    out.budget = {
+      amount: Number.isFinite(amount) && amount >= 0 && out.budget.amount !== null ? Math.round(amount) : null,
+      category: (EXPENSE_CATEGORIES as readonly string[]).includes(out.budget.category as string) ? out.budget.category : null,
+      remove: out.budget.remove === true,
+    };
+  }
   return out;
 }
 

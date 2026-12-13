@@ -1,14 +1,15 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { fmtDay, INDENT, inr, JOB, lakh, Portal, RECEIPT, Shares, Trend, when } from './portal';
-import type { SiteDetail as SiteData } from '@octo/shared';
+import type { BudgetView, SiteDetail as SiteData } from '@octo/shared';
+import { PtBudget } from './budget';
 
 type Tab = 'summary' | 'money' | 'material' | 'labour' | 'progress' | 'bills';
 
 /** One site in full: money, material, labour, subcontractors, daily progress and client bills. */
 @Component({
   selector: 'pt-site',
-  imports: [Trend, Shares, FormsModule],
+  imports: [Trend, Shares, FormsModule, PtBudget],
   template: `
     @if (d(); as d) {
       <div class="head">
@@ -38,6 +39,9 @@ type Tab = 'summary' | 'money' | 'material' | 'labour' | 'progress' | 'bills';
 
       @switch (tab()) {
         @case ('summary') {
+          @if (d.budget || p.me()?.role === 'OWNER') {
+            <pt-budget [siteId]="d.site.id" [siteName]="d.site.name" [view]="d.budget" [owner]="p.me()?.role === 'OWNER'" (saved)="onBudget($event)" />
+          }
           <div class="grid g2">
             <section class="card"><h2>Spend per day</h2><pt-trend [data]="d.trend" /></section>
             <section class="card"><h2>Where the money went</h2><pt-shares [items]="d.categories" /></section>
@@ -272,6 +276,11 @@ export class PortalSite {
       }
       this.load(id);
     });
+  }
+
+  onBudget(v: BudgetView | null) {
+    const d = this.d();
+    if (d) this.d.set({ ...d, budget: v });
   }
 
   async load(id: string) {

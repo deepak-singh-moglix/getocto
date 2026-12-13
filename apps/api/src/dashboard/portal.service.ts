@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { CATEGORY_LABEL, ExpenseCategory } from '../common/types';
+import { CATEGORY_LABEL, EXPENSE_CATEGORIES, ExpenseCategory } from '../common/types';
 import { istDateKey, istDayRange, itemsText } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { LedgerService } from '../core/ledger.service';
@@ -9,6 +9,13 @@ import { KhataFlow } from '../flows/khata.flow';
 import { rentAccrued, rentDays, SiteOpsFlow } from '../flows/site-ops.flow';
 import { Alert, Attendance, DailyProgress, Indent, LedgerEntry, MaterialReceipt, RaBill, TradeJob, UpiPayment, Worker } from '../schemas';
 import { DashboardService } from './dashboard.service';
+import { BudgetService } from '../flows/budget.service';
+import type { BudgetInput } from '@octo/shared';
+
+/** ₹1,23,456 (portal text). */
+/** Heads a budget can be set for (not the engineer's personal spend). */
+const BUDGET_CATEGORIES = EXPENSE_CATEGORIES.filter((c) => c !== 'PERSONAL') as ExpenseCategory[];
+const inrPlain = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
 
 const DAY = 86_400_000;
 const MAX_DAYS = 400;
@@ -36,6 +43,7 @@ export class PortalService {
     private readonly ledger: LedgerService,
     private readonly khata: KhataFlow,
     private readonly siteOps: SiteOpsFlow,
+    private readonly budgets: BudgetService,
     @InjectModel('LedgerEntry') private readonly entries: Model<LedgerEntry>,
     @InjectModel('MaterialReceipt') private readonly receipts: Model<MaterialReceipt>,
     @InjectModel('DailyProgress') private readonly progress: Model<DailyProgress>,
@@ -67,6 +75,26 @@ export class PortalService {
   async me(phone: string) {
     const { user, company, sites } = await this.dash.user(phone);
     return { role: user.role, name: user.name, company: company.name, sites: sites.map((s) => ({ id: idStr(s._id), name: s.name })) };
+  }
+
+  /** Replaces a site's budget from the portal form. Amounts in rupees; 0 or empty removes a line. */
+  async setBudget(phone: string, siteId: string, body: BudgetInput) {
+    const { user, sites } = await this.dash.user(phone);
+    if (user.role !== 'OWNER') throw new ForbiddenException('Only the owner can set budgets');
+    const site = sites.find((s) => idStr(s._id) === siteId);
+    if (!site) throw new NotFoundException('Site not found');
+    const amount = (v: unknown, what: string) => {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 1e12) throw new BadRequestException(`${what}: enter an amount in rupees`);
+      return Math.round(n);
+    };
+    const cats = Array.isArray(body?.categories) ? body.categories : [];
+    const categories = cats.map((c) => {
+      if (!BUDGET_CATEGORIES.includes(c?.category as ExpenseCategory)) throw new BadRequestException(`Unknown expense head: ${c?.category}`);
+      return { category: c.category as ExpenseCategory, amount: amount(c.amount, CATEGORY_LABEL[c.category as ExpenseCategory]) ?? 0 };
+    });
+    return this.budgets.setAll(site, amount(body?.total, 'Total'), categories);
   }
 
   /** Every site side by side for the range, plus what needs the owner's attention. */
@@ -102,8 +130,11 @@ export class PortalService {
     const today = istDateKey();
     const heads = (a: { headCount?: number | null; present: unknown[] }) => a.headCount ?? a.present.length;
 
-    const siteRows = sites.map((s) => {
+    // Budgets cover the whole project, not the date range; only the owner sees them.
+    const budgetViews = owner ? await Promise.all(sites.map((s) => this.budgets.view(s))) : [];
+    const siteRows = sites.map((s, i) => {
       const sid = idStr(s._id);
+      const main = budgetViews[i]?.lines[0] ?? null;
       const rows = spend.filter((x: any) => idStr(x._id.siteId) === sid);
       const recs = receipts.filter((x) => idStr(x.siteId) === sid);
       const a = att.filter((x) => idStr(x.siteId) === sid);
@@ -136,6 +167,7 @@ export class PortalService {
         progressDays: inR.length,
         photos: inR.reduce((x, y) => x + y.photoIds.length, 0),
         lastProgress: last ? { date: last.dateKey, work: last.work.join('; ') } : null,
+        budget: main ? { label: main.label, budget: main.budget, spent: main.spent, pct: main.pct } : null,
         categories: this.cats(rows),
         flags,
       };
@@ -143,6 +175,14 @@ export class PortalService {
 
     const attention: { kind: string; text: string; link?: string }[] = [];
     for (const s of siteRows) for (const f of s.flags) attention.push({ kind: 'site', text: `${s.name}: ${f}`, link: `/dash/site/${s.id}` });
+    budgetViews.forEach((v, i) => {
+      for (const l of v?.lines ?? []) {
+        if (l.pct < 80) continue;
+        const head = l.key === 'TOTAL' ? 'budget' : `${l.label} budget`;
+        const text = l.left < 0 ? `${sites[i].name}: over the ${head} by ${inrPlain(-l.left)}` : `${sites[i].name}: ${l.pct}% of the ${head} used, ${inrPlain(l.left)} left`;
+        attention.push({ kind: 'budget', text, link: `/dash/site/${idStr(sites[i]._id)}` });
+      }
+    });
     if (pendingUpi) attention.push({ kind: 'upi', text: `${pendingUpi} UPI payment${pendingUpi === 1 ? '' : 's'} waiting for a site/head`, link: '/dash/money' });
     if (toVerify) attention.push({ kind: 'trade', text: `${toVerify} subcontractor job${toVerify === 1 ? '' : 's'} waiting for site verification`, link: '/dash/labour' });
     if (toApprove) attention.push({ kind: 'indent', text: `${toApprove} material indent${toApprove === 1 ? '' : 's'} waiting for your approval`, link: '/dash/materials' });
@@ -226,6 +266,7 @@ export class PortalService {
     return {
       range: { from: r.from, to: r.to, days: r.days.length },
       site: { id: siteId, name: site.name, supervisors: people.filter((p) => p.role === 'SUPERVISOR' && p.siteIds.some((x) => idStr(x) === siteId)).map((p) => ({ name: p.name, phone: p.phone })) },
+      budget: owner ? await this.budgets.view(site) : null,
       kpis: {
         spend: sum(exp),
         cash: sum(exp.filter((e) => e.mode === 'CASH')),

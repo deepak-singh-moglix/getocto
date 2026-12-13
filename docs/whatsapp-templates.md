@@ -51,6 +51,7 @@ Parameters may not contain line breaks. OCTO turns line breaks into ` · ` befor
 | `octo_transfer_incoming` | – | 🚚 {{1}} se maal aa raha hai: {{2}} → {{3}} site. Bheja: {{4}}. Pahunchne par batayein. | Jhatikara · 40 bori Cement · Sector 57 · Sunil | ✅ Received · ⚠️ Kam aaya | Inter-site transfer logged (Flow 14) |
 | `octo_transfer_status` | – | 🚚 OCTO transfer update: {{1}} | Received: 40 bori Cement · Jhatikara → Sector 57 (Vikas) | – | Transfer received / short (Flow 14) |
 | `octo_rental_nudge` | – | ⏱️ Kiraya chal raha hai: {{1}} = {{2}} days, {{3}} accrued · {{4}} site. Kaam khatam ho to wapas karein. | 120 Shuttering Plate · 24 · ₹14,400 · Jhatikara | ✅ Return ho gaya | Monday 10 AM, each open rental (Flow 14) |
+| `octo_budget_alert` | – | 💰 OCTO budget alert, {{1}} site: {{2}} | Jhatikara · Total budget 85% use ho gaya: Rs. 42,50,000 / Rs. 50,00,000, Rs. 7,50,000 bacha. Is speed (Rs. 85,000/din) se baaki budget ~9 din mein khatam (22 Dec 2026). | 📊 Budget dekho | A site's spend crosses 80% or 100% of a budget the owner set |
 | `octo_new_lead` | – | 🆕 Website demo request: {{1}} · {{2}} · Sites: {{3}}. Call them back today. | Ramesh, Shiv Infra, Jaipur · +91 98765 43210 · 3–5 | – | Someone fills the website's “Book a demo” form (to LEADS_NOTIFY_PHONE) |
 | `octo_login_otp` | – | *Authentication* category, language English: Meta's standard "{{1}} is your verification code" body with a Copy code button. | 482913 | Copy code | Dashboard login by code (Flow 7) |
 

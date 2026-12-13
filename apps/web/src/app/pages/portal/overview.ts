@@ -52,6 +52,12 @@ import type { Overview, OverviewSite as SiteRow } from '@octo/shared';
               <span>Labour today <b>{{ s.labourToday ?? '–' }}</b></span>
               <span>Progress <b>{{ s.progressDays }}/{{ d.range.days }}</b> days</span>
             </div>
+            @if (s.budget; as b) {
+              <div class="budget" [attr.aria-label]="'Budget ' + b.pct + '% used'">
+                <div class="bt"><span>{{ b.label === 'Total' ? 'Budget' : b.label + ' budget' }} <b>{{ b.pct }}%</b></span><span class="muted">{{ lakh(b.spent) }} / {{ lakh(b.budget) }}</span></div>
+                <div class="bb"><span [class.warn]="b.pct >= 80 && b.pct < 100" [class.bad]="b.pct >= 100" [style.width.%]="b.pct > 100 ? 100 : b.pct"></span></div>
+              </div>
+            }
             @if (s.lastProgress) {
               <div class="note"><b>{{ s.lastProgress.date === today ? 'Today' : s.lastProgress.date }}:</b> {{ s.lastProgress.work || 'Update received, no work note' }}</div>
             }
@@ -130,6 +136,6 @@ export class PortalOverview {
   }
 
   icon(kind: string) {
-    return ({ site: '🏗', upi: '📲', trade: '🔧', indent: '📝', alert: '🔒' } as Record<string, string>)[kind] ?? '•';
+    return ({ site: '🏗', upi: '📲', trade: '🔧', indent: '📝', alert: '🔒', budget: '💰' } as Record<string, string>)[kind] ?? '•';
   }
 }

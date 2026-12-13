@@ -59,6 +59,8 @@ export type Intent =
   | 'RENTAL_START'
   | 'RENTAL_RETURN'
   | 'RA_BILL'
+  | 'BUDGET_SET'
+  | 'BUDGET_STATUS'
   | 'DASHBOARD'
   | 'HELP'
   | 'UNKNOWN';
@@ -124,6 +126,8 @@ export interface Interpretation {
   /** TRANSFER: material moved between sites (items in `material`). */
   transfer?: { fromSite?: string | null; toSite?: string | null } | null;
   /** RENTAL_START / RENTAL_RETURN: shuttering plates, props, mixer… on hire. */
+  /** BUDGET_SET: amount for the site (category null = total); remove = take the line off. */
+  budget?: { amount: number | null; category: ExpenseCategory | null; remove?: boolean | null } | null;
   rental?: { item: string; qty?: number | null; unit?: string | null; ratePerDay?: number | null; vendor?: string | null } | null;
   /** TRADE_UPDATE / PAYOUT_REQUEST from a subcontractor. */
   trade?: { work?: string | null; qty?: number | null; unit?: string | null; amount?: number | null } | null;

@@ -509,6 +509,66 @@ async function phaseC() {
   expect((await fetch(`${API}/dash/otp/verify`, json({ phone: '9999000002', code }))).status === 401, 'OTP works only once');
 
   await ownerPortal(sess.token, sup.token);
+  await budgets(sess.token, sup.token);
+}
+
+/* ───────────────────────── Site budgets: set, alerts at 80% / 100%, portal ───────────────────────── */
+async function budgets(owner, sup) {
+  console.log('\n═══ FLOW: site budgets ═══');
+  const outs = async (phone, re) => (await history(phone)).filter((m) => m.direction === 'out' && re.test(m.text ?? ''));
+  await send(SUNIL, { text: 'Jhatikara budget 10 lakh' });
+  expect((await lastOut(SUNIL)).text.includes('sirf Malik'), 'supervisor cannot set a budget');
+  await send(OWNER, { text: 'Jhatikara ka budget 50 lakh' });
+  let r = await lastOut(OWNER);
+  expect(r.text.includes('Jhatikara ka budget Rs. 50,00,000 set') && r.text.includes('💰 *Jhatikara budget*'), 'owner sets a budget on WhatsApp and sees budget vs spend');
+  const me = await j('/dash/me', {}, owner);
+  const jh = me.sites.find((s) => s.name === 'Jhatikara');
+  let site = await j(`/dash/site/${jh.id}`, {}, owner);
+  const spent = site.budget?.lines[0]?.spent;
+  expect(site.budget?.lines[0]?.budget === 5_000_000 && spent > 0, `portal site view shows the budget (spent so far ${spent})`);
+  expect((await j(`/dash/site/${jh.id}`, {}, sup)).budget === null, 'supervisor does not see the budget');
+
+  // A budget where the site is at ~70%, so the next expenses cross 80% and then 100%.
+  const B = Math.ceil(spent / 0.7);
+  const saved = await j(`/dash/site/${jh.id}/budget`, json({ total: B, categories: [] }), owner);
+  expect(saved.lines[0].budget === B && [69, 70].includes(saved.lines[0].pct), `portal form sets the total (Rs ${B}, 70% used)`);
+  const before = (await outs(OWNER, /Budget/)).length;
+  const e80 = Math.ceil(0.85 * B - spent);
+  await send(SUNIL, { text: `${e80} ka diesel` });
+  let alerts = await outs(OWNER, /^⚠️ \*Budget \d+%:\* Jhatikara/);
+  expect(alerts.length === 1 && /bacha/.test(alerts[0].text) && alerts[0].payload?.buttons?.[0]?.id === `budget_view:${jh.id}`, 'crossing 80% alerts the owner once, with a Budget dekho button');
+  await send(SUNIL, { text: '100 ki chai' });
+  expect((await outs(OWNER, /^⚠️ \*Budget/)).length === 1, 'more spend under 100% does not alert again');
+  const e100 = Math.ceil(1.05 * B - (spent + e80 + 100));
+  await send(SUNIL, { text: `${e100} ka diesel` });
+  expect((await outs(OWNER, /^🚨 \*Budget paar:\* Jhatikara/)).length === 1, 'crossing 100% alerts the owner');
+  await send(SUNIL, { text: 'undo' });
+  await send(SUNIL, { text: `${e100} ka diesel` });
+  expect((await outs(OWNER, /^🚨 \*Budget paar:\* Jhatikara/)).length === 2, 'after an undo brings spend back under, crossing again alerts again');
+  expect((await outs(OWNER, /Budget/)).length - before >= 3, 'alerts arrived as WhatsApp messages');
+
+  await send(OWNER, { text: 'budget kitna bacha' });
+  r = await lastOut(OWNER);
+  expect(r.text.includes('*Site budgets*') && /🚨 Jhatikara: .*\(10\d%\)/.test(r.text) && r.text.includes('Bina budget: Sector 57'), 'owner with two sites gets one line per site');
+  await send(OWNER, { interactive: { id: `budget_view:${jh.id}`, title: '📊 Budget dekho' } });
+  r = await lastOut(OWNER);
+  expect(r.text.startsWith('💰 *Jhatikara budget*') && r.text.includes('zyada'), 'Budget dekho button shows the site detail');
+  await send(OWNER, { text: 'Jhatikara cement budget 8 lakh' });
+  expect((await lastOut(OWNER)).text.includes('Material budget Rs. 8,00,000 set'), 'a budget per head (cement → Material)');
+  await send(OWNER, { text: 'Jhatikara material budget hatao' });
+  expect((await lastOut(OWNER)).text.includes('Material budget hata diya'), 'a head budget can be removed');
+
+  const ov = await j('/dash/overview', {}, owner);
+  const row = ov.sites.find((s) => s.id === jh.id);
+  expect(row.budget?.pct >= 100 && ov.attention.some((a) => a.kind === 'budget' && /Jhatikara: over the budget by ₹/.test(a.text)), 'overview: budget per site and "over budget" in needs attention');
+  const list = await j('/dash/alerts', {}, owner);
+  expect(list.filter((a) => a.kind === 'BUDGET' && a.status === 'INFO').length >= 3, 'budget alerts are listed (as info, not open items)');
+  const post = (token, body) => fetch(`${API}/dash/site/${jh.id}/budget`, { ...json(body), headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` } });
+  expect((await post(sup, { total: 1 })).status === 403, 'supervisor cannot save the budget form');
+  expect((await post(owner, { total: 100, categories: [{ category: 'CEMENT', amount: 5 }] })).status === 400, 'unknown head rejected');
+  site = await (await post(owner, { total: B * 2, categories: [{ category: 'LABOUR', amount: 1_000_000 }] })).json();
+  expect(site.lines.length === 2 && site.lines[1].label === 'Labour' && site.lines[0].pct < 80, 'form saves a total and a head');
+  expect((await (await post(owner, { total: null, categories: [] })).text()) === '' && (await j(`/dash/site/${jh.id}`, {}, owner)).budget === null, 'clearing the form removes the budget');
 }
 
 /* ───────────────────────── Owner portal: overview, site 360°, reports ───────────────────────── */

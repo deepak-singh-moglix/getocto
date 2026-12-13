@@ -91,6 +91,11 @@ export class Portal {
     return firstValueFrom(this.http.get<T>(`/api/dash${path}`, { params }));
   }
 
+  /** POST /api/dash/<path> with a JSON body. */
+  post<T>(path: string, body: unknown) {
+    return firstValueFrom(this.http.post<T>(`/api/dash${path}`, body));
+  }
+
   media(id: string | null | undefined) {
     return id ? `/api/media/${id}?token=${encodeURIComponent(this.auth.dashToken ?? '')}` : null;
   }

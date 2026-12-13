@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Types } from 'mongoose';
 import { Subject } from 'rxjs';
 
 export type LiveEvent =
@@ -10,6 +11,8 @@ export type LiveEvent =
 @Injectable()
 export class EventsService {
   readonly stream = new Subject<LiveEvent>();
+  /** Money on these sites changed (an expense recorded, corrected, moved or undone). */
+  readonly spend = new Subject<{ companyId: Types.ObjectId; siteIds: Types.ObjectId[] }>();
   emit(e: LiveEvent) {
     this.stream.next(e);
   }

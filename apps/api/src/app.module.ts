@@ -28,6 +28,8 @@ import { IndentFlow } from './flows/indent.flow';
 import { KhataFlow } from './flows/khata.flow';
 import { LabourFlow } from './flows/labour.flow';
 import { RaBillFlow } from './flows/ra-bill.flow';
+import { BudgetFlow } from './flows/budget.flow';
+import { BudgetService } from './flows/budget.service';
 import { SiteOpsFlow } from './flows/site-ops.flow';
 import { TradeFlow } from './flows/trade.flow';
 import { DashboardService } from './dashboard/dashboard.service';
@@ -71,6 +73,7 @@ const FLOW_HANDLER_CLASSES = [
   TradeFlow,
   SiteOpsFlow,
   RaBillFlow,
+  BudgetFlow,
   GuardService,
   CrossFlowRoutes,
 ];
@@ -95,6 +98,7 @@ const FLOW_HANDLER_CLASSES = [
     DirectoryService,
     GroupService,
     LedgerService,
+    BudgetService,
     LlmAuditService,
     LlmUsageService,
     AiService,
