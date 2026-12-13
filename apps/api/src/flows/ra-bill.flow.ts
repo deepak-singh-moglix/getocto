@@ -97,11 +97,11 @@ export class RaBillFlow implements FlowHandler {
     const from = new Date(to.getTime() - DAYS * 86_400_000);
     const fromKey = istDateKey(from);
     const [days, spendRows, mats, att, prev] = await Promise.all([
-      this.progress.find({ siteId: site._id, dateKey: { $gte: fromKey } }).sort({ dateKey: 1 }).lean(),
-      this.entries.find({ siteId: site._id, kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' }, occurredAt: { $gte: from } }).lean(),
-      this.receipts.find({ siteId: site._id, status: 'VERIFIED', createdAt: { $gte: from } }).sort({ createdAt: 1 }).lean(),
-      this.attendance.find({ siteId: site._id, dateKey: { $gte: fromKey } }).lean(),
-      this.bills.find({ siteId: site._id }).lean(),
+      this.progress.find({ companyId: site.companyId, siteId: site._id, dateKey: { $gte: fromKey } }).sort({ dateKey: 1 }).lean(),
+      this.entries.find({ companyId: site.companyId, siteId: site._id, kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' }, occurredAt: { $gte: from } }).lean(),
+      this.receipts.find({ companyId: site.companyId, siteId: site._id, status: 'VERIFIED', createdAt: { $gte: from } }).sort({ createdAt: 1 }).lean(),
+      this.attendance.find({ companyId: site.companyId, siteId: site._id, dateKey: { $gte: fromKey } }).lean(),
+      this.bills.find({ companyId: site.companyId, siteId: site._id }).lean(),
     ]);
     const byCat = new Map<string, number>();
     for (const e of spendRows) byCat.set(e.category ?? 'OTHER', (byCat.get(e.category ?? 'OTHER') ?? 0) + e.amount);

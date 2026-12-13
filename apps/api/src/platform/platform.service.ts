@@ -8,6 +8,7 @@ import { GroupService } from '../core/group.service';
 import { LedgerService } from '../core/ledger.service';
 import { periodRange } from '../flows/query.flow';
 import { Alert, Attendance, DailyProgress, Lead, LedgerEntry, MaterialReceipt, MessageLog, TradeJob, UpiPayment } from '../schemas';
+import { ANY_COMPANY } from '../core/tenancy';
 
 const DAY = 86_400_000;
 const QUIET_DAYS = 3;
@@ -37,10 +38,10 @@ export class PlatformService {
   /** Every conversation key (phone or g:<group>) → the companies it belongs to. */
   private async phoneMap() {
     const [users, dealers, trades, groups] = await Promise.all([
-      this.dir.users.find({}, { phone: 1, companyId: 1 }).lean(),
-      this.dir.dealers.find({ phone: { $ne: null } }, { phone: 1, companyId: 1 }).lean(),
-      this.dir.trades.find({}, { phone: 1, companyId: 1 }).lean(),
-      this.groups.groups.find({}, { companyId: 1 }).lean(),
+      this.dir.users.find({}, { phone: 1, companyId: 1 }).setOptions(ANY_COMPANY).lean(),
+      this.dir.dealers.find({ phone: { $ne: null } }, { phone: 1, companyId: 1 }).setOptions(ANY_COMPANY).lean(),
+      this.dir.trades.find({}, { phone: 1, companyId: 1 }).setOptions(ANY_COMPANY).lean(),
+      this.groups.groups.find({}, { companyId: 1 }).setOptions(ANY_COMPANY).lean(),
     ]);
     const map = new Map<string, Set<string>>();
     const add = (key: string | null | undefined, cid: unknown) => {
@@ -90,7 +91,7 @@ export class PlatformService {
     const rows = await this.entries.aggregate([
       { $match: { kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' } } },
       { $group: { _id: '$companyId', all: { $sum: '$amount' }, period: { $sum: { $cond: [{ $gte: ['$occurredAt', from] }, '$amount', 0] } }, entries: { $sum: 1 } } },
-    ]);
+    ]).option(ANY_COMPANY);
     return new Map(rows.map((r: any) => [idStr(r._id), { all: r.all as number, period: r.period as number, entries: r.entries as number }]));
   }
 
@@ -102,16 +103,16 @@ export class PlatformService {
     const [leads, companies, owners, supervisors, dealers, trades, sites, activity, spend, msgToday, msgIn7, openAlerts] = await Promise.all([
       this.leads.find({}, { activity: { $slice: -20 } }).lean(),
       this.dir.companies.find().lean(),
-      this.dir.users.countDocuments({ role: 'OWNER' }),
-      this.dir.users.countDocuments({ role: 'SUPERVISOR' }),
-      this.dir.dealers.countDocuments(),
-      this.dir.trades.countDocuments(),
-      this.dir.sites.countDocuments({ active: true }),
+      this.dir.users.countDocuments({ role: 'OWNER' }).setOptions(ANY_COMPANY),
+      this.dir.users.countDocuments({ role: 'SUPERVISOR' }).setOptions(ANY_COMPANY),
+      this.dir.dealers.countDocuments().setOptions(ANY_COMPANY),
+      this.dir.trades.countDocuments().setOptions(ANY_COMPANY),
+      this.dir.sites.countDocuments({ active: true }).setOptions(ANY_COMPANY),
       this.activityByCompany(),
       this.spendByCompany(month),
       this.messages.countDocuments({ createdAt: { $gte: today.start } }),
       this.messages.countDocuments({ direction: 'in', createdAt: { $gte: new Date(Date.now() - 7 * DAY) } }),
-      this.alerts.countDocuments({ status: 'OPEN' }),
+      this.alerts.countDocuments({ status: 'OPEN' }).setOptions(ANY_COMPANY),
     ]);
 
     const byStatus = { NEW: 0, CONTACTED: 0, DEMO: 0, WON: 0, LOST: 0 } as Record<string, number>;
@@ -144,7 +145,7 @@ export class PlatformService {
       for (const a of l.activity?.length ? l.activity : [{ at: l.createdAt, kind: 'CREATED', text: '', by: '' }])
         feed.push({ at: a.at, kind: `lead:${a.kind}`, text: a.kind === 'CREATED' ? `New lead: ${l.name}${l.company ? ` (${l.company})` : ''}` : `${l.name}: ${a.text}`, link: `/admin/leads?open=${l._id}` });
     for (const c of companies) feed.push({ at: c.createdAt, kind: 'signup', text: `${c.name} signed up`, link: `/admin/customers/${c._id}` });
-    const recentAlerts = await this.alerts.find().sort({ createdAt: -1 }).limit(15).lean();
+    const recentAlerts = await this.alerts.find().setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(15).lean();
     const cname = (id: unknown) => companies.find((c) => idStr(c._id) === idStr(id))?.name ?? '';
     for (const a of recentAlerts) feed.push({ at: a.createdAt, kind: 'alert', text: `${cname(a.companyId)}: ${a.message.replace(/\*/g, '').split('\n')[0]}`, link: `/admin/customers/${a.companyId}` });
     feed.sort((a, b) => +new Date(b.at) - +new Date(a.at));
@@ -183,13 +184,13 @@ export class PlatformService {
     const month = periodRange('MONTH').from!;
     const [companies, users, sites, dealers, trades, activity, spend, alerts, leads] = await Promise.all([
       this.dir.companies.find().sort({ createdAt: -1 }).lean(),
-      this.dir.users.find().lean(),
-      this.dir.sites.find().lean(),
-      this.dir.dealers.find({}, { companyId: 1 }).lean(),
-      this.dir.trades.find({}, { companyId: 1 }).lean(),
+      this.dir.users.find().setOptions(ANY_COMPANY).lean(),
+      this.dir.sites.find().setOptions(ANY_COMPANY).lean(),
+      this.dir.dealers.find({}, { companyId: 1 }).setOptions(ANY_COMPANY).lean(),
+      this.dir.trades.find({}, { companyId: 1 }).setOptions(ANY_COMPANY).lean(),
       this.activityByCompany(),
       this.spendByCompany(month),
-      this.alerts.aggregate([{ $match: { status: 'OPEN' } }, { $group: { _id: '$companyId', n: { $sum: 1 } } }]),
+      this.alerts.aggregate([{ $match: { status: 'OPEN' } }, { $group: { _id: '$companyId', n: { $sum: 1 } } }]).option(ANY_COMPANY),
       this.leads.find({ companyId: { $ne: null } }, { companyId: 1, name: 1, source: 1 }).lean(),
     ]);
     const count = <T extends { companyId: unknown }>(xs: T[], cid: string) => xs.filter((x) => idStr(x.companyId) === cid).length;
@@ -226,21 +227,21 @@ export class PlatformService {
     const since14 = new Date(Date.now() - 13 * DAY);
     const todayKey = istDateKey();
     const [users, sites, dealers, trades, groups, spend, wallets, receipts, progress, attendance, alerts, pendingUpi, jobs, lead, activity] = await Promise.all([
-      this.dir.users.find({ companyId: cid }).lean(),
-      this.dir.sites.find({ companyId: cid }).lean(),
-      this.dir.dealers.find({ companyId: cid }).lean(),
-      this.dir.trades.find({ companyId: cid }).lean(),
-      this.groups.groups.find({ companyId: cid, active: true }).lean(),
+      this.dir.users.find({ companyId: cid }).setOptions(ANY_COMPANY).lean(),
+      this.dir.sites.find({ companyId: cid }).setOptions(ANY_COMPANY).lean(),
+      this.dir.dealers.find({ companyId: cid }).setOptions(ANY_COMPANY).lean(),
+      this.dir.trades.find({ companyId: cid }).setOptions(ANY_COMPANY).lean(),
+      this.groups.groups.find({ companyId: cid, active: true }).setOptions(ANY_COMPANY).lean(),
       this.entries.aggregate([
         { $match: { companyId: cid, kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' } } },
         { $group: { _id: { siteId: '$siteId', category: '$category' }, all: { $sum: '$amount' }, month: { $sum: { $cond: [{ $gte: ['$occurredAt', month] }, '$amount', 0] } }, last: { $max: '$occurredAt' } } },
-      ]),
+      ]).option(ANY_COMPANY),
       this.ledger.wallets(cid),
-      this.receipts.aggregate([{ $match: { companyId: cid } }, { $group: { _id: { siteId: '$siteId', status: '$status' }, n: { $sum: 1 } } }]),
-      this.progress.find({ companyId: cid }, { siteId: 1, dateKey: 1, work: 1, photoIds: 1 }).sort({ dateKey: -1 }).lean(),
-      this.attendance.find({ companyId: cid }, { siteId: 1, dateKey: 1, headCount: 1 }).sort({ dateKey: -1 }).lean(),
-      this.alerts.find({ companyId: cid }).sort({ createdAt: -1 }).limit(20).lean(),
-      this.payments.countDocuments({ companyId: cid, status: 'PENDING_TAG' }),
+      this.receipts.aggregate([{ $match: { companyId: cid } }, { $group: { _id: { siteId: '$siteId', status: '$status' }, n: { $sum: 1 } } }]).option(ANY_COMPANY),
+      this.progress.find({ companyId: cid }, { siteId: 1, dateKey: 1, work: 1, photoIds: 1 }).setOptions(ANY_COMPANY).sort({ dateKey: -1 }).lean(),
+      this.attendance.find({ companyId: cid }, { siteId: 1, dateKey: 1, headCount: 1 }).setOptions(ANY_COMPANY).sort({ dateKey: -1 }).lean(),
+      this.alerts.find({ companyId: cid }).setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(20).lean(),
+      this.payments.countDocuments({ companyId: cid, status: 'PENDING_TAG' }).setOptions(ANY_COMPANY),
       this.tradeJobs.countDocuments({ companyId: cid, status: 'PENDING_VERIFY' }),
       this.leads.findOne({ companyId: cid }).lean(),
       this.activityByCompany(),

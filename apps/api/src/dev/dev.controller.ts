@@ -12,6 +12,7 @@ import { LedgerService } from '../core/ledger.service';
 import { ReportService } from '../flows/report.service';
 import { JobName, SchedulerService } from '../flows/scheduler.service';
 import { Alert, DailyProgress, LedgerEntry, MaterialReceipt, Payee, UpiPayment } from '../schemas';
+import { ANY_COMPANY } from '../core/tenancy';
 
 /**
  * Admin console endpoints (admin login required). Seed/reset are also blocked in
@@ -52,11 +53,11 @@ export class DevController {
   async directory() {
     const [companies, users, dealers, sites, states, groups] = await Promise.all([
       this.dir.companies.find().lean(),
-      this.dir.users.find().lean(),
-      this.dir.dealers.find({ phone: { $ne: null } }).lean(),
-      this.dir.sites.find().lean(),
+      this.dir.users.find().setOptions(ANY_COMPANY).lean(),
+      this.dir.dealers.find({ phone: { $ne: null } }).setOptions(ANY_COMPANY).lean(),
+      this.dir.sites.find().setOptions(ANY_COMPANY).lean(),
       this.dir.states.find().lean(),
-      this.groups.groups.find({ active: true }).lean(),
+      this.groups.groups.find({ active: true }).setOptions(ANY_COMPANY).lean(),
     ]);
     const cname = (id: any) => companies.find((c) => String(c._id) === String(id))?.name ?? '';
     const sname = (ids: any[]) => sites.filter((s) => ids.some((i) => String(i) === String(s._id))).map((s) => s.name);
@@ -70,7 +71,7 @@ export class DevController {
         sites: u.role === 'OWNER' ? sites.filter((s) => String(s.companyId) === String(u.companyId)).map((s) => s.name) : sname(u.siteIds),
       })),
       ...dealers.map((d) => ({ phone: d.phone!, name: d.name, role: 'DEALER', company: cname(d.companyId), companyId: String(d.companyId), sites: [] as string[] })),
-      ...(await this.dir.trades.find({ active: true }).lean()).map((t) => ({ phone: t.phone, name: `${t.name} (${t.trade})`, role: 'TRADE', company: cname(t.companyId), companyId: String(t.companyId), sites: sname(t.siteIds) })),
+      ...(await this.dir.trades.find({ active: true }).setOptions(ANY_COMPANY).lean()).map((t) => ({ phone: t.phone, name: `${t.name} (${t.trade})`, role: 'TRADE', company: cname(t.companyId), companyId: String(t.companyId), sites: sname(t.siteIds) })),
     ];
     const memberName = (phone: string) => users.find((u) => u.phone === phone)?.name ?? dealers.find((d) => d.phone === phone)?.name ?? `+${phone}`;
     for (const g of groups)
@@ -103,9 +104,9 @@ export class DevController {
     if (!company) throw new BadRequestException('Unknown company');
     const site =
       body.siteId && Types.ObjectId.isValid(body.siteId)
-        ? await this.dir.sites.findOne({ _id: body.siteId, companyId: company._id }).lean()
+        ? await this.dir.sites.findOne({ _id: body.siteId, companyId: company._id }).setOptions(ANY_COMPANY).lean()
         : body.siteName
-          ? await this.dir.sites.findOne({ name: body.siteName, companyId: company._id }).lean()
+          ? await this.dir.sites.findOne({ name: body.siteName, companyId: company._id }).setOptions(ANY_COMPANY).lean()
           : null;
     const { requestId, raw } = await this.wa.createGroup(body.name.trim(), `${company.name}${site ? ` · ${site.name}` : ''} — OCTO site hisaab`);
     const owner = await this.dir.owner(company._id);
@@ -140,15 +141,15 @@ export class DevController {
     const cid = new Types.ObjectId(companyId);
     const [summary, entries, payments, payees, receipts, alerts, wallets] = await Promise.all([
       this.reports.build(cid),
-      this.entries.find({ companyId: cid }).sort({ createdAt: -1 }).limit(60).lean(),
-      this.payments.find({ companyId: cid }).sort({ createdAt: -1 }).limit(30).lean(),
-      this.payees.find({ companyId: cid }).lean(),
-      this.receipts.find({ companyId: cid }).sort({ createdAt: -1 }).limit(30).lean(),
-      this.alerts.find({ companyId: cid }).sort({ createdAt: -1 }).limit(20).lean(),
+      this.entries.find({ companyId: cid }).setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(60).lean(),
+      this.payments.find({ companyId: cid }).setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(30).lean(),
+      this.payees.find({ companyId: cid }).setOptions(ANY_COMPANY).lean(),
+      this.receipts.find({ companyId: cid }).setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(30).lean(),
+      this.alerts.find({ companyId: cid }).setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(20).lean(),
       this.ledger.wallets(cid),
     ]);
-    const users = await this.dir.users.find({ companyId: cid }).lean();
-    const sites = await this.dir.sites.find({ companyId: cid }).lean();
+    const users = await this.dir.users.find({ companyId: cid }).setOptions(ANY_COMPANY).lean();
+    const sites = await this.dir.sites.find({ companyId: cid }).setOptions(ANY_COMPANY).lean();
     const uname = (id: any) => users.find((u) => String(u._id) === String(id))?.name ?? null;
     const sname = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? null;
     return {

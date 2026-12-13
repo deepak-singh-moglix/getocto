@@ -5,6 +5,7 @@ import type { Request } from 'express';
 import { GroupService } from '../../core/group.service';
 import { RouterService } from '../../flows/router.service';
 import { WhatsAppAdapter } from './whatsapp.adapter';
+import { ANY_COMPANY } from '../../core/tenancy';
 
 /** Meta webhook: GET for verification, POST for messages. Feeds the same RouterService as the web channel. */
 @Controller('whatsapp/webhook')
@@ -52,7 +53,7 @@ export class WhatsAppController {
   /** A group we asked Meta to create now exists: store its id and invite link. */
   private async onGroupEvent(ev: { type: string; groupId?: string; requestId?: string; inviteLink?: string; error?: string }) {
     if (ev.type !== 'group_create' || !ev.requestId) return;
-    const g = await this.groups.groups.findOne({ channel: 'whatsapp', requestId: ev.requestId }).lean();
+    const g = await this.groups.groups.findOne({ channel: 'whatsapp', requestId: ev.requestId }).setOptions(ANY_COMPANY).lean();
     if (!g) return this.log.warn(`group_create for unknown request ${ev.requestId}`);
     if (ev.error || !ev.groupId) return this.log.error(`WhatsApp group "${g.name}" not created: ${ev.error ?? 'no group id'}`);
     await this.groups.update(g._id, { externalId: ev.groupId, inviteLink: ev.inviteLink ?? null });

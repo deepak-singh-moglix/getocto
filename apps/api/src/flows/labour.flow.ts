@@ -67,15 +67,15 @@ export class LabourFlow implements FlowHandler {
     const existing = fuzzyPick(w.name, all, (x) => [x.name]);
     const same = existing && normName(existing.name) === normName(w.name) ? existing : null;
     if (same) {
-      await this.workers.updateOne({ _id: same._id }, { $set: { dailyRate: Number(w.dailyRate), kind, siteId: res.site._id } });
+      await this.workers.updateOne({ _id: same._id, companyId: same.companyId }, { $set: { dailyRate: Number(w.dailyRate), kind, siteId: res.site._id } });
     } else {
       await this.workers.create({ companyId: turn.company._id, siteId: res.site._id, name: titleCase(w.name), kind, dailyRate: Number(w.dailyRate) });
     }
     await turn.reply(`👷 ${titleCase(w.name)} (${kind}) · ${inr(Number(w.dailyRate))}/din · ${res.site.name} ${same ? 'update ho gaya' : 'add ho gaya'}.\nHaazri mein naam aayega, hafte par "${titleCase(w.name)} hafta" likhein.`);
   }
 
-  siteWorkers(siteId: Types.ObjectId) {
-    return this.workers.find({ siteId, active: true }).sort({ name: 1 }).lean();
+  siteWorkers(site: Pick<Site, '_id' | 'companyId'>) {
+    return this.workers.find({ companyId: site.companyId, siteId: site._id, active: true }).sort({ name: 1 }).lean();
   }
 
   /* ───────── 9 AM haazri ───────── */
@@ -109,14 +109,13 @@ export class LabourFlow implements FlowHandler {
     const site = res.site;
     const dateKey = istDateKey();
     const a = interp.attendance ?? {};
-    const workers = await this.siteWorkers(site._id);
+    const workers = await this.siteWorkers(site);
     const named = (a.names ?? []).map((n) => fuzzyPick(n, workers, (w) => [w.name])).filter(<T>(w: T | undefined): w is T => !!w);
     const present = a.all ? workers.map((w) => w._id) : named.map((w) => w._id);
     const isPhoto = !!turn.media?.mimeType.startsWith('image/');
     if (isPhoto) await this.media.setMeta(turn.media!._id, { kind: 'HAAZRI' });
 
     const update: any = {
-      $setOnInsert: { companyId: turn.company._id },
       $set: { reportedBy: turn.user._id },
     };
     const head = a.headCount ?? (present.length || null);
@@ -124,7 +123,7 @@ export class LabourFlow implements FlowHandler {
     if (present.length) update.$addToSet = { present: { $each: present } };
     if (isPhoto) update.$push = { mediaIds: turn.media!._id };
     if (turn.msg.location) update.$set.location = turn.msg.location;
-    const doc = await this.attendance.findOneAndUpdate({ siteId: site._id, dateKey }, update, { upsert: true, new: true }).lean();
+    const doc = await this.attendance.findOneAndUpdate({ companyId: turn.company._id, siteId: site._id, dateKey }, update, { upsert: true, new: true }).lean();
     if (turn.state.awaiting?.type === 'HAAZRI') await this.dir.setAwaiting(turn.user.phone, null);
 
     const names = workers.filter((w) => doc.present.some((p) => String(p) === String(w._id))).map((w) => w.name);
@@ -157,8 +156,8 @@ export class LabourFlow implements FlowHandler {
     const site = turn.sites.find((s) => String(s._id) === String(siteId)) ?? (turn.sites.length === 1 ? turn.sites[0] : undefined);
     if (!site || !turn.msg.location) return turn.reply('📍 Location mili. Haazri ke liye pehle labour ki photo bhejein.');
     await this.attendance.updateOne(
-      { siteId: site._id, dateKey: istDateKey() },
-      { $set: { location: turn.msg.location, reportedBy: turn.user._id }, $setOnInsert: { companyId: turn.company._id } },
+      { companyId: turn.company._id, siteId: site._id, dateKey: istDateKey() },
+      { $set: { location: turn.msg.location, reportedBy: turn.user._id } },
       { upsert: true },
     );
     return turn.reply(`📍 ${site.name} ki aaj ki haazri ke saath location save ho gayi.`);

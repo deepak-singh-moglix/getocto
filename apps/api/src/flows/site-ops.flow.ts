@@ -110,13 +110,13 @@ export class SiteOpsFlow implements FlowHandler {
     const t = await this.load(turn, id);
     if (!t) return turn.reply('Transfer nahi mila.');
     if (t.status === 'RECEIVED' && !note) return turn.reply('Ye transfer pehle hi receive ho chuka hai.');
-    await this.transfers.updateOne({ _id: t._id }, { $set: { status: 'RECEIVED', receivedBy: turn.user._id, receivedAt: new Date(), ...(note ? { note } : {}) } });
-    const [from, to] = await Promise.all([this.dir.sites.findById(t.fromSiteId).lean(), this.dir.sites.findById(t.toSiteId).lean()]);
+    await this.transfers.updateOne({ _id: t._id, companyId: t.companyId }, { $set: { status: 'RECEIVED', receivedBy: turn.user._id, receivedAt: new Date(), ...(note ? { note } : {}) } });
+    const [from, to] = await Promise.all([this.dir.sites.findOne({ _id: t.fromSiteId, companyId: t.companyId }).lean(), this.dir.sites.findOne({ _id: t.toSiteId, companyId: t.companyId }).lean()]);
     const msg = note
       ? `⚠️ *Transfer mein kami:* ${itemsText(t)} (${from?.name} → ${to?.name})\n${turn.user.name}: "${note}"`
       : `✅ *Received:* ${itemsText(t)} · ${from?.name} → ${to?.name} (${turn.user.name})`;
     await turn.reply(note ? `📝 Note bhej diya: "${note}"` : `✅ ${itemsText(t)} ${to?.name} par receive ho gaya.`);
-    const sender = await this.dir.users.findById(t.sentBy).lean();
+    const sender = await this.dir.users.findOne({ _id: t.sentBy, companyId: t.companyId }).lean();
     const owner = await this.dir.owner(t.companyId);
     for (const u of [sender, note ? owner : null]) {
       if (!u || u.phone === turn.user.phone) continue;
@@ -132,8 +132,9 @@ export class SiteOpsFlow implements FlowHandler {
   }
 
   /** Net transfers for a site and material (for "Jhatikara mein cement kitna laga"). */
-  async netFor(siteId: Types.ObjectId, matRe: RegExp | null) {
-    const rows = await this.transfers.find({ $or: [{ fromSiteId: siteId }, { toSiteId: siteId }] }).lean();
+  async netFor(site: Pick<Site, '_id' | 'companyId'>, matRe: RegExp | null) {
+    const siteId = site._id;
+    const rows = await this.transfers.find({ companyId: site.companyId, $or: [{ fromSiteId: siteId }, { toSiteId: siteId }] }).lean();
     const out: string[] = [];
     for (const r of rows) {
       const items = r.items.filter((i) => !matRe || matRe.test(i.material ?? ''));
@@ -180,10 +181,10 @@ export class SiteOpsFlow implements FlowHandler {
       if (!r) return turn.reply(open.length ? `Kaunsa saman wapas hua? Kiraye pe: ${open.map((x) => `${x.qty} ${x.item}`).join(', ')}` : 'Koi saman kiraye pe nahi chal raha.');
     }
     const now = new Date();
-    await this.rentals.updateOne({ _id: r._id }, { $set: { returnedAt: now } });
+    await this.rentals.updateOne({ _id: r._id, companyId: r.companyId }, { $set: { returnedAt: now } });
     const days = rentDays({ ...r, returnedAt: now });
     const total = rentAccrued({ ...r, returnedAt: now });
-    const site = await this.dir.sites.findById(r.siteId).lean();
+    const site = await this.dir.sites.findOne({ _id: r.siteId, companyId: r.companyId }).lean();
     await turn.reply(`✅ *Return:* ${r.qty} ${r.item} · ${site?.name}\n${days} din × ${r.qty} × ${inr(r.ratePerDay)} = *${inr(total)}* kiraya bana${r.vendor ? ` (${r.vendor})` : ''}.`);
   }
 
@@ -204,7 +205,7 @@ export class SiteOpsFlow implements FlowHandler {
         { kind: 'template', name: 'octo_rental_nudge', language: 'hi', params: [`${r.qty} ${r.item}`, String(rentDays(r)), inr(rentAccrued(r)), siteName(r.siteId)], preview: text, buttons },
         { rentalId: String(r._id) },
       );
-      await this.rentals.updateOne({ _id: r._id }, { $set: { lastNudgedAt: new Date() } });
+      await this.rentals.updateOne({ _id: r._id, companyId: r.companyId }, { $set: { lastNudgedAt: new Date() } });
     }
     return open.length;
   }

@@ -129,7 +129,7 @@ export class TradeFlow implements FlowHandler {
     if (!Types.ObjectId.isValid(id)) return null;
     const job = await this.jobs.findOne({ _id: oid(id), companyId: turn.company._id }).lean();
     if (!job) return null;
-    const trade = await this.dir.trades.findById(job.tradeId).lean();
+    const trade = await this.dir.trades.findOne({ _id: job.tradeId, companyId: job.companyId }).lean();
     return trade ? { job, trade } : null;
   }
 
@@ -139,13 +139,13 @@ export class TradeFlow implements FlowHandler {
     if (!found) return turn.reply('Ye request nahi mili.');
     const { job, trade } = found;
     if (job.status !== 'PENDING_VERIFY') return turn.reply(`Ye pehle hi ${job.status === 'REJECTED' ? 'reject' : 'verify'} ho chuka hai.`);
-    await this.jobs.updateOne({ _id: job._id }, { $set: { status: 'VERIFIED', verifiedBy: turn.user._id, verifiedAt: new Date() } });
-    const site = await this.dir.sites.findById(job.siteId).lean();
+    await this.jobs.updateOne({ _id: job._id, companyId: job.companyId }, { $set: { status: 'VERIFIED', verifiedBy: turn.user._id, verifiedAt: new Date() } });
+    const site = await this.dir.sites.findOne({ _id: job.siteId, companyId: job.companyId }).lean();
     if (job.kind === 'WORK') {
       // Verified work counts as the site's progress (and shows up in the client RA bill).
       await this.progress.updateOne(
-        { siteId: job.siteId, dateKey: istDateKey() },
-        { $setOnInsert: { companyId: job.companyId }, $push: { work: `${trade.trade}: ${job.work}${job.qty ? ` (${job.qty} ${job.unit ?? ''})` : ''}`, photoIds: { $each: job.mediaIds } }, $addToSet: { reportedBy: turn.user._id } },
+        { companyId: job.companyId, siteId: job.siteId, dateKey: istDateKey() },
+        { $push: { work: `${trade.trade}: ${job.work}${job.qty ? ` (${job.qty} ${job.unit ?? ''})` : ''}`, photoIds: { $each: job.mediaIds } }, $addToSet: { reportedBy: turn.user._id } },
         { upsert: true },
       );
     }
@@ -158,7 +158,7 @@ export class TradeFlow implements FlowHandler {
     const found = await this.load(turn, id);
     if (!found) return turn.reply('Ye request nahi mili.');
     const { job, trade } = found;
-    await this.jobs.updateOne({ _id: job._id }, { $set: { status: 'REJECTED', verifiedBy: turn.user._id, verifiedAt: new Date() } });
+    await this.jobs.updateOne({ _id: job._id, companyId: job.companyId }, { $set: { status: 'REJECTED', verifiedBy: turn.user._id, verifiedAt: new Date() } });
     await turn.reply(`❌ ${trade.name} ki request galat mark ki.`);
     await this.tellTrade(trade, `❌ ${turn.user.name} ne aapki ${job.kind === 'PAYOUT' ? `${inr(job.amount ?? 0)} ki request` : `update "${job.work}"`} site par sahi nahi paayi. Unse baat karein.`);
   }
@@ -168,7 +168,7 @@ export class TradeFlow implements FlowHandler {
     // Full name: "Raju Plumber" is not "Raju" the mistri.
     const re = new RegExp(`(^|[^a-z])${normName(trade.name).split(' ').map(escapeRe).join('\\s+')}`, 'i');
     const given = await this.entries.find({ companyId, kind: 'EXPENSE', status: 'ACTIVE', paidTo: re, item: { $not: new RegExp(`^${PAYOUT_ITEM}`) } }).lean();
-    const deducted = await this.jobs.find({ tradeId: trade._id, status: 'PAID' }, { advanceDeducted: 1 }).lean();
+    const deducted = await this.jobs.find({ companyId, tradeId: trade._id, status: 'PAID' }, { advanceDeducted: 1 }).lean();
     const a = given.reduce((x, e) => x + e.amount, 0) - deducted.reduce((x, j) => x + (j.advanceDeducted ?? 0), 0);
     return Math.max(0, a);
   }
@@ -220,7 +220,7 @@ export class TradeFlow implements FlowHandler {
         mediaIds: job.mediaIds,
       });
     }
-    await this.jobs.updateOne({ _id: job._id }, { $set: { status: 'PAID', paidAt: new Date(), paidAmount: net, advanceDeducted: deduct, ledgerGroupId: groupId } });
+    await this.jobs.updateOne({ _id: job._id, companyId: job.companyId }, { $set: { status: 'PAID', paidAt: new Date(), paidAmount: net, advanceDeducted: deduct, ledgerGroupId: groupId } });
     await turn.reply(`✅ ${trade.name} ko ${inr(net)} payment${deduct ? ` (advance ${inr(deduct)} kata)` : ''} — Labour mein save.`);
     await this.tellTrade(trade, `💸 Payment approve: ${inr(net)}${deduct ? ` (${inr(job.amount ?? 0)} − advance ${inr(deduct)})` : ''}. Dhanyavaad 🙏`);
   }
@@ -233,7 +233,7 @@ export class TradeFlow implements FlowHandler {
 
   /** "Mera hisaab" (trade) or "Raju plumber hisaab" (owner): work, requests, paid, advances. */
   async statement(trade: Trade, say: (m: OutboundMessage | string) => Promise<unknown>) {
-    const jobs = await this.jobs.find({ tradeId: trade._id }).sort({ createdAt: -1 }).lean();
+    const jobs = await this.jobs.find({ companyId: trade.companyId, tradeId: trade._id }).sort({ createdAt: -1 }).lean();
     const sum = (f: (j: TradeJob) => boolean, v: (j: TradeJob) => number) => jobs.filter(f).reduce((a, j) => a + v(j), 0);
     const requested = sum((j) => j.kind === 'PAYOUT' && j.status !== 'REJECTED', (j) => j.amount ?? 0);
     const paid = sum((j) => j.status === 'PAID', (j) => j.paidAmount ?? 0);

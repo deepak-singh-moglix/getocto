@@ -28,7 +28,7 @@ export class ReportFlow implements FlowHandler {
       // Supervisors get their own site cash position, not the company report.
       const lines = await Promise.all(
         turn.sites.map(async (s) => {
-          const b = await this.ledger.walletBalance(turn.user._id, s._id);
+          const b = await this.ledger.walletBalance(turn.company._id, turn.user._id, s._id);
           return `• ${s.name}: mila ${inr(b.given)}, kharcha ${inr(b.spent)}, bacha *${inr(b.balance)}*`;
         }),
       );

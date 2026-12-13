@@ -64,10 +64,12 @@ export class WebChannelController {
     if (s.kind !== 'user') throw new ForbiddenException();
     const groups = await this.groups.forPhone(s.phone);
     const phones = [...new Set(groups.flatMap((g) => g.members))];
-    const [users, dealers] = await Promise.all([this.dir.users.find({ phone: { $in: phones } }).lean(), this.dir.dealers.find({ phone: { $in: phones } }).lean()]);
+    // Names of the people in this phone's groups, from those groups' companies only.
+    const companyId = { $in: [...new Set(groups.map((g) => String(g.companyId)))].map((id) => new Types.ObjectId(id)) };
+    const [users, dealers] = await Promise.all([this.dir.users.find({ companyId, phone: { $in: phones } }).lean(), this.dir.dealers.find({ companyId, phone: { $in: phones } }).lean()]);
     const actor = await this.dir.resolve(s.phone);
     const sites = actor.kind === 'user' ? actor.sites : [];
-    const allSites = groups.length ? await this.dir.sites.find({ _id: { $in: groups.map((g) => g.siteId).filter((x): x is Types.ObjectId => !!x) } }).lean() : [];
+    const allSites = groups.length ? await this.dir.sites.find({ companyId, _id: { $in: groups.map((g) => g.siteId).filter((x): x is Types.ObjectId => !!x) } }).lean() : [];
     const person = (phone: string) => {
       const u = users.find((x) => x.phone === phone);
       if (u) return { phone, name: u.name, role: u.role };

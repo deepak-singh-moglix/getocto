@@ -28,21 +28,21 @@ export class AiService {
     const apiKey = process.env.LLM_API_KEY?.trim();
     this.llm = apiKey
       ? new OpenAICompatEngine({
-          baseUrl: process.env.LLM_BASE_URL?.trim() || DEFAULT_BASE_URL,
-          apiKey,
-          model: process.env.LLM_MODEL?.trim() || DEFAULT_MODEL,
-          vision: process.env.LLM_VISION === 'true',
-          timeoutMs: Number(process.env.LLM_TIMEOUT_MS || 30000),
-        })
+        baseUrl: process.env.LLM_BASE_URL?.trim() || DEFAULT_BASE_URL,
+        apiKey,
+        model: process.env.LLM_MODEL?.trim() || DEFAULT_MODEL,
+        vision: process.env.LLM_VISION === 'true',
+        timeoutMs: Number(process.env.LLM_TIMEOUT_MS || 30000),
+      })
       : null;
     const gKey = process.env.GEMINI_API_KEY?.trim();
     this.gemini = gKey
       ? new GeminiEngine({
-          apiKey: gKey,
-          model: process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI,
-          timeoutMs: Number(process.env.LLM_TIMEOUT_MS || 45000),
-          baseUrl: process.env.GEMINI_BASE_URL?.trim() || undefined,
-        })
+        apiKey: gKey,
+        model: process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI,
+        timeoutMs: Number(process.env.LLM_TIMEOUT_MS || 45000),
+        baseUrl: process.env.GEMINI_BASE_URL?.trim() || undefined,
+      })
       : null;
     this.log.log(`AI engine: ${this.engineName}`);
   }

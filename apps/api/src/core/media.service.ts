@@ -8,6 +8,7 @@ import sharp from 'sharp';
 import { findRepoRoot } from '../common/util';
 import { Media } from '../schemas';
 import { MediaMissingError, MediaStorage, storageFromEnv } from './media-storage';
+import { ANY_COMPANY } from './tenancy';
 
 const EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -68,8 +69,12 @@ export class MediaService {
     });
   }
 
+  /**
+   * By id across companies: media from an unknown number has no company yet. Callers that
+   * show a file check access themselves (web.controller GET media/:id).
+   */
   async get(id: string | Types.ObjectId) {
-    return this.media.findById(id).lean();
+    return this.media.findById(id).setOptions(ANY_COMPANY).lean();
   }
 
   async read(m: Pick<Media, 'storageKey'>): Promise<Buffer> {
@@ -104,7 +109,7 @@ export class MediaService {
   }
 
   async setMeta(id: Types.ObjectId, patch: Partial<Pick<Media, 'kind' | 'companyId'>>) {
-    await this.media.updateOne({ _id: id }, { $set: patch });
+    await this.media.updateOne({ _id: id }, { $set: patch }).setOptions(ANY_COMPANY);
   }
 
   /**

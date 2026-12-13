@@ -194,7 +194,7 @@ export class QueryFlow implements FlowHandler {
 
     // One site: material moved in/out by inter-site transfers too.
     if (scopeSites.length === 1 && !dealerRe) {
-      const moved = await this.siteOps.netFor(scopeSites[0]._id, matRe);
+      const moved = await this.siteOps.netFor(scopeSites[0], matRe);
       if (moved.length) paid += `\n\n🚚 Transfers:\n${moved.slice(0, 5).join('\n')}`;
     }
 
@@ -349,9 +349,9 @@ export class QueryFlow implements FlowHandler {
       this.dir.companySupervisors(companyId),
     ]);
     const upiIds = expenseRows.map((e) => e.upiPaymentId).filter((x): x is Types.ObjectId => !!x);
-    const upis = upiIds.length ? await this.payments.find({ _id: { $in: upiIds } }, { payeeName: 1, payeeId: 1 }).lean() : [];
+    const upis = upiIds.length ? await this.payments.find({ companyId, _id: { $in: upiIds } }, { payeeName: 1, payeeId: 1 }).lean() : [];
     const labelIds = upis.map((u) => u.payeeId).filter((x): x is Types.ObjectId => !!x);
-    const labels = labelIds.length ? await this.payees.find({ _id: { $in: labelIds } }, { label: 1, name: 1 }).lean() : [];
+    const labels = labelIds.length ? await this.payees.find({ companyId, _id: { $in: labelIds } }, { label: 1, name: 1 }).lean() : [];
     const upiPayee = (id: any) => {
       const u = upis.find((x) => String(x._id) === String(id));
       if (!u) return null;

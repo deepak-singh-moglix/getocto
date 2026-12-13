@@ -1,3 +1,4 @@
+import { companyScoped } from '../core/tenancy';
 import { Schema, Types } from 'mongoose';
 
 const ts = { timestamps: true } as const;
@@ -939,3 +940,10 @@ export const MODELS = [
   { name: 'LlmCall', schema: LlmCallSchema },
   { name: 'LlmPrompt', schema: LlmPromptSchema },
 ];
+
+/** Platform-wide collections, read by the OCTO admin across customers: not company-scoped. */
+const PLATFORM_MODELS = new Set(['Lead', 'LlmCall']);
+for (const m of MODELS) {
+  const schema = m.schema as unknown as Schema;
+  if (!PLATFORM_MODELS.has(m.name) && schema.path('companyId')) schema.plugin(companyScoped, { model: m.name });
+}

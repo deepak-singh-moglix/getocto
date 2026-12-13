@@ -105,7 +105,7 @@ export class ExpenseFlow implements FlowHandler {
       sourceMessageId: turn.logId,
     });
     await this.dir.setLastAction(turn.user.phone, 'LEDGER', groupId);
-    const bal = await this.ledger.walletBalance(engineer._id, res.site._id);
+    const bal = await this.ledger.walletBalance(turn.company._id, engineer._id, res.site._id);
     await turn.reply({
       kind: 'buttons',
       text: `✅ *Imprest credited*\n${inr(amount)} → ${engineer.name} (${res.site.name})` + (turn.group ? '' : `\nSite cash balance: *${inr(bal.balance)}*`),
@@ -167,7 +167,7 @@ export class ExpenseFlow implements FlowHandler {
     const breakdown = items.map((i) => `${CATEGORY_LABEL[i.category as ExpenseCategory] ?? i.category}: ${inr(i.amount)}`).join(', ');
     let text = `✅ Saved ${inr(total)} (${breakdown}) · ${site.name}`;
     if (isSupervisor && !turn.group) {
-      const bal = await this.ledger.walletBalance(turn.user._id, site._id);
+      const bal = await this.ledger.walletBalance(turn.company._id, turn.user._id, site._id);
       text += `\nRemaining Site Cash: *${inr(bal.balance)}*`;
       if (bal.balance < 0) text += ' ⚠️ (imprest se zyada kharcha)';
     }
@@ -188,7 +188,7 @@ export class ExpenseFlow implements FlowHandler {
     if (turn.user.role === 'SUPERVISOR') {
       const lines = await Promise.all(
         turn.sites.map(async (s) => {
-          const b = await this.ledger.walletBalance(turn.user._id, s._id);
+          const b = await this.ledger.walletBalance(turn.company._id, turn.user._id, s._id);
           return `• ${s.name}: *${inr(b.balance)}* (mila ${inr(b.given)}, kharcha ${inr(b.spent)})`;
         }),
       );
@@ -210,12 +210,12 @@ export class ExpenseFlow implements FlowHandler {
       await turn.reply('Undo karne ke liye koi recent entry nahi mili.');
       return;
     }
-    const entries = await this.ledger.group(target);
+    const entries = await this.ledger.group(turn.company._id, target);
     if (!entries.length || String(entries[0].createdBy) !== String(turn.user._id)) {
       await turn.reply('Ye entry aapki nahi hai, undo nahi ho sakta.');
       return;
     }
-    const n = await this.ledger.reverseGroup(target, 'UNDO');
+    const n = await this.ledger.reverseGroup(turn.company._id, target, 'UNDO');
     if (!n) {
       await turn.reply('Ye entry pehle hi hata di gayi hai.');
       return;
@@ -223,7 +223,7 @@ export class ExpenseFlow implements FlowHandler {
     const total = entries.reduce((a, b) => a + b.amount, 0);
     let text = `↩️ Entry hata di: ${inr(total)} (${entries.map((e) => e.item ?? e.kind).join(', ')})`;
     if (turn.user.role === 'SUPERVISOR' && !turn.group) {
-      const bal = await this.ledger.walletBalance(turn.user._id, entries[0].siteId);
+      const bal = await this.ledger.walletBalance(turn.company._id, turn.user._id, entries[0].siteId);
       text += `\nRemaining Site Cash: *${inr(bal.balance)}*`;
     }
     await turn.reply(text);
@@ -237,7 +237,7 @@ export class ExpenseFlow implements FlowHandler {
       await turn.reply('Kaunsi entry theek karni hai samajh nahi aaya. Jaise: "3000 nahi 3500 tha"');
       return;
     }
-    const entries = await this.ledger.group(last);
+    const entries = await this.ledger.group(turn.company._id, last);
     const active = entries.filter((e) => e.status === 'ACTIVE');
     if (!active.length) {
       await turn.reply('Last entry already hata di gayi hai.');
@@ -249,12 +249,12 @@ export class ExpenseFlow implements FlowHandler {
       await turn.reply(`Last entry mein ${active.map((e) => `${e.item} ${inr(e.amount)}`).join(', ')} hai. Bataiye kaunsa amount badalna hai: "<purana> nahi <naya> tha"`);
       return;
     }
-    const newGroup = await this.ledger.reissue(last, 'CORRECTION', (e) => (String(e._id) === String(target._id) ? { amount: newAmount } : {}));
+    const newGroup = await this.ledger.reissue(turn.company._id, last, 'CORRECTION', (e) => (String(e._id) === String(target._id) ? { amount: newAmount } : {}));
     if (!newGroup) return;
     await this.dir.setLastAction(turn.user.phone, 'LEDGER', newGroup);
     let text = `✏️ Theek kar diya: ${target.item ?? 'Entry'} ${inr(target.amount)} → *${inr(newAmount)}*`;
     if (turn.user.role === 'SUPERVISOR' && target.kind === 'EXPENSE' && !turn.group) {
-      const bal = await this.ledger.walletBalance(turn.user._id, target.siteId);
+      const bal = await this.ledger.walletBalance(turn.company._id, turn.user._id, target.siteId);
       text += `\nRemaining Site Cash: *${inr(bal.balance)}*`;
     }
     await turn.reply({ kind: 'buttons', text, buttons: [{ id: `undo:${newGroup}`, title: 'Undo' }] });
@@ -268,19 +268,19 @@ export class ExpenseFlow implements FlowHandler {
   async moveGroup(turn: Turn, groupId: string, siteId: string) {
     const site = turn.sites.find((s) => String(s._id) === siteId);
     if (!site) return turn.reply('Site nahi mili.');
-    const entries = await this.ledger.group(groupId);
+    const entries = await this.ledger.group(turn.company._id, groupId);
     if (!entries.length || String(entries[0].createdBy) !== String(turn.user._id)) return turn.reply('Entry nahi mili.');
     if (String(entries[0].siteId) === siteId) {
       await this.dir.setActiveSite(turn.user.phone, site._id);
       return turn.reply(`Entry pehle se ${site.name} par hai. Active site: ${site.name}`);
     }
-    const newGroup = await this.ledger.reissue(groupId, 'SITE_MOVE', () => ({ siteId: site._id }));
+    const newGroup = await this.ledger.reissue(turn.company._id, groupId, 'SITE_MOVE', () => ({ siteId: site._id }));
     if (!newGroup) return turn.reply('Ye entry ab active nahi hai.');
     await this.dir.setActiveSite(turn.user.phone, site._id);
     await this.dir.setLastAction(turn.user.phone, 'LEDGER', newGroup);
     let text = `🔁 Entry ${site.name} par shift kar di. Active site ab *${site.name}* hai.`;
     if (turn.user.role === 'SUPERVISOR' && !turn.group) {
-      const bal = await this.ledger.walletBalance(turn.user._id, site._id);
+      const bal = await this.ledger.walletBalance(turn.company._id, turn.user._id, site._id);
       text += `\n${site.name} Site Cash: *${inr(bal.balance)}*`;
     }
     await turn.reply(text);

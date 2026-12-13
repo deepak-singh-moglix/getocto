@@ -13,6 +13,7 @@ import { periodRange } from '../flows/query.flow';
 import { rentAccrued, rentDays, SiteOpsFlow } from '../flows/site-ops.flow';
 import { Turn } from '../flows/turn';
 import { DailyProgress, Indent, LedgerEntry, MaterialReceipt, Site, TradeJob, User } from '../schemas';
+import { ANY_COMPANY } from '../core/tenancy';
 
 const OTP_TTL_MS = 10 * 60_000;
 
@@ -58,7 +59,7 @@ export class DashboardService {
   /** Sends a 6-digit code on WhatsApp to a registered owner / supervisor. */
   async requestOtp(raw: string) {
     const phone = normalizePhone(raw ?? '');
-    const user = await this.dir.users.findOne({ phone, active: true }).lean();
+    const user = await this.dir.users.findOne({ phone, active: true }).setOptions(ANY_COMPANY).lean();
     if (!user) return { sent: true }; // same answer either way: no account probing
     const code = String(randomInt(100000, 1000000));
     this.otps.set(phone, { hash: sha(code), exp: Date.now() + OTP_TTL_MS, tries: 0 });
@@ -81,7 +82,7 @@ export class DashboardService {
   }
 
   private async session(phone: string, via: string) {
-    const user = await this.dir.users.findOne({ phone, active: true }).lean();
+    const user = await this.dir.users.findOne({ phone, active: true }).setOptions(ANY_COMPANY).lean();
     if (!user) throw new UnauthorizedException('Ye number OCTO par registered nahi hai');
     return { token: this.auth.sign({ kind: 'user', sub: phone, phone, via }, 12), phone, role: user.role, name: user.name };
   }
@@ -183,7 +184,7 @@ export class DashboardService {
   /** Recent photos: site progress, challans, bills (supervisor: only what they sent). */
   private async gallery(companyId: Types.ObjectId, siteIds: Types.ObjectId[], user: User) {
     const out: { mediaId: string; kind: string; site: string; date: string; caption: string }[] = [];
-    const sites = await this.dir.sites.find({ _id: { $in: siteIds } }).lean();
+    const sites = await this.dir.sites.find({ companyId, _id: { $in: siteIds } }).lean();
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '';
     const mine = user.role !== 'OWNER';
     const [prog, recs, bills] = await Promise.all([
@@ -206,7 +207,7 @@ export class DashboardService {
 
   /** Supervisor's cash wallet: imprest in, cash spent out, running balance. */
   private async passbook(user: User, sites: Site[]) {
-    const rows = await this.entries.find({ holderId: user._id, mode: 'CASH', status: 'ACTIVE' }).sort({ occurredAt: 1 }).lean();
+    const rows = await this.entries.find({ companyId: user.companyId, holderId: user._id, mode: 'CASH', status: 'ACTIVE' }).sort({ occurredAt: 1 }).lean();
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '—';
     let bal = 0;
     return rows
@@ -220,7 +221,7 @@ export class DashboardService {
   }
 
   private async bills(user: User, sites: Site[]) {
-    const rows = await this.entries.find({ createdBy: user._id, kind: 'EXPENSE', status: 'ACTIVE' }).sort({ occurredAt: -1 }).limit(100).lean();
+    const rows = await this.entries.find({ companyId: user.companyId, createdBy: user._id, kind: 'EXPENSE', status: 'ACTIVE' }).sort({ occurredAt: -1 }).limit(100).lean();
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '—';
     return rows.map((e) => ({ at: e.occurredAt, site: siteName(e.siteId), category: CATEGORY_LABEL[e.category as ExpenseCategory] ?? e.category, item: e.item, amount: e.amount, mode: e.mode, paidTo: e.paidTo, mediaId: e.mediaIds[0] ? String(e.mediaIds[0]) : null }));
   }

@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, PipelineStage, Types } from 'mongoose';
 import { istDateKey } from '../common/util';
 import { Company, LlmCall, LlmPrompt, Site } from '../schemas';
+import { ANY_COMPANY } from '../core/tenancy';
 
 const TZ = 'Asia/Kolkata';
 
@@ -117,7 +118,7 @@ export class LlmUsageService {
     const [prompt, names, site] = await Promise.all([
       this.prompts.findOne({ version: call.input?.promptVersion }).lean(),
       this.companyNames([call.who?.companyId]),
-      call.who?.siteId ? this.sites.findById(call.who.siteId, { name: 1 }).lean() : null,
+      call.who?.siteId ? this.sites.findById(call.who.siteId, { name: 1 }).setOptions(ANY_COMPANY).lean() : null,
     ]);
     return {
       ...call,

@@ -83,23 +83,23 @@ export class LedgerService {
     return groupId;
   }
 
-  group(groupId: string) {
-    return this.entries.find({ groupId }).sort({ _id: 1 }).lean();
+  group(companyId: Oid, groupId: string) {
+    return this.entries.find({ companyId, groupId }).sort({ _id: 1 }).lean();
   }
 
-  async reverseGroup(groupId: string, reason: string) {
+  async reverseGroup(companyId: Oid, groupId: string, reason: string) {
     const res = await this.entries.updateMany(
-      { groupId, status: 'ACTIVE' },
+      { companyId, groupId, status: 'ACTIVE' },
       { $set: { status: 'REVERSED', reversedAt: new Date(), reversedReason: reason } },
     );
     return res.modifiedCount;
   }
 
   /** Re-issues a group with changes (amount fix or site move). Returns the new group id. */
-  async reissue(groupId: string, reason: string, change: (e: LedgerEntry) => Partial<LedgerEntry>) {
-    const old = await this.entries.find({ groupId, status: 'ACTIVE' }).lean();
+  async reissue(companyId: Oid, groupId: string, reason: string, change: (e: LedgerEntry) => Partial<LedgerEntry>) {
+    const old = await this.entries.find({ companyId, groupId, status: 'ACTIVE' }).lean();
     if (!old.length) return null;
-    await this.reverseGroup(groupId, reason);
+    await this.reverseGroup(companyId, groupId, reason);
     const newGroup = randomUUID();
     await this.entries.insertMany(
       old.map((e: any) => {
@@ -111,9 +111,9 @@ export class LedgerService {
   }
 
   /** Cash left with an engineer for a site = imprest given − cash spent. */
-  async walletBalance(holderId: Oid, siteId: Oid) {
+  async walletBalance(companyId: Oid, holderId: Oid, siteId: Oid) {
     const [r] = await this.entries.aggregate([
-      { $match: { holderId, siteId, status: 'ACTIVE', mode: 'CASH' } },
+      { $match: { companyId, holderId, siteId, status: 'ACTIVE', mode: 'CASH' } },
       {
         $group: {
           _id: null,

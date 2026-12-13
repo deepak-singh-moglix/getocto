@@ -33,8 +33,8 @@ export class ProgressFlow implements FlowHandler {
   async promptSupervisor(sup: User, site: Site) {
     const dateKey = istDateKey();
     await this.progress.updateOne(
-      { siteId: site._id, dateKey },
-      { $set: { promptedAt: new Date() }, $setOnInsert: { companyId: site.companyId } },
+      { companyId: site.companyId, siteId: site._id, dateKey },
+      { $set: { promptedAt: new Date() } },
       { upsert: true },
     );
     const text = `🏗️ ${site.name} Site: Aaj ka kaam, labour count aur 2 site photos bhejein.`;
@@ -76,10 +76,9 @@ export class ProgressFlow implements FlowHandler {
     if (isPhoto) await this.media.setMeta(turn.media!._id, { kind: 'SITE_PHOTO' });
     const doc = await this.progress
       .findOneAndUpdate(
-        { siteId: res.site._id, dateKey },
+        { companyId: turn.company._id, siteId: res.site._id, dateKey },
         {
           $set: set,
-          $setOnInsert: { companyId: turn.company._id },
           $push: {
             work: { $each: p.work ?? [] },
             notes: { $each: p.notes ? [p.notes] : [] },

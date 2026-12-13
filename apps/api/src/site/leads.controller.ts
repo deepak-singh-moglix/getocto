@@ -6,6 +6,7 @@ import { AdminGuard, Sess } from '../auth/auth.guards';
 import type { Session } from '../auth/auth.service';
 import { MessagingService } from '../core/messaging.service';
 import { Company, Lead, LEAD_STATUSES, LeadActivity, LeadStatus, User } from '../schemas';
+import { ANY_COMPANY } from '../core/tenancy';
 
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n) || null : null);
 const WINDOW_MS = 60 * 60_000;
@@ -112,7 +113,7 @@ export class LeadsController {
       company = await this.companies.findById(b.companyId).lean();
     } else {
       // Same phone as an owner who already signed up on WhatsApp.
-      const owner = await this.users.findOne({ phone: lead.phone, role: 'OWNER' }).lean();
+      const owner = await this.users.findOne({ phone: lead.phone, role: 'OWNER' }).setOptions(ANY_COMPANY).lean();
       if (owner) company = await this.companies.findById(owner.companyId).lean();
     }
     if (!company) throw new NotFoundException('No customer found for this lead. Pick one.');

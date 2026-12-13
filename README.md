@@ -46,6 +46,16 @@ Media in S3 (fake S3 server, own server on :3102, DB `octo_s3test`): `npm run te
 
 Chat routing (every intent, button and reply has exactly one handler; no database): `npm run test:routes -w @octo/api`.
 
+Company isolation (two companies; forged buttons with the other's ids change nothing; own server on :3103,
+DB `octo_tenancytest`): `npm run test:tenancy -w @octo/api`.
+
+**Company data rule:** every query on a collection that belongs to a company must filter by `companyId`
+(or, for an aggregate, in its first `$match`). A query that reads across companies on purpose (platform
+admin, scheduler, "who is this phone number") says so with `.setOptions(ANY_COMPANY)` /
+`.option(ANY_COMPANY)` from `core/tenancy.ts`. Anything else is refused in dev and tests and logged
+(`… without companyId (file:line)`) in production. Leads and AI-call records are platform data and are
+not scoped.
+
 **Adding a chat feature:** write a flow in `apps/api/src/flows/` that `implements FlowHandler` and declares
 its `routes()` (intents, buttons, replies), then add the class to `FLOW_HANDLER_CLASSES` in
 `app.module.ts`. The router finds it through `FlowRegistry`; two flows claiming the same key stop the

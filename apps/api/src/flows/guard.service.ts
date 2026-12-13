@@ -48,8 +48,8 @@ export class GuardService implements FlowHandler {
   /** [View Both Photos]: the old and the new photo, side by side in the chat. */
   private async showPhotos(turn: Turn, alertId: string) {
     if (turn.user.role !== 'OWNER') return turn.reply('Ye sirf Malik ke liye hai.');
-    const al = await this.alert(alertId);
-    if (!al || String(al.companyId) !== String(turn.company._id)) return turn.reply('Alert nahi mila.');
+    const al = await this.alert(alertId, turn.company._id);
+    if (!al) return turn.reply('Alert nahi mila.');
     const ids: string[] = (al.refs?.mediaIds ?? []).filter(Boolean).map(String);
     const labels = ['1️⃣ Pehle wali photo', '2️⃣ Abhi wali photo'];
     for (const [i, mid] of ids.slice(0, 2).entries()) {
@@ -79,21 +79,21 @@ export class GuardService implements FlowHandler {
     return alert;
   }
 
-  async alert(id: string) {
-    return Types.ObjectId.isValid(id) ? this.alerts.findById(id).lean() : null;
+  async alert(id: string, companyId: Types.ObjectId) {
+    return Types.ObjectId.isValid(id) ? this.alerts.findOne({ _id: id, companyId }).lean() : null;
   }
 
   /** [Approve Anyway]: the owner has looked; the entry stays and the flag is cleared. */
   async approve(id: string, by: User) {
     const a = await this.alerts.findOneAndUpdate({ _id: id, companyId: by.companyId }, { $set: { status: 'APPROVED', resolvedAt: new Date() } }, { new: true }).lean();
-    if (a?.refs?.groupId) await this.ledger.entries.updateMany({ groupId: a.refs.groupId }, { $pull: { flags: { $in: ['DUPLICATE_IMAGE', 'RATE_SPIKE'] } } });
+    if (a?.refs?.groupId) await this.ledger.entries.updateMany({ companyId: a.companyId, groupId: a.refs.groupId }, { $pull: { flags: { $in: ['DUPLICATE_IMAGE', 'RATE_SPIKE'] } } });
     return a;
   }
 
   /** [Entry Hatao]: reverse the flagged ledger entry. */
   async reject(id: string, by: User) {
     const a = await this.alerts.findOneAndUpdate({ _id: id, companyId: by.companyId }, { $set: { status: 'REJECTED', resolvedAt: new Date() } }, { new: true }).lean();
-    if (a?.refs?.groupId) await this.ledger.reverseGroup(a.refs.groupId, `Fraud shield: ${a.kind}`);
+    if (a?.refs?.groupId) await this.ledger.reverseGroup(a.companyId, a.refs.groupId, `Fraud shield: ${a.kind}`);
     return a;
   }
 
@@ -101,7 +101,7 @@ export class GuardService implements FlowHandler {
   async checkDuplicateImage(m: Media, by: User, amount?: number, ref: { groupId?: string; receiptId?: string } = {}): Promise<boolean> {
     const twin = await this.media.findLookalike(m, ['PARCHI', 'UPI_SCREENSHOT', 'CHALLAN']);
     if (!twin) return false;
-    if (ref.groupId) await this.ledger.entries.updateMany({ groupId: ref.groupId }, { $addToSet: { flags: 'DUPLICATE_IMAGE' } });
+    if (ref.groupId) await this.ledger.entries.updateMany({ companyId: by.companyId, groupId: ref.groupId }, { $addToSet: { flags: 'DUPLICATE_IMAGE' } });
     const when = istDateLabel(istDateKey(new Date(twin.createdAt)));
     await this.alertOwner(
       m.companyId!,
@@ -128,7 +128,7 @@ export class GuardService implements FlowHandler {
           `📈 *Rate check:* ${siteName} par ${it.item} ${inr(rate)}/${it.unit ?? 'unit'} laga, pichhle ${past.n} entries ka average ${inr(past.avg)} hai (+${Math.round((rate / past.avg - 1) * 100)}%). ${CATEGORY_LABEL[it.category as ExpenseCategory]}`,
           { groupId },
         );
-        await this.ledger.entries.updateMany({ groupId }, { $addToSet: { flags: 'RATE_SPIKE' } });
+        await this.ledger.entries.updateMany({ companyId, groupId }, { $addToSet: { flags: 'RATE_SPIKE' } });
       }
     }
   }
