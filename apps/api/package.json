@@ -12,7 +12,10 @@
     "test:media-s3": "node test/media-s3.mjs",
     "test:routes": "node test/flow-routes.cjs",
     "test:tenancy": "node test/tenancy.mjs",
-    "test:config": "node test/config.mjs"
+    "test:config": "node test/config.mjs",
+    "test:unit": "rm -rf .test-build && tsc -p tsconfig.test.json && ENV_FILE=none TENANT_GUARD=strict node --enable-source-maps --test --test-reporter=spec \".test-build/test/unit/*.test.js\"",
+    "test": "npm run -s test:unit && npm run -s build && npm run -s test:rules && npm run -s test:routes",
+    "test:integration": "npm run -s build && npm run -s test:llm-audit && npm run -s test:media-s3 && npm run -s test:tenancy && npm run -s test:config"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",

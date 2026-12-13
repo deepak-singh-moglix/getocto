@@ -74,7 +74,8 @@ export function companyScoped(schema: Schema, opts: { model: string }) {
   });
 }
 
-function hasCompany(filter: any): boolean {
+/** Whether a query filter names a company (top level or inside $and). */
+export function hasCompany(filter: any): boolean {
   if (!filter || typeof filter !== 'object') return false;
   if (filter.companyId !== undefined && filter.companyId !== null) return true;
   return Array.isArray(filter.$and) && filter.$and.some(hasCompany);

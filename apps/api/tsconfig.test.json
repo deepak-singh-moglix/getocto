@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "rootDir": ".", "outDir": "./.test-build", "incremental": false, "sourceMap": true, "types": ["node", "multer"] },
+  "include": ["src/**/*.ts", "test/unit/**/*.ts"]
+}

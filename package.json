@@ -14,7 +14,8 @@
     "dev:web": "npm run start -w @octo/web",
     "build": "npm run build -w @octo/web && npm run build -w @octo/api",
     "start": "npm run start:prod -w @octo/api",
-    "test:e2e": "npm run test:e2e -w @octo/api"
+    "test:e2e": "npm run test:e2e -w @octo/api",
+    "test": "npm test -w @octo/api"
   },
   "devDependencies": {
     "concurrently": "^9.2.0"

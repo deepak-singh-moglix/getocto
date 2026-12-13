@@ -269,7 +269,8 @@ function phaseBIntent(q: string, raw: string, ctx: AiContext): Partial<Interpret
       .replace(/[^a-z ]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    if (name && name.split(' ').length <= 3) return { intent: 'HAFTA', query: { name: titleCase(name), period: periodOf(q) === 'ALL' ? 'WEEK' : periodOf(q) } };
+    // "pichle hafte kitna kharcha hua" is a spend question: "Kharcha Hua" is not a worker.
+    if (name && name.split(' ').length <= 3 && !/\b(kharcha|kharche|kharch|kharchaa|spend|spent|expenses?)\b/.test(name)) return { intent: 'HAFTA', query: { name: titleCase(name), period: periodOf(q) === 'ALL' ? 'WEEK' : periodOf(q) } };
   }
 
   // Haazri as text: "haazri: Raju, Shyam" / "aaj 8 log aaye" / "sab aaye".
@@ -396,6 +397,15 @@ export class HeuristicEngine implements AiEngine {
       if (matQuery) return out({ intent: 'MATERIAL_TOTAL', query: matQuery });
       const query = parsePayeeQuery(q);
       if (query) return out({ intent: 'PAYEE_TOTAL', query });
+      // "kitna kharcha hua is mahine" / "aaj ka kharcha": a spend question (no amount in it), never
+      // a work note or an expense. Today → the day's report; a period or "total / ab tak" → spend by payee.
+      const spendWord = /\b(kharcha|kharche|kharch|kharchaa|spend|spent|expenses?)\b/;
+      const asking = /\b(kitna|kitne|kitni|kitnaa|kul|total|how much)\b/.test(q) || /\b(ka|ki|ke) (kharcha|kharche|kharch)\b/.test(q) || /\?\s*$/.test(raw);
+      if (!/\d/.test(q) && spendWord.test(q) && asking) {
+        const period = periodOf(q);
+        const wide = period !== 'TODAY' && (period !== 'ALL' || /\b(total|kul|ab tak|abhi tak|till now|so far)\b/.test(q));
+        return out(wide ? { intent: 'PAYEE_TOTAL', query: { name: null, period } } : { intent: 'REPORT' });
+      }
     }
 
     // ── Commands (exact-ish) ──

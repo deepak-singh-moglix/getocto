@@ -30,6 +30,18 @@ Development (hot reload: Nest watch on :3000 + Angular dev server on :4200 with 
 npm run dev                     # open http://localhost:4200
 ```
 
+**Tests.** Fast, no database or server (about 20 seconds): unit tests (`apps/api/test/unit/*.test.ts`,
+Node's built-in runner: money, IST dates, report periods, the offline message reader, AI cost, log
+redaction, the company guard), the delivery-phrasing rules and chat routing:
+
+```bash
+npm test
+```
+
+Integration suites (each starts its own server against a local MongoDB; AI audit, S3 media, company
+isolation, settings check): `npm run test:integration -w @octo/api`. New pure logic gets a unit test
+next to the others; a whole chat flow gets an e2e case.
+
 End-to-end check of every flow over HTTP. It **wipes the configured DB** via `/api/dev/seed`, so point it at a test instance:
 
 ```bash
