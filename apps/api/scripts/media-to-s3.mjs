@@ -54,8 +54,16 @@ for (const [i, f] of files.entries()) {
     bytes += size;
   } catch (e) {
     failed++;
-    console.error(`  ✘ ${f}: ${e.name ?? ''} ${e.message}`);
-    if (e?.name === 'AccessDenied' || e?.name === 'CredentialsProviderError') break;
+    const status = e?.$metadata?.httpStatusCode;
+    const otherRegion = e?.$response?.headers?.['x-amz-bucket-region'];
+    const why =
+      e?.name === 'CredentialsProviderError' ? 'no AWS credentials: attach the IAM role to the instance'
+      : status === 403 ? `access denied: the role's policy must allow s3:ListBucket on the bucket and s3:GetObject/PutObject on ${prefix}*`
+      : status === 301 || otherRegion ? `bucket is in ${otherRegion ?? 'another region'}, not ${region}: set MEDIA_S3_REGION`
+      : status === 404 ? 'bucket not found: check MEDIA_S3_BUCKET'
+      : '';
+    console.error(`  ✘ ${f}: ${status ?? ''} ${e.name ?? ''} ${e.message ?? ''}${why ? ` → ${why}` : ''}`);
+    if (why) break; // the same cause fails every file
   }
   if ((i + 1) % 100 === 0) console.log(`  …${i + 1}/${files.length}`);
 }
