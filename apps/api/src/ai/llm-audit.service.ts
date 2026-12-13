@@ -6,6 +6,7 @@ import { Model, Types } from 'mongoose';
 import { Interpretation } from '../common/types';
 import { LlmCall, LlmCost, LlmPrompt, LlmUsage } from '../schemas';
 import { AiContext, AiInput, LlmTrace } from './ai.types';
+import { config } from '../config';
 
 export interface CallOutcome {
   engine: string;
@@ -93,7 +94,7 @@ export class LlmAuditService {
   /** Daily 03:30 IST: drop raw bodies older than RAW_DAYS (tokens and cost stay). */
   @Cron('30 3 * * *', { timeZone: 'Asia/Kolkata' })
   async trimRaw() {
-    if (process.env.SCHEDULER_ENABLED === 'false') return;
+    if (!config.schedulerEnabled) return;
     const before = new Date(Date.now() - RAW_DAYS * 864e5);
     const r = await this.calls.updateMany({ createdAt: { $lt: before }, raw: { $ne: null } }, { $set: { raw: null } });
     if (r.modifiedCount) this.log.log(`llm_calls: cleared raw bodies of ${r.modifiedCount} calls older than ${RAW_DAYS} days`);
@@ -107,31 +108,17 @@ function oid(v: unknown): Types.ObjectId | null {
   return Types.ObjectId.isValid(s) && s.length === 24 ? new Types.ObjectId(s) : null;
 }
 
-const num = (name: string, fallback: number) => {
-  const v = process.env[name]?.trim();
-  return v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : fallback;
-};
-
 /**
  * USD per million tokens, from .env. Gemini defaults are the published gemini-2.5-flash rates
  * (check Google's price page). The gateway has no public price: 0 until LLM_PRICE_GATEWAY_* is set.
  */
 export function ratesFor(provider: string): Rates {
-  const usdInr = num('USD_INR', 85);
+  const { usdInr, gemini, gateway } = config.prices;
   if (provider === 'gemini') {
-    const inputPerM = num('LLM_PRICE_GEMINI_INPUT_PER_M', 0.3);
-    return {
-      inputPerM,
-      audioInputPerM: num('LLM_PRICE_GEMINI_AUDIO_PER_M', 1.0),
-      cachedPerM: num('LLM_PRICE_GEMINI_CACHED_PER_M', 0.03),
-      outputPerM: num('LLM_PRICE_GEMINI_OUTPUT_PER_M', 2.5),
-      usdInr,
-      priced: true,
-    };
+    return { inputPerM: gemini.input, audioInputPerM: gemini.audio, cachedPerM: gemini.cached, outputPerM: gemini.output, usdInr, priced: true };
   }
-  const inputPerM = num('LLM_PRICE_GATEWAY_INPUT_PER_M', 0);
-  const outputPerM = num('LLM_PRICE_GATEWAY_OUTPUT_PER_M', 0);
-  return { inputPerM, audioInputPerM: inputPerM, cachedPerM: num('LLM_PRICE_GATEWAY_CACHED_PER_M', inputPerM), outputPerM, usdInr, priced: inputPerM > 0 || outputPerM > 0 };
+  const { input, output } = gateway;
+  return { inputPerM: input, audioInputPerM: input, cachedPerM: gateway.cached ?? input, outputPerM: output, usdInr, priced: input > 0 || output > 0 };
 }
 
 /** Thinking is billed as output. Cached input (the system prompt) is billed at the cached rate. */

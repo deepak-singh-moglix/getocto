@@ -6,6 +6,7 @@ import { GroupService } from '../../core/group.service';
 import { RouterService } from '../../flows/router.service';
 import { WhatsAppAdapter } from './whatsapp.adapter';
 import { ANY_COMPANY } from '../../core/tenancy';
+import { config } from '../../config';
 
 /** Meta webhook: GET for verification, POST for messages. Feeds the same RouterService as the web channel. */
 @Controller('whatsapp/webhook')
@@ -20,14 +21,14 @@ export class WhatsAppController {
 
   @Get()
   verify(@Query('hub.mode') mode: string, @Query('hub.verify_token') token: string, @Query('hub.challenge') challenge: string) {
-    if (mode === 'subscribe' && token && token === process.env.WA_VERIFY_TOKEN) return challenge;
+    if (mode === 'subscribe' && token && token === config.whatsapp.verifyToken) return challenge;
     throw new ForbiddenException();
   }
 
   @Post()
   @HttpCode(200)
   async receive(@Req() req: RawBodyRequest<Request>) {
-    const secret = process.env.WA_APP_SECRET;
+    const secret = config.whatsapp.appSecret;
     if (secret) {
       const sig = String(req.headers['x-hub-signature-256'] ?? '');
       const expected = 'sha256=' + createHmac('sha256', secret).update(req.rawBody ?? Buffer.alloc(0)).digest('hex');

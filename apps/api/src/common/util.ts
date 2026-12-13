@@ -1,24 +1,6 @@
-import { existsSync, readFileSync } from 'fs';
-import { dirname, join } from 'path';
+import { config } from '../config';
 
-/** Walks up from this file until it finds the monorepo root (package.json with workspaces). */
-export function findRepoRoot(start = __dirname): string {
-  let dir = start;
-  for (let i = 0; i < 8; i++) {
-    const pkg = join(dir, 'package.json');
-    if (existsSync(pkg)) {
-      try {
-        if (JSON.parse(readFileSync(pkg, 'utf8')).workspaces) return dir;
-      } catch {
-        /* ignore */
-      }
-    }
-    const up = dirname(dir);
-    if (up === dir) break;
-    dir = up;
-  }
-  return process.cwd();
-}
+export { findRepoRoot } from './repo-root';
 
 export const IST_TZ = 'Asia/Kolkata';
 const IST_OFFSET_MIN = 330;
@@ -157,7 +139,7 @@ export function rememberOrigin(req: { headers: Record<string, any> }) {
 
 /** Base URL for links sent on WhatsApp: PUBLIC_URL, else the last public origin seen. */
 export function publicUrl(): string {
-  return (process.env.PUBLIC_URL?.trim() || lastOrigin || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '');
+  return (config.publicUrl || lastOrigin || `http://localhost:${config.port}`).replace(/\/$/, '');
 }
 
 /** "200 bags Ultratech Cement, 2 ton Sariya" */

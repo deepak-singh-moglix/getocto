@@ -1,6 +1,7 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { normalizePhone } from '../common/util';
+import { config } from '../config';
 
 export type Session = { kind: 'admin'; sub: string; exp: number } | { kind: 'user'; sub: string; phone: string; exp: number; via?: string };
 
@@ -14,14 +15,13 @@ const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url');
 export class AuthService {
   private readonly log = new Logger(AuthService.name);
   private readonly secret: string;
-  private readonly adminUser = process.env.ADMIN_USERNAME || 'admin';
+  private readonly adminUser = config.auth.adminUsername;
   private readonly adminPass: string;
 
   constructor() {
-    this.secret = process.env.AUTH_SECRET || randomBytes(32).toString('hex');
-    if (!process.env.AUTH_SECRET) this.log.warn('AUTH_SECRET not set: using a random one, sessions end on restart');
-    this.adminPass = process.env.ADMIN_PASSWORD || '';
-    if (!this.adminPass) this.log.warn('ADMIN_PASSWORD not set: admin login is disabled');
+    // Missing AUTH_SECRET / ADMIN_PASSWORD are reported once at startup (config.ts).
+    this.secret = config.auth.secret || randomBytes(32).toString('hex');
+    this.adminPass = config.auth.adminPassword;
   }
 
   sign(s: { kind: 'admin'; sub: string } | { kind: 'user'; sub: string; phone: string; via?: string }, ttlHours: number): string {

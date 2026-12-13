@@ -13,6 +13,7 @@ import { ReportService } from '../flows/report.service';
 import { JobName, SchedulerService } from '../flows/scheduler.service';
 import { Alert, DailyProgress, LedgerEntry, MaterialReceipt, Payee, UpiPayment } from '../schemas';
 import { ANY_COMPANY } from '../core/tenancy';
+import { config } from '../config';
 
 /**
  * Admin console endpoints (admin login required). Seed/reset are also blocked in
@@ -40,12 +41,12 @@ export class DevController {
   ) {}
 
   private destructiveGuard() {
-    if (process.env.NODE_ENV === 'production' && process.env.DEV_TOOLS !== 'true') throw new BadRequestException('dev tools disabled');
+    if (config.isProd && !config.devTools) throw new BadRequestException('dev tools disabled');
   }
 
   @Get('info')
   info() {
-    return { aiEngine: this.ai.engineName, aiReadsImages: this.ai.readsImages, whatsapp: !!(process.env.WA_PHONE_NUMBER_ID && process.env.WA_ACCESS_TOKEN), today: istDateKey() };
+    return { aiEngine: this.ai.engineName, aiReadsImages: this.ai.readsImages, whatsapp: !!(config.whatsapp.phoneNumberId && config.whatsapp.accessToken), today: istDateKey() };
   }
 
   /** Everyone the simulator can "be": owners, supervisors, dealers, plus anyone who messaged. */

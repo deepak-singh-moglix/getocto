@@ -1,5 +1,6 @@
 import './env';
 import 'reflect-metadata';
+import { config, configProblems, configSummary } from './config';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
@@ -12,6 +13,15 @@ import { accessLog, createLoggers, WinstonNestLogger } from './common/logger';
 async function bootstrap() {
   const logs = createLoggers();
   const logger = new WinstonNestLogger(logs.app);
+  // Settings first: a wrong value stops here with every problem listed, before anything starts.
+  const problems = configProblems();
+  for (const w of problems.warnings) logs.app.warn(w, { context: 'Config' });
+  if (problems.errors.length) {
+    logs.app.error(`Settings in ${problems.file} need fixing:\n  - ${problems.errors.join('\n  - ')}`, { context: 'Config' });
+    setTimeout(() => process.exit(1), 300);
+    return;
+  }
+  logs.app.info(configSummary(), { context: 'Config' });
   // Log a crash, then exit so systemd starts a clean process (half-broken state is worse than a restart).
   const crash = (what: string) => (e: any) => {
     logs.app.error(`${what}: ${e?.message ?? e}`, { context: 'Process', stack: e?.stack });
@@ -33,7 +43,7 @@ async function bootstrap() {
   // One process: the API (/api), the pre-rendered website, and the web apps.
   app.use(compression());
   app.use(siteMiddleware(join(findRepoRoot(), 'apps/web/dist/web')));
-  const port = Number(process.env.PORT || 3000);
+  const port = config.port;
   await app.listen(port);
   Logger.log(logs.dir ? `Logs: ${logs.dir} (app.log, error.log, access.log; rotated daily, old days gzipped)` : 'Logs: console only', 'Bootstrap');
   Logger.log(`OCTO running on http://localhost:${port}  (website at /, API at /api, admin at /admin, simulator at /login)`, 'Bootstrap');

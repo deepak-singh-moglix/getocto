@@ -9,6 +9,7 @@ import { ProgressFlow } from './progress.flow';
 import { SiteOpsFlow } from './site-ops.flow';
 import { ReportFlow } from './report.flow';
 import { UpiFlow } from './upi.flow';
+import { config } from '../config';
 
 export type JobName = 'progress-prompt' | 'daily-summary' | 'pending-upi' | 'haazri-prompt' | 'rental-nudge';
 
@@ -19,7 +20,7 @@ export type JobName = 'progress-prompt' | 'daily-summary' | 'pending-upi' | 'haa
 @Injectable()
 export class SchedulerService {
   private readonly log = new Logger(SchedulerService.name);
-  private readonly enabled = process.env.SCHEDULER_ENABLED !== 'false';
+  private readonly enabled = config.schedulerEnabled;
 
   constructor(
     private readonly dir: DirectoryService,

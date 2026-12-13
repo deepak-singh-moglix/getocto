@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { appendFileSync } from 'fs';
 import mongoose, { Query, Schema } from 'mongoose';
+import { config } from '../config';
 
 /**
  * One customer must never see another's data. Every query on a collection that belongs to a
@@ -18,11 +19,7 @@ export const ANY_COMPANY = { anyCompany: true } as const;
 type Mode = 'strict' | 'warn' | 'off' | 'report';
 const log = new Logger('Tenancy');
 
-function mode(): Mode {
-  const m = process.env.TENANT_GUARD?.trim();
-  if (m === 'strict' || m === 'warn' || m === 'off' || m === 'report') return m;
-  return process.env.NODE_ENV === 'production' ? 'warn' : 'strict';
-}
+const mode = (): Mode => config.tenantGuard.mode;
 
 const QUERY_OPS = ['find', 'findOne', 'countDocuments', 'distinct', 'updateOne', 'updateMany', 'deleteOne', 'deleteMany', 'findOneAndUpdate', 'findOneAndDelete', 'findOneAndReplace', 'replaceOne'] as const;
 
@@ -89,8 +86,8 @@ function violation(model: string, op: string, filter: unknown, at?: string) {
   const where = at ?? 'unknown';
   const msg = `${model}.${op} without companyId (${where}): ${safe(filter)}`;
   if (m === 'strict') throw new TenancyError(msg);
-  if (m === 'report' && process.env.TENANT_GUARD_REPORT) {
-    appendFileSync(process.env.TENANT_GUARD_REPORT, JSON.stringify({ model, op, where }) + '\n');
+  if (m === 'report' && config.tenantGuard.reportFile) {
+    appendFileSync(config.tenantGuard.reportFile, JSON.stringify({ model, op, where }) + '\n');
     return;
   }
   log.error(msg);

@@ -13,6 +13,7 @@ import { WebChannelController } from './channels/web/web.controller';
 import { WhatsAppAdapter } from './channels/whatsapp/whatsapp.adapter';
 import { WhatsAppController } from './channels/whatsapp/whatsapp.controller';
 import { findRepoRoot } from './common/util';
+import { config } from './config';
 import { DirectoryService } from './core/directory.service';
 import { EventsService } from './core/events.service';
 import { GroupService } from './core/group.service';
@@ -77,7 +78,7 @@ const FLOW_HANDLER_CLASSES = [
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, envFilePath: [join(ROOT, '.env')] }),
-    MongooseModule.forRootAsync({ useFactory: () => ({ uri: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/octo' }) }),
+    MongooseModule.forRootAsync({ useFactory: () => ({ uri: config.mongoUri }) }),
     MongooseModule.forFeature(MODELS),
     ScheduleModule.forRoot(),
     // Single process: the built Angular app is served by Nest; /api stays with the controllers.

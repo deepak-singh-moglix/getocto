@@ -13,6 +13,10 @@ echo "== Install + build =="
 npm ci --no-audit --no-fund
 npm run build
 
+echo "== Check settings =="
+# Stops here (the running server stays up) if .env has a value OCTO would refuse.
+node apps/api/dist/config.js
+
 echo "== Restart =="
 sudo systemctl restart octo
 sleep 4

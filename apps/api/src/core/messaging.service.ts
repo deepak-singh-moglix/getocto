@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { ChannelAdapter, ChannelName, OutboundMessage } from '../channels/channel.types';
 import { ConversationState, MessageLog } from '../schemas';
 import { EventsService } from './events.service';
+import { config } from '../config';
 
 const WINDOW_MS = 24 * 3600 * 1000;
 
@@ -30,7 +31,7 @@ export class MessagingService {
 
   private async channelFor(phone: string): Promise<ChannelName> {
     const st = await this.states.findOne({ phone }, { channel: 1 }).lean();
-    return (st?.channel as ChannelName) || ((process.env.DEFAULT_CHANNEL as ChannelName) ?? 'web');
+    return (st?.channel as ChannelName) || config.defaultChannel;
   }
 
   async isWindowOpen(phone: string): Promise<boolean> {

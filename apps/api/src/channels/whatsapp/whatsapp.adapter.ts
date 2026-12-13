@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { GROUP_PREFIX, GroupService, isGroupKey } from '../../core/group.service';
 import { MediaService } from '../../core/media.service';
 import { ChannelAdapter, InboundMessage, OutboundMessage, SendContext } from '../channel.types';
+import { config } from '../../config';
 
 /** Group lifecycle webhook (`group_lifecycle_update`): the result of a create-group call. */
 export interface GroupEvent {
@@ -25,9 +26,9 @@ export interface GroupEvent {
 export class WhatsAppAdapter implements ChannelAdapter {
   readonly name = 'whatsapp' as const;
   private readonly log = new Logger(WhatsAppAdapter.name);
-  private readonly version = process.env.WA_GRAPH_VERSION || 'v23.0';
-  private readonly phoneId = process.env.WA_PHONE_NUMBER_ID;
-  private readonly token = process.env.WA_ACCESS_TOKEN;
+  private readonly version = config.whatsapp.graphVersion;
+  private readonly phoneId = config.whatsapp.phoneNumberId;
+  private readonly token = config.whatsapp.accessToken;
   private readonly uploaded = new Map<string, string>(); // our media id → WA media id
 
   constructor(

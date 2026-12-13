@@ -11,7 +11,8 @@
     "test:llm-audit": "node test/llm-audit.mjs",
     "test:media-s3": "node test/media-s3.mjs",
     "test:routes": "node test/flow-routes.cjs",
-    "test:tenancy": "node test/tenancy.mjs"
+    "test:tenancy": "node test/tenancy.mjs",
+    "test:config": "node test/config.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",

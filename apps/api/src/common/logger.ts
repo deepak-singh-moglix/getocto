@@ -4,6 +4,7 @@ import { isAbsolute, join } from 'path';
 import { createLogger, format, Logger, transports } from 'winston';
 import DailyRotateFile from 'winston-daily-rotate-file';
 import { findRepoRoot } from './util';
+import { config } from '../config';
 
 /**
  * Logging with Winston. Files go to LOG_DIR (production: /var/log/getocto), one file per day,
@@ -19,7 +20,7 @@ const stamp = () => new Date().toLocaleString('sv-SE', { timeZone: IST }).replac
 
 /** Where log files go, or null to log to the console only. */
 export function logDir(): string | null {
-  const raw = process.env.LOG_DIR?.trim() || (process.env.NODE_ENV === 'production' ? '/var/log/getocto' : 'data/logs');
+  const raw = config.log.dir || (config.isProd ? '/var/log/getocto' : 'data/logs');
   if (!raw || raw === 'off') return null;
   const dir = isAbsolute(raw) ? raw : join(findRepoRoot(), raw);
   try {
@@ -74,7 +75,7 @@ export function createLoggers(opts: RotateOptions = {}) {
     ),
   });
   const app = createLogger({
-    level: process.env.LOG_LEVEL || 'info',
+    level: config.log.level,
     format: lineFormat,
     transports: dir ? [console, rotating(dir, 'app', keep.app, 'info', opts), rotating(dir, 'error', keep.error, 'warn', opts)] : [console],
   });

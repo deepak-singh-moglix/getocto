@@ -7,6 +7,7 @@ import type { Session } from '../auth/auth.service';
 import { MessagingService } from '../core/messaging.service';
 import { Company, Lead, LEAD_STATUSES, LeadActivity, LeadStatus, User } from '../schemas';
 import { ANY_COMPANY } from '../core/tenancy';
+import { config } from '../config';
 
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n) || null : null);
 const WINDOW_MS = 60 * 60_000;
@@ -174,7 +175,7 @@ export class LeadsController {
   }
 
   private async notify(l: Lead) {
-    const to = (process.env.LEADS_NOTIFY_PHONE ?? '')
+    const to = (config.leadsNotifyPhone ?? '')
       .split(',')
       .map((p) => p.replace(/\D/g, ''))
       .filter((p) => p.length >= 10)

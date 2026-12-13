@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { existsSync, readFileSync, statSync } from 'fs';
 import { join, normalize, sep } from 'path';
+import { config } from '../config';
 
 /**
  * Serves the Angular build from the same process as the API:
@@ -126,8 +127,7 @@ export function siteMiddleware(dist: string) {
 
 /** Canonical origin for links in pages: PUBLIC_URL (the real domain), else the request's own. */
 export function siteOrigin(req: Request): string {
-  const env = process.env.PUBLIC_URL?.trim().replace(/\/$/, '');
-  if (env) return env;
+  if (config.publicUrl) return config.publicUrl;
   const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? 'localhost');
   const proto = String(req.headers['x-forwarded-proto'] ?? (req.secure ? 'https' : 'http')).split(',')[0];
   return `${proto}://${host}`;
@@ -135,7 +135,7 @@ export function siteOrigin(req: Request): string {
 
 /** "Chat on WhatsApp" target: OCTO's WhatsApp number (SITE_WHATSAPP), else the contact page. */
 export function waLink(): string {
-  const n = (process.env.SITE_WHATSAPP ?? '').replace(/\D/g, '');
+  const n = (config.siteWhatsapp ?? '').replace(/\D/g, '');
   if (n.length < 10) return '/contact';
   const num = n.length === 10 ? `91${n}` : n;
   return `https://wa.me/${num}?text=${encodeURIComponent('Hi OCTO, I want a demo for my construction sites.')}`;

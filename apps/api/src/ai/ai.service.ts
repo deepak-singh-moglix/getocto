@@ -1,14 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Interpretation } from '../common/types';
+import { config } from '../config';
 import { AiContext, AiEngine, AiInput, LlmTrace } from './ai.types';
 import { LlmAuditService } from './llm-audit.service';
 import { GeminiEngine } from './gemini.engine';
 import { HeuristicEngine } from './heuristic.engine';
 import { OpenAICompatEngine } from './openai-compat.engine';
 
-const DEFAULT_BASE_URL = 'https://os.vanikedge.ai/gateway/v1';
-const DEFAULT_MODEL = 'qwen3.8-27b-fp8';
-const DEFAULT_GEMINI = 'gemini-2.5-flash';
 
 /**
  * Which model reads which message:
@@ -25,25 +23,9 @@ export class AiService {
   private readonly gemini: GeminiEngine | null;
 
   constructor(private readonly audit: LlmAuditService) {
-    const apiKey = process.env.LLM_API_KEY?.trim();
-    this.llm = apiKey
-      ? new OpenAICompatEngine({
-        baseUrl: process.env.LLM_BASE_URL?.trim() || DEFAULT_BASE_URL,
-        apiKey,
-        model: process.env.LLM_MODEL?.trim() || DEFAULT_MODEL,
-        vision: process.env.LLM_VISION === 'true',
-        timeoutMs: Number(process.env.LLM_TIMEOUT_MS || 30000),
-      })
-      : null;
-    const gKey = process.env.GEMINI_API_KEY?.trim();
-    this.gemini = gKey
-      ? new GeminiEngine({
-        apiKey: gKey,
-        model: process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI,
-        timeoutMs: Number(process.env.LLM_TIMEOUT_MS || 45000),
-        baseUrl: process.env.GEMINI_BASE_URL?.trim() || undefined,
-      })
-      : null;
+    const { llm, gemini } = config;
+    this.llm = llm.apiKey ? new OpenAICompatEngine({ baseUrl: llm.baseUrl, apiKey: llm.apiKey, model: llm.model, vision: llm.vision, timeoutMs: llm.timeoutMs }) : null;
+    this.gemini = gemini.apiKey ? new GeminiEngine({ apiKey: gemini.apiKey, model: gemini.model, timeoutMs: gemini.timeoutMs, baseUrl: gemini.baseUrl ?? undefined }) : null;
     this.log.log(`AI engine: ${this.engineName}`);
   }
 
@@ -54,7 +36,7 @@ export class AiService {
 
   /** Whether photos are read by a model; otherwise they need a caption. */
   get readsImages(): boolean {
-    return !!this.gemini || (!!this.llm && process.env.LLM_VISION === 'true');
+    return !!this.gemini || (!!this.llm && config.llm.vision);
   }
 
   /** Whether WhatsApp voice notes are understood (the web simulator also sends a browser transcript). */

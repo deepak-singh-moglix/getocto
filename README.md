@@ -49,6 +49,13 @@ Chat routing (every intent, button and reply has exactly one handler; no databas
 Company isolation (two companies; forged buttons with the other's ids change nothing; own server on :3103,
 DB `octo_tenancytest`): `npm run test:tenancy -w @octo/api`.
 
+Settings check (bad values stop the server; a typo in `.env` names the real setting):
+`npm run test:config -w @octo/api`.
+
+**Settings rule:** every setting is read in `apps/api/src/config.ts` and nowhere else; code uses
+`config.x` (typed). A new setting goes there, with its default, and in `.env.example`. Check a `.env`
+without starting OCTO: `node apps/api/dist/config.js` (the deploy script does this before restarting).
+
 **Company data rule:** every query on a collection that belongs to a company must filter by `companyId`
 (or, for an aggregate, in its first `$match`). A query that reads across companies on purpose (platform
 admin, scheduler, "who is this phone number") says so with `.setOptions(ANY_COMPANY)` /

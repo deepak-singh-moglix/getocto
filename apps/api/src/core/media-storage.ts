@@ -2,6 +2,7 @@ import { GetObjectCommand, NoSuchKey, PutObjectCommand, S3Client } from '@aws-sd
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { Readable } from 'stream';
+import { Config, config } from '../config';
 
 /** The file is in neither S3 nor the local disk. */
 export class MediaMissingError extends Error {
@@ -109,21 +110,10 @@ export class S3Storage implements MediaStorage {
   }
 }
 
-/** MEDIA_STORAGE=s3 with MEDIA_S3_BUCKET → S3; otherwise local disk (MEDIA_DIR). */
-export function storageFromEnv(diskDir: string): MediaStorage {
+/** Storage from the media settings (config.media): S3 when MEDIA_STORAGE=s3, else local disk. */
+export function storageFromConfig(diskDir: string, m: Config['media'] = config.media): MediaStorage {
   const disk = new DiskStorage(diskDir);
-  const bucket = process.env.MEDIA_S3_BUCKET?.trim();
-  if (process.env.MEDIA_STORAGE?.trim() !== 's3') return disk;
-  if (!bucket) throw new Error('MEDIA_STORAGE=s3 needs MEDIA_S3_BUCKET');
-  let prefix = process.env.MEDIA_S3_PREFIX?.trim() ?? 'media/';
-  if (prefix && !prefix.endsWith('/')) prefix += '/';
-  return new S3Storage(
-    {
-      bucket,
-      region: process.env.MEDIA_S3_REGION?.trim() || process.env.AWS_REGION?.trim() || 'ap-south-1',
-      prefix,
-      endpoint: process.env.MEDIA_S3_ENDPOINT?.trim() || undefined,
-    },
-    disk,
-  );
+  if (m.storage !== 's3') return disk;
+  if (!m.s3.bucket) throw new Error('MEDIA_STORAGE=s3 needs MEDIA_S3_BUCKET');
+  return new S3Storage({ bucket: m.s3.bucket, region: m.s3.region, prefix: m.s3.prefix, endpoint: m.s3.endpoint ?? undefined }, disk);
 }

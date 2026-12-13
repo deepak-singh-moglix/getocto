@@ -7,7 +7,8 @@ import { resolve } from 'path';
 import sharp from 'sharp';
 import { findRepoRoot } from '../common/util';
 import { Media } from '../schemas';
-import { MediaMissingError, MediaStorage, storageFromEnv } from './media-storage';
+import { MediaMissingError, MediaStorage, storageFromConfig } from './media-storage';
+import { config } from '../config';
 import { ANY_COMPANY } from './tenancy';
 
 const EXT: Record<string, string> = {
@@ -34,7 +35,7 @@ export class MediaService {
   private readonly recent = new Map<string, Buffer>();
 
   constructor(@InjectModel('Media') private readonly media: Model<Media>) {
-    this.store = storageFromEnv(resolve(findRepoRoot(), process.env.MEDIA_DIR || 'data/media'));
+    this.store = storageFromConfig(resolve(findRepoRoot(), config.media.dir));
     this.log.log(`Media storage: ${this.store.where}`);
   }
 
