@@ -2,54 +2,13 @@ import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, Injectable, input, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { adminCtx } from '../../auth';
+import type { LeadStatus } from '@octo/shared';
+export type { CustomerRow, Lead, LeadActivity, LeadStatus } from '@octo/shared';
 
-/** OCTO team portal: shared API client, formatting and a tiny bar chart. */
-
-export type LeadStatus = 'NEW' | 'CONTACTED' | 'DEMO' | 'WON' | 'LOST';
 export const LEAD_STATUSES: LeadStatus[] = ['NEW', 'CONTACTED', 'DEMO', 'WON', 'LOST'];
 export const LEAD_LABEL: Record<LeadStatus, string> = { NEW: 'New', CONTACTED: 'Contacted', DEMO: 'Demo done', WON: 'Won', LOST: 'Lost' };
 export const LEAD_TONE: Record<LeadStatus, string> = { NEW: 'info', CONTACTED: 'primary', DEMO: 'warn', WON: 'success', LOST: '' };
 
-export interface LeadActivity {
-  at: string;
-  kind: 'CREATED' | 'NOTE' | 'CALL' | 'STATUS' | 'FOLLOW_UP' | 'CONVERTED';
-  text: string;
-  by: string;
-}
-export interface Lead {
-  _id: string;
-  name: string;
-  phone: string;
-  company?: string | null;
-  city?: string | null;
-  sites?: string | null;
-  role?: string | null;
-  message?: string | null;
-  source?: string | null;
-  utm?: Record<string, string>;
-  status: LeadStatus;
-  followUpAt?: string | null;
-  companyId?: string | null;
-  activity: LeadActivity[];
-  createdAt: string;
-  updatedAt: string;
-}
-export interface CustomerRow {
-  id: string;
-  name: string;
-  owner: { name: string; phone: string } | null;
-  sites: number;
-  supervisors: number;
-  dealers: number;
-  trades: number;
-  lastActive: string | null;
-  messages7d: number;
-  spendMonth: number;
-  spendAll: number;
-  openAlerts: number;
-  fromLead: boolean;
-  createdAt: string;
-}
 
 @Injectable({ providedIn: 'root' })
 export class AdminApi {

@@ -3,6 +3,8 @@ import { AiService } from '../ai/ai.service';
 import { DirectoryService } from '../core/directory.service';
 import { AdminGuard, Sess, SessionGuard } from './auth.guards';
 import { AuthService, Session } from './auth.service';
+import type { Me, PhoneLogin, TokenResponse } from '@octo/shared';
+import { Wire } from '../common/wire';
 
 @Controller('auth')
 export class AuthController {
@@ -14,14 +16,14 @@ export class AuthController {
 
   @Post('admin/login')
   @HttpCode(200)
-  adminLogin(@Body() body: { username: string; password: string }) {
+  async adminLogin(@Body() body: { username: string; password: string }): Promise<Wire<TokenResponse>> {
     return this.auth.adminLogin(body?.username, body?.password);
   }
 
   /** Simulator login: any valid mobile number. Unknown numbers land in owner onboarding. */
   @Post('phone/login')
   @HttpCode(200)
-  phoneLogin(@Body() body: { phone: string }) {
+  async phoneLogin(@Body() body: { phone: string }): Promise<Wire<PhoneLogin>> {
     return this.auth.phoneLogin(body?.phone);
   }
 
@@ -29,16 +31,16 @@ export class AuthController {
   @Post('impersonate')
   @HttpCode(200)
   @UseGuards(AdminGuard)
-  impersonate(@Body() body: { phone: string }) {
+  async impersonate(@Body() body: { phone: string }): Promise<Wire<TokenResponse>> {
     return this.auth.phoneLogin(body?.phone, 'admin');
   }
 
   @Get('me')
   @UseGuards(SessionGuard)
-  async me(@Sess() s: Session) {
-    if (s.kind === 'admin') return { kind: 'admin', username: s.sub };
+  async me(@Sess() s: Session): Promise<Wire<Me>> {
+    if (s.kind === 'admin') return { kind: 'admin' as const, username: s.sub };
     const actor = await this.dir.resolve(s.phone);
-    const base = { kind: 'user', phone: s.phone, via: s.via ?? 'phone', aiEngine: this.ai.engineName, aiReadsImages: this.ai.readsImages };
+    const base = { kind: 'user' as const, phone: s.phone, via: s.via ?? 'phone', aiEngine: this.ai.engineName, aiReadsImages: this.ai.readsImages };
     if (actor.kind === 'user')
       return { ...base, name: actor.user.name, role: actor.user.role, company: actor.company.name, sites: actor.sites.map((x) => x.name) };
     if (actor.kind === 'trade') return { ...base, name: actor.trade.name, role: 'TRADE', company: actor.company.name, sites: actor.sites.map((x) => x.name) };

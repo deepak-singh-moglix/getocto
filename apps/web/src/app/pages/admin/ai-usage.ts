@@ -3,82 +3,8 @@ import { JsonPipe } from '@angular/common';
 import { Icon } from '../../ui/icon';
 import { downloadCsv } from '../../ui/ui.service';
 import { AdminApi, ago, Bars, compactInr } from './biz';
+import type { AiCallDetail as CallDetail, AiCallPage as Page, AiCallRow as CallRow, AiCost as Cost, AiSums as Sums, AiTokenUsage as Usage, AiUsageSummary as Summary } from '@octo/shared';
 
-interface Sums {
-  calls: number;
-  errors: number;
-  inputTokens: number;
-  audioTokens: number;
-  outputTokens: number;
-  thinkingTokens: number;
-  totalTokens: number;
-  costUsd: number;
-  costInr: number;
-  unpriced: number;
-  avgLatencyMs: number;
-}
-interface Usage {
-  inputTokens: number;
-  inputByType: { text: number; audio: number; image: number };
-  cachedTokens: number;
-  outputTokens: number;
-  thinkingTokens: number;
-  totalTokens: number;
-}
-interface Cost {
-  input: number;
-  output: number;
-  total: number;
-  totalInr: number;
-  priced: boolean;
-  rates: { inputPerM: number; audioInputPerM: number; cachedPerM: number; outputPerM: number; usdInr: number };
-}
-interface CallRow {
-  _id: string;
-  createdAt: string;
-  provider: string;
-  model: string;
-  inputKind: 'voice' | 'image' | 'text';
-  purpose: string;
-  hint?: string | null;
-  attempt: number;
-  status: 'ok' | 'error';
-  error?: string | null;
-  latencyMs: number;
-  who: { companyId?: string; phone?: string; role?: string };
-  company?: string | null;
-  input?: { text?: string | null };
-  usage?: Usage | null;
-  cost?: Cost | null;
-}
-interface CallDetail extends CallRow {
-  site?: string | null;
-  httpStatus?: number | null;
-  systemPrompt?: string | null;
-  input: { promptVersion: string; userPrompt: string; text?: string | null; media: { kind: string; mimeType: string; bytes: number }[]; params: unknown };
-  output: { text?: string | null; parsed?: unknown; finishReason?: string | null };
-  raw?: { request: unknown; response: unknown } | null;
-}
-interface Summary {
-  days: string;
-  allTime: Sums;
-  month: Sums;
-  today: Sums;
-  period: Sums & { perCallUsd: number; perCallInr: number };
-  byModel: (Sums & { provider: string; model: string; perCallUsd: number })[];
-  byKind: (Sums & { kind: string; perCallUsd: number })[];
-  byPurpose: (Sums & { purpose: string })[];
-  byCompany: (Sums & { companyId: string | null; company: string })[];
-  byDay: { day: string; calls: number; costUsd: number; costInr: number; totalTokens: number }[];
-  top: CallRow[];
-  rates: Cost['rates'] | null;
-}
-interface Page {
-  page: number;
-  size: number;
-  total: number;
-  items: CallRow[];
-}
 
 const KIND: Record<string, string> = { voice: 'Voice note', image: 'Photo', text: 'Text' };
 const PURPOSE: Record<string, string> = {

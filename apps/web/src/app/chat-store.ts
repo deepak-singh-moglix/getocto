@@ -4,35 +4,11 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Auth } from './auth';
 import { ChatMessage, LiveEvent, Role } from './models';
+import type { ChatList, ChatMe, ChatMe as Me, ChatSummary, GroupCreated, PhoneLogin, SendResult } from '@octo/shared';
+export type { ChatMe as Me, ChatSummary, GroupMember } from '@octo/shared';
 
-export interface Me {
-  kind: 'user';
-  phone: string;
-  name: string | null;
-  role: Role;
-  company: string;
-  sites: string[];
-  via: string;
-  aiEngine: string;
-  aiReadsImages: boolean;
-}
 
-export interface GroupMember {
-  phone: string;
-  name: string;
-  role: Role;
-}
 
-/** One row of the chat list: the 1:1 chat with OCTO or a group OCTO is in. */
-export interface ChatSummary {
-  key: string;
-  kind: 'direct' | 'group';
-  id?: string;
-  name: string;
-  site?: string | null;
-  members?: GroupMember[];
-  last: ChatMessage | null;
-}
 
 export interface OutgoingMessage {
   text?: string;
@@ -79,7 +55,7 @@ export class ChatStore {
   }
 
   async login(phone: string) {
-    const res = await firstValueFrom(this.http.post<{ token: string; phone: string }>('/api/auth/phone/login', { phone }));
+    const res = await firstValueFrom(this.http.post<PhoneLogin>('/api/auth/phone/login', { phone }));
     this.auth.userToken = res.token;
   }
 
@@ -92,11 +68,11 @@ export class ChatStore {
   }
 
   async refreshMe() {
-    this.me.set(await firstValueFrom(this.http.get<Me>('/api/auth/me')));
+    this.me.set(await firstValueFrom(this.http.get<ChatMe>('/api/auth/me')));
   }
 
   async loadChats() {
-    const res = await firstValueFrom(this.http.get<{ chats: ChatSummary[]; sites: { id: string; name: string }[] }>('/api/web/chats'));
+    const res = await firstValueFrom(this.http.get<ChatList>('/api/web/chats'));
     this.chats.set(res.chats);
     this.sites.set(res.sites);
   }
@@ -205,12 +181,12 @@ export class ChatStore {
       fd.set('longitude', String(msg.location.longitude));
     }
     if (msg.file) fd.set('file', msg.file, msg.filename ?? 'file');
-    const res = await firstValueFrom(this.http.post<{ accepted: boolean; message: ChatMessage }>('/api/web/messages', fd));
+    const res = await firstValueFrom(this.http.post<SendResult>('/api/web/messages', fd));
     if (res.message) this.onMessage(res.message);
   }
 
   async createGroup(name: string, siteId: string | null, members: string[]) {
-    const res = await firstValueFrom(this.http.post<{ id: string; key: string }>('/api/web/groups', { name, siteId, members }));
+    const res = await firstValueFrom(this.http.post<GroupCreated>('/api/web/groups', { name, siteId, members }));
     await this.loadChats();
     await this.open(res.key);
   }

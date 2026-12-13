@@ -2,24 +2,8 @@ import { Component, computed, effect, inject, OnInit, signal } from '@angular/co
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { fmtDay, inr, JOB, lakh, Portal, when } from './portal';
+import type { AlertRow, DealerAccount as Dealer, LabourGrid as Labour, LedgerRow as Row } from '@octo/shared';
 
-interface Row {
-  id: string;
-  at: string;
-  site: string;
-  kind: 'IMPREST' | 'EXPENSE';
-  mode: string;
-  category: string;
-  item: string;
-  qty?: number | null;
-  unit?: string | null;
-  amount: number;
-  paidTo?: string | null;
-  holder: string;
-  by: string;
-  mediaId: string | null;
-  personal: boolean;
-}
 
 /** The full ledger across sites with filters and totals. */
 @Component({
@@ -107,18 +91,6 @@ export class PortalMoney {
   }
 }
 
-interface Dealer {
-  id: string;
-  name: string;
-  phone: string | null;
-  billed: number;
-  paid: number;
-  due: number;
-  unpriced: number;
-  pending: number;
-  link: string | null;
-  rows: { at: string; kind: 'BILL' | 'PAYMENT'; what: string; site?: string; bill: number | null; paid: number; balance: number }[];
-}
 
 /** Dealer khata: billed, paid, due, with each dealer's statement and share link. */
 @Component({
@@ -198,12 +170,6 @@ export class PortalMaterials implements OnInit {
   }
 }
 
-interface Labour {
-  range: { from: string; to: string };
-  sites: { id: string; name: string }[];
-  grid: { day: string; bySite: Record<string, number | null> }[];
-  trades: { at: string; site: string; trade: string; type: string; kind: string; work?: string | null; amount?: number | null; paid?: number | null; status: string }[];
-}
 
 /** Haazri across sites (heads per day) and subcontractor work. */
 @Component({
@@ -295,11 +261,11 @@ export class PortalLabour {
 })
 export class PortalAlerts implements OnInit {
   readonly p = inject(Portal);
-  readonly rows = signal<{ id: string; kind: string; message: string; status: string; at: string }[] | null>(null);
+  readonly rows = signal<AlertRow[] | null>(null);
   readonly when = when;
 
   async ngOnInit() {
-    this.rows.set(await this.p.get('/alerts', false));
+    this.rows.set(await this.p.get<AlertRow[]>('/alerts', false));
   }
 
   label(k: string) {

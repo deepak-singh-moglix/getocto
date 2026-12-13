@@ -8,6 +8,8 @@ import { MessagingService } from '../core/messaging.service';
 import { Company, Lead, LEAD_STATUSES, LeadActivity, LeadStatus, User } from '../schemas';
 import { ANY_COMPANY } from '../core/tenancy';
 import { config } from '../config';
+import type { Lead as LeadDto } from '@octo/shared';
+import { Wire } from '../common/wire';
 
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n) || null : null);
 const WINDOW_MS = 60 * 60_000;
@@ -52,7 +54,7 @@ export class LeadsController {
 
   @Get('admin/leads')
   @UseGuards(AdminGuard)
-  list(@Query('status') status?: string) {
+  async list(@Query('status') status?: string): Promise<Wire<LeadDto[]>> {
     const q = status && LEAD_STATUSES.includes(status as LeadStatus) ? { status: status as LeadStatus } : {};
     return this.leads.find(q).sort({ createdAt: -1 }).limit(1000).lean();
   }
@@ -60,13 +62,13 @@ export class LeadsController {
   /** A lead the team heard about some other way (a call, a referral). */
   @Post('admin/leads')
   @UseGuards(AdminGuard)
-  async add(@Body() b: Record<string, unknown>, @Sess() s: Session) {
+  async add(@Body() b: Record<string, unknown>, @Sess() s: Session): Promise<Wire<LeadDto>> {
     return (await this.save(b, s.sub, clip(b?.source, 300) ?? 'Added by team')).toObject();
   }
 
   @Patch('admin/leads/:id')
   @UseGuards(AdminGuard)
-  async update(@Param('id') id: string, @Body() b: { status?: string; followUpAt?: string | null; note?: string }, @Sess() s: Session) {
+  async update(@Param('id') id: string, @Body() b: { status?: string; followUpAt?: string | null; note?: string }, @Sess() s: Session): Promise<Wire<LeadDto>> {
     const lead = await this.find(id);
     const add: LeadActivity[] = [];
     const $set: Partial<Lead> = {};
@@ -83,13 +85,13 @@ export class LeadsController {
       add.push(this.act('FOLLOW_UP', at ? `Follow up on ${at.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}` : 'Follow-up cleared', s));
     }
     if (typeof b?.note === 'string') $set.note = b.note.slice(0, 1000);
-    return this.leads.findByIdAndUpdate(lead._id, { $set, ...(add.length ? { $push: { activity: { $each: add } } } : {}) }, { new: true }).lean();
+    return this.found(await this.leads.findByIdAndUpdate(lead._id, { $set, ...(add.length ? { $push: { activity: { $each: add } } } : {}) }, { new: true }).lean());
   }
 
   /** Log a note or a call on the lead's timeline. A call on a new lead moves it to Contacted. */
   @Post('admin/leads/:id/activity')
   @UseGuards(AdminGuard)
-  async activity(@Param('id') id: string, @Body() b: { kind?: string; text?: string }, @Sess() s: Session) {
+  async activity(@Param('id') id: string, @Body() b: { kind?: string; text?: string }, @Sess() s: Session): Promise<Wire<LeadDto>> {
     const lead = await this.find(id);
     const kind = b?.kind === 'CALL' ? 'CALL' : 'NOTE';
     const text = clip(b?.text, 1000);
@@ -100,13 +102,13 @@ export class LeadsController {
       $set.status = 'CONTACTED';
       add.push(this.act('STATUS', 'New → Contacted', s));
     }
-    return this.leads.findByIdAndUpdate(lead._id, { $set, $push: { activity: { $each: add } } }, { new: true }).lean();
+    return this.found(await this.leads.findByIdAndUpdate(lead._id, { $set, $push: { activity: { $each: add } } }, { new: true }).lean());
   }
 
   /** Mark the lead Won and link it to the customer company it became. */
   @Post('admin/leads/:id/convert')
   @UseGuards(AdminGuard)
-  async convert(@Param('id') id: string, @Body() b: { companyId?: string }, @Sess() s: Session) {
+  async convert(@Param('id') id: string, @Body() b: { companyId?: string }, @Sess() s: Session): Promise<Wire<LeadDto>> {
     const lead = await this.find(id);
     let company: Company | null = null;
     if (b?.companyId) {
@@ -118,13 +120,15 @@ export class LeadsController {
       if (owner) company = await this.companies.findById(owner.companyId).lean();
     }
     if (!company) throw new NotFoundException('No customer found for this lead. Pick one.');
-    return this.leads
-      .findByIdAndUpdate(
-        lead._id,
-        { $set: { status: 'WON', companyId: company._id, followUpAt: null }, $push: { activity: this.act('CONVERTED', `Became customer: ${company.name}`, s) } },
-        { new: true },
-      )
-      .lean();
+    return this.found(
+      await this.leads
+        .findByIdAndUpdate(
+          lead._id,
+          { $set: { status: 'WON', companyId: company._id, followUpAt: null }, $push: { activity: this.act('CONVERTED', `Became customer: ${company.name}`, s) } },
+          { new: true },
+        )
+        .lean(),
+    );
   }
 
   private async save(b: Record<string, unknown>, by: string, source: string | null) {
@@ -151,6 +155,12 @@ export class LeadsController {
       utm,
       activity: [{ at: new Date(), kind: 'CREATED', text: by === 'Website form' ? 'Requested a demo on the website' : 'Added by the team', by }],
     });
+  }
+
+  /** A lead deleted between reading and saving it: 404, not a 200 with an empty body. */
+  private found<T>(lead: T | null): T {
+    if (!lead) throw new NotFoundException('Lead not found');
+    return lead;
   }
 
   private async find(id: string) {

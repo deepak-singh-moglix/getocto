@@ -1,30 +1,8 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { fmtDay, INDENT, inr, JOB, lakh, Portal, RECEIPT, Shares, Trend, when } from './portal';
+import type { SiteDetail as SiteData } from '@octo/shared';
 
-interface SiteData {
-  range: { from: string; to: string; days: number };
-  site: { id: string; name: string; supervisors: { name: string; phone: string }[] };
-  kpis: { spend: number; cash: number; upi: number; imprest: number; cashWithEngineers: number; deliveries: number; disputed: number; manDays: number; progressDays: number; photos: number };
-  categories: { label: string; amount: number }[];
-  trend: { day: string; total: number }[];
-  engineers: { engineer: string; given: number; spent: number; balance: number }[];
-  entries: { id: string; at: string; kind: string; mode: string; category: string; item: string; qty?: number | null; unit?: string | null; amount: number; paidTo?: string | null; by: string; mediaId: string | null; flags: string[] }[];
-  materials: {
-    received: { material: string; unit: string; qty: number; deliveries: number }[];
-    deliveries: { id: string; at: string; dealer: string; items: string; challan?: string | null; amount?: number | null; status: string; dispute?: string | null; by: string; mediaId: string | null }[];
-    indents: { number: number; at: string; items: string; dealer?: string | null; status: string; by: string }[];
-    transfers: { at: string; items: string; from: string; to: string; status: string; direction: 'in' | 'out' }[];
-    rentals: { item: string; qty: number; vendor?: string | null; perDay: number; days: number; accrued: number; returned: boolean }[];
-  };
-  labour: {
-    days: { date: string; heads: number; present: string[]; photos: string[]; by: string; located: boolean }[];
-    workers: { name: string; kind: string; rate: number; days: number }[];
-    trades: { at: string; trade: string; type: string; kind: string; work?: string | null; qty?: number | null; unit?: string | null; amount?: number | null; paid?: number | null; status: string; mediaId: string | null }[];
-  };
-  progress: { date: string; work: string[]; notes: string[]; mistri?: number | null; beldar?: number | null; other?: number | null; photos: string[]; by: string[] }[];
-  raBills: { number: number; from: string; to: string; claim: number; previous: number; mediaId: string | null; at: string }[];
-}
 type Tab = 'summary' | 'money' | 'material' | 'labour' | 'progress' | 'bills';
 
 /** One site in full: money, material, labour, subcontractors, daily progress and client bills. */

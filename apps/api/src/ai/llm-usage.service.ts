@@ -63,7 +63,7 @@ export class LlmUsageService {
       this.group(match, '$who.companyId'),
       this.group(match, { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: TZ } }, { _id: 1 }),
       this.calls
-        .find({ ...match, status: 'ok' }, { provider: 1, model: 1, inputKind: 1, purpose: 1, hint: 1, usage: 1, cost: 1, who: 1, createdAt: 1, 'input.text': 1, latencyMs: 1 })
+        .find({ ...match, status: 'ok' }, { provider: 1, model: 1, inputKind: 1, purpose: 1, hint: 1, usage: 1, cost: 1, who: 1, createdAt: 1, 'input.text': 1, latencyMs: 1, attempt: 1, status: 1, error: 1 })
         .sort({ 'cost.total': -1 })
         .limit(20)
         .lean(),

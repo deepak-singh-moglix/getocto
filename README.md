@@ -52,6 +52,12 @@ DB `octo_tenancytest`): `npm run test:tenancy -w @octo/api`.
 Settings check (bad values stop the server; a typo in `.env` names the real setting):
 `npm run test:config -w @octo/api`.
 
+**API ↔ web contract:** every JSON response has one type in `packages/shared` (`@octo/shared`, types
+only, nothing to build). The API states it on the handler (`Promise<Wire<Overview>>`; `Wire` lets ids and
+dates still be ObjectId/Date before JSON makes them strings) and the web app reads the same type. Rename
+or drop a field and both apps fail to compile until they agree. Check the shared files themselves:
+`npm run check -w @octo/shared`.
+
 **Settings rule:** every setting is read in `apps/api/src/config.ts` and nowhere else; code uses
 `config.x` (typed). A new setting goes there, with its default, and in `.env.example`. Check a `.env`
 without starting OCTO: `node apps/api/dist/config.js` (the deploy script does this before restarting).

@@ -1,36 +1,8 @@
 import { Component, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { inr, lakh, Portal, Shares, Trend } from './portal';
+import type { Overview, OverviewSite as SiteRow } from '@octo/shared';
 
-interface SiteRow {
-  id: string;
-  name: string;
-  spend: number;
-  cash: number;
-  upi: number;
-  entries: number;
-  imprest: number;
-  cashWithEngineers: number;
-  deliveries: number;
-  verified: number;
-  disputed: number;
-  pendingDealer: number;
-  manDays: number;
-  labourToday: number | null;
-  progressDays: number;
-  photos: number;
-  lastProgress: { date: string; work: string } | null;
-  categories: { label: string; amount: number }[];
-  flags: string[];
-}
-export interface Overview {
-  range: { from: string; to: string; days: number };
-  kpis: { spend: number; cash: number; upi: number; imprest: number; cashWithEngineers: number; deliveries: number; disputed: number; manDays: number; progressDays: number; avgPerDay: number };
-  sites: SiteRow[];
-  categories: { label: string; amount: number }[];
-  trend: { day: string; total: number; bySite: Record<string, number> }[];
-  attention: { kind: string; text: string; link?: string }[];
-}
 
 /** All sites side by side for the chosen dates, and what needs attention. */
 @Component({

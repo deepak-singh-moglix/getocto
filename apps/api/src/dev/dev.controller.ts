@@ -14,6 +14,8 @@ import { JobName, SchedulerService } from '../flows/scheduler.service';
 import { Alert, DailyProgress, LedgerEntry, MaterialReceipt, Payee, UpiPayment } from '../schemas';
 import { ANY_COMPANY } from '../core/tenancy';
 import { config } from '../config';
+import type { DevDirectory, DevInfo, Person, Role } from '@octo/shared';
+import { Wire } from '../common/wire';
 
 /**
  * Admin console endpoints (admin login required). Seed/reset are also blocked in
@@ -45,13 +47,13 @@ export class DevController {
   }
 
   @Get('info')
-  info() {
+  info(): Wire<DevInfo> {
     return { aiEngine: this.ai.engineName, aiReadsImages: this.ai.readsImages, whatsapp: !!(config.whatsapp.phoneNumberId && config.whatsapp.accessToken), today: istDateKey() };
   }
 
   /** Everyone the simulator can "be": owners, supervisors, dealers, plus anyone who messaged. */
   @Get('directory')
-  async directory() {
+  async directory(): Promise<Wire<DevDirectory>> {
     const [companies, users, dealers, sites, states, groups] = await Promise.all([
       this.dir.companies.find().lean(),
       this.dir.users.find().setOptions(ANY_COMPANY).lean(),
@@ -62,17 +64,17 @@ export class DevController {
     ]);
     const cname = (id: any) => companies.find((c) => String(c._id) === String(id))?.name ?? '';
     const sname = (ids: any[]) => sites.filter((s) => ids.some((i) => String(i) === String(s._id))).map((s) => s.name);
-    const people = [
+    const people: Wire<Person>[] = [
       ...users.map((u) => ({
         phone: u.phone,
         name: u.name,
-        role: u.role,
+        role: u.role as Role,
         company: cname(u.companyId),
         companyId: String(u.companyId),
         sites: u.role === 'OWNER' ? sites.filter((s) => String(s.companyId) === String(u.companyId)).map((s) => s.name) : sname(u.siteIds),
       })),
-      ...dealers.map((d) => ({ phone: d.phone!, name: d.name, role: 'DEALER', company: cname(d.companyId), companyId: String(d.companyId), sites: [] as string[] })),
-      ...(await this.dir.trades.find({ active: true }).setOptions(ANY_COMPANY).lean()).map((t) => ({ phone: t.phone, name: `${t.name} (${t.trade})`, role: 'TRADE', company: cname(t.companyId), companyId: String(t.companyId), sites: sname(t.siteIds) })),
+      ...dealers.map((d) => ({ phone: d.phone!, name: d.name, role: 'DEALER' as const, company: cname(d.companyId), companyId: String(d.companyId), sites: [] as string[] })),
+      ...(await this.dir.trades.find({ active: true }).setOptions(ANY_COMPANY).lean()).map((t) => ({ phone: t.phone, name: `${t.name} (${t.trade})`, role: 'TRADE' as const, company: cname(t.companyId), companyId: String(t.companyId), sites: sname(t.siteIds) })),
     ];
     const memberName = (phone: string) => users.find((u) => u.phone === phone)?.name ?? dealers.find((d) => d.phone === phone)?.name ?? `+${phone}`;
     for (const g of groups)
@@ -90,7 +92,7 @@ export class DevController {
       } as any);
     const seen = new Set(people.map((p) => p.phone));
     for (const s of states) if (!seen.has(s.phone)) people.push({ phone: s.phone, name: `+${s.phone}`, role: 'UNKNOWN', company: '', companyId: '', sites: [] });
-    const windows = Object.fromEntries(states.map((s) => [s.phone, s.lastInboundAt]));
+    const windows = Object.fromEntries(states.map((s) => [s.phone, s.lastInboundAt ?? null]));
     return { people, windows, companies: companies.map((c) => ({ id: String(c._id), name: c.name })) };
   }
 

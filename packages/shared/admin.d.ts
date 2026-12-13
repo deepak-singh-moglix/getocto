@@ -1,0 +1,196 @@
+/** Admin console: leads, customers, platform stats, AI usage. */
+
+export type LeadStatus = 'NEW' | 'CONTACTED' | 'DEMO' | 'WON' | 'LOST';
+
+export interface LeadActivity {
+  at: string;
+  kind: 'CREATED' | 'NOTE' | 'CALL' | 'STATUS' | 'FOLLOW_UP' | 'CONVERTED';
+  text: string;
+  by: string;
+}
+
+export interface Lead {
+  _id: string;
+  name: string;
+  phone: string;
+  company?: string | null;
+  city?: string | null;
+  sites?: string | null;
+  role?: string | null;
+  message?: string | null;
+  source?: string | null;
+  utm?: Record<string, string>;
+  status: LeadStatus;
+  followUpAt?: string | null;
+  companyId?: string | null;
+  activity: LeadActivity[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** GET /admin/customers — one company each. */
+export interface CustomerRow {
+  id: string;
+  name: string;
+  owner: { name: string; phone: string } | null;
+  sites: number;
+  supervisors: number;
+  dealers: number;
+  trades: number;
+  lastActive: string | null;
+  messages7d: number;
+  spendMonth: number;
+  spendAll: number;
+  openAlerts: number;
+  fromLead: boolean;
+  createdAt: string;
+}
+
+/** GET /admin/customers/:id */
+export interface Customer {
+  id: string;
+  name: string;
+  createdAt: string;
+  settings: { progressPromptAt: string; summaryAt: string };
+  owner: { name: string; phone: string } | null;
+  lead: { id: string; name: string; source?: string | null; createdAt: string } | null;
+  kpis: { sites: number; spendMonth: number; spendAll: number; cashWithEngineers: number; openAlerts: number; pendingUpi: number; toVerify: number };
+  usage: { lastActive: string | null; inbound7d: number; inbound30d: number; outbound30d: number; templates30d: number; days: { day: string; messages: number }[] };
+  sites: {
+    id: string;
+    name: string;
+    active: boolean;
+    supervisors: string[];
+    spendMonth: number;
+    spendAll: number;
+    topCategories: { label: string; amount: number }[];
+    cashWithEngineers: number;
+    deliveries: number;
+    disputed: number;
+    pendingDealer: number;
+    lastSpend: string | null;
+    lastProgress: string | null;
+    progressDays14: number;
+    labourToday: number | null;
+    lastHaazri: string | null;
+  }[];
+  people: { name: string; phone: string | null; role: string; lastActive: string | null; messages: number; sites?: string[] }[];
+  groups: { name: string; members: number; site: string | null }[];
+  alerts: { id: string; kind: string; message: string; status: string; at: string }[];
+  engineers: { engineer: string; site: string; given: number; spent: number; balance: number }[];
+}
+
+/** GET /admin/platform/stats */
+export interface PlatformStats {
+  generatedAt: string;
+  leads: {
+    total: number;
+    open: number;
+    thisWeek: number;
+    byStatus: Record<LeadStatus, number>;
+    dueToday: number;
+    conversion: number | null;
+    due: { id: string; name: string; company?: string | null; phone: string; status: LeadStatus; followUpAt: string }[];
+  };
+  customers: { companies: number; owners: number; supervisors: number; dealers: number; trades: number; sites: number; active7d: number; newThisMonth: number };
+  usage: { messagesToday: number; inbound7d: number; spendMonth: number; spendAll: number; openAlerts: number };
+  series: { week: string; leads: number; signups: number; messages: number }[];
+  quiet: { id: string; name: string; lastActive: string | null }[];
+  feed: { at: string; kind: string; text: string; link?: string }[];
+}
+
+/* ── AI usage ── */
+
+export interface AiSums {
+  calls: number;
+  errors: number;
+  inputTokens: number;
+  audioTokens: number;
+  outputTokens: number;
+  thinkingTokens: number;
+  totalTokens: number;
+  costUsd: number;
+  costInr: number;
+  unpriced: number;
+  avgLatencyMs: number;
+}
+
+export interface AiTokenUsage {
+  inputTokens: number;
+  inputByType: { text: number; audio: number; image: number };
+  cachedTokens: number;
+  outputTokens: number;
+  thinkingTokens: number;
+  totalTokens: number;
+}
+
+export interface AiRates {
+  inputPerM: number;
+  audioInputPerM: number;
+  cachedPerM: number;
+  outputPerM: number;
+  usdInr: number;
+}
+
+export interface AiCost {
+  currency?: 'USD';
+  input: number;
+  output: number;
+  total: number;
+  totalInr: number;
+  priced: boolean;
+  rates: AiRates;
+}
+
+export interface AiCallRow {
+  _id: string;
+  createdAt: string;
+  provider: string;
+  model: string;
+  inputKind: 'voice' | 'image' | 'text';
+  purpose: string;
+  hint?: string | null;
+  attempt: number;
+  status: 'ok' | 'error';
+  error?: string | null;
+  latencyMs: number;
+  who: { companyId?: string | null; phone?: string | null; role?: string | null; siteId?: string | null };
+  company?: string | null;
+  input?: { text?: string | null };
+  usage?: AiTokenUsage | null;
+  cost?: AiCost | null;
+}
+
+/** GET /admin/ai-calls/:id — one call with its prompt and answer. */
+export interface AiCallDetail extends AiCallRow {
+  site?: string | null;
+  httpStatus?: number | null;
+  systemPrompt?: string | null;
+  input: { promptVersion: string; userPrompt: string; text?: string | null; media: { kind: string; mimeType: string; bytes: number }[]; params: unknown };
+  output: { text?: string | null; parsed?: unknown; finishReason?: string | null };
+  raw?: { request: unknown; response: unknown } | null;
+}
+
+/** GET /admin/ai-usage */
+export interface AiUsageSummary {
+  days: string;
+  allTime: AiSums;
+  month: AiSums;
+  today: AiSums;
+  period: AiSums & { perCallUsd: number; perCallInr: number };
+  byModel: (AiSums & { provider: string; model: string; perCallUsd: number })[];
+  byKind: (AiSums & { kind: string; perCallUsd: number })[];
+  byPurpose: (AiSums & { purpose: string })[];
+  byCompany: (AiSums & { companyId: string | null; company: string })[];
+  byDay: { day: string; calls: number; costUsd: number; costInr: number; totalTokens: number }[];
+  top: AiCallRow[];
+  rates: AiRates | null;
+}
+
+/** GET /admin/ai-calls */
+export interface AiCallPage {
+  page: number;
+  size: number;
+  total: number;
+  items: AiCallRow[];
+}

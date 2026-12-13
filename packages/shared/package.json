@@ -1,0 +1,11 @@
+{
+  "name": "@octo/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "What the OCTO API sends and the web app reads: one set of types both import",
+  "types": "./index.d.ts",
+  "main": "./index.js",
+  "scripts": {
+    "check": "tsc -p tsconfig.json"
+  }
+}

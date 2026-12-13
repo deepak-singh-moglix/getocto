@@ -9,6 +9,7 @@ import { LedgerService } from '../core/ledger.service';
 import { periodRange } from '../flows/query.flow';
 import { Alert, Attendance, DailyProgress, Lead, LedgerEntry, MaterialReceipt, MessageLog, TradeJob, UpiPayment } from '../schemas';
 import { ANY_COMPANY } from '../core/tenancy';
+import type { LeadStatus } from '@octo/shared';
 
 const DAY = 86_400_000;
 const QUIET_DAYS = 3;
@@ -115,7 +116,7 @@ export class PlatformService {
       this.alerts.countDocuments({ status: 'OPEN' }).setOptions(ANY_COMPANY),
     ]);
 
-    const byStatus = { NEW: 0, CONTACTED: 0, DEMO: 0, WON: 0, LOST: 0 } as Record<string, number>;
+    const byStatus: Record<LeadStatus, number> = { NEW: 0, CONTACTED: 0, DEMO: 0, WON: 0, LOST: 0 };
     for (const l of leads) byStatus[l.status] = (byStatus[l.status] ?? 0) + 1;
     const open = (l: Lead) => l.status !== 'WON' && l.status !== 'LOST';
     const due = leads.filter((l) => open(l) && l.followUpAt && l.followUpAt < today.end);
@@ -161,7 +162,7 @@ export class PlatformService {
         byStatus,
         dueToday: due.length,
         conversion: closed ? Math.round((byStatus.WON / leads.length) * 100) : null,
-        due: due.sort((a, b) => +a.followUpAt! - +b.followUpAt!).slice(0, 8).map((l) => ({ id: idStr(l._id), name: l.name, company: l.company, phone: l.phone, status: l.status, followUpAt: l.followUpAt })),
+        due: due.sort((a, b) => +a.followUpAt! - +b.followUpAt!).slice(0, 8).map((l) => ({ id: idStr(l._id), name: l.name, company: l.company, phone: l.phone, status: l.status, followUpAt: l.followUpAt! })),
       },
       customers: {
         companies: companies.length,
@@ -319,7 +320,7 @@ export class PlatformService {
         ...trades.map((t) => person(t, t.trade || 'Subcon')),
       ],
       groups: groups.map((g) => ({ name: g.name, members: g.members.length, site: sites.find((s) => idStr(s._id) === idStr(g.siteId))?.name ?? null })),
-      alerts: alerts.map((x) => ({ id: idStr(x._id), kind: x.kind, message: x.message.replace(/\*/g, ''), status: x.status, at: x.createdAt })),
+      alerts: alerts.map((x) => ({ id: idStr(x._id), kind: x.kind, message: x.message.replace(/\*/g, ''), status: x.status ?? 'OPEN', at: x.createdAt })),
       engineers: wallets.map((w: any) => ({ engineer: uname(w.holderId), site: sites.find((s) => idStr(s._id) === idStr(w.siteId))?.name ?? '—', given: w.given, spent: w.spent, balance: w.balance })),
     };
   }

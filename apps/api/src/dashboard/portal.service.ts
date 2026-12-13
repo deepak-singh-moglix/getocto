@@ -271,11 +271,11 @@ export class PortalService {
           mediaId: x.mediaIds[0] ? idStr(x.mediaIds[0]) : null,
         })),
         indents: indents.map((i) => ({ number: i.number, at: i.createdAt, items: itemsText(i), dealer: i.dealerName, status: i.status, by: who(i.requestedBy) })),
-        transfers: transfers.map((t) => ({ at: t.createdAt, items: itemsText(t), from: siteName(t.fromSiteId), to: siteName(t.toSiteId), status: t.status, direction: idStr(t.toSiteId) === siteId ? 'in' : 'out' })),
+        transfers: transfers.map((t) => ({ at: t.createdAt, items: itemsText(t), from: siteName(t.fromSiteId), to: siteName(t.toSiteId), status: t.status, direction: idStr(t.toSiteId) === siteId ? ('in' as const) : ('out' as const) })),
         rentals: rentals.map((x) => ({ item: x.item, qty: x.qty, vendor: x.vendor, perDay: x.qty * x.ratePerDay, days: rentDays(x), accrued: rentAccrued(x), returned: !!x.returnedAt })),
       },
       labour: {
-        days: att.map((a) => ({ date: a.dateKey, heads: heads(a), present: a.present.map((p) => workers.find((w) => idStr(w._id) === idStr(p))?.name).filter(Boolean), photos: a.mediaIds.map(idStr), by: who(a.reportedBy), located: !!a.location })),
+        days: att.map((a) => ({ date: a.dateKey, heads: heads(a), present: a.present.map((p) => workers.find((w) => idStr(w._id) === idStr(p))?.name).filter((n): n is string => !!n), photos: a.mediaIds.map(idStr), by: who(a.reportedBy), located: !!a.location })),
         workers: workers.map((w) => ({ name: w.name, kind: w.kind, rate: w.dailyRate, days: att.filter((a) => a.present.some((p) => idStr(p) === idStr(w._id))).length })),
         trades: jobs.map((j) => ({
           at: j.createdAt,

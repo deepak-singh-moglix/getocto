@@ -3,24 +3,8 @@ import { Router, RouterLink } from '@angular/router';
 import { Icon } from '../../ui/icon';
 import { inr } from '../../ui/ui.service';
 import { AdminApi, ago, Bars, compactInr, LEAD_LABEL, LEAD_STATUSES, LEAD_TONE, LeadStatus, shortDate } from './biz';
+import type { PlatformStats as Stats } from '@octo/shared';
 
-interface Stats {
-  generatedAt: string;
-  leads: {
-    total: number;
-    open: number;
-    thisWeek: number;
-    byStatus: Record<LeadStatus, number>;
-    dueToday: number;
-    conversion: number | null;
-    due: { id: string; name: string; company?: string | null; phone: string; status: LeadStatus; followUpAt: string }[];
-  };
-  customers: { companies: number; owners: number; supervisors: number; dealers: number; trades: number; sites: number; active7d: number; newThisMonth: number };
-  usage: { messagesToday: number; inbound7d: number; spendMonth: number; spendAll: number; openAlerts: number };
-  series: { week: string; leads: number; signups: number; messages: number }[];
-  quiet: { id: string; name: string; lastActive: string | null }[];
-  feed: { at: string; kind: string; text: string; link?: string }[];
-}
 
 /** OCTO team home: pipeline, customers, usage and what changed recently. */
 @Component({

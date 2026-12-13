@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Auth } from '../auth';
 import { Icon } from '../ui/icon';
+import type { TokenResponse } from '@octo/shared';
 
 @Component({
   selector: 'octo-admin-login',
@@ -161,7 +162,7 @@ export class AdminLogin {
     this.error.set('');
     this.busy.set(true);
     try {
-      const r = await firstValueFrom(this.http.post<{ token: string }>('/api/auth/admin/login', { username: this.username, password: this.password }));
+      const r = await firstValueFrom(this.http.post<TokenResponse>('/api/auth/admin/login', { username: this.username, password: this.password }));
       this.auth.adminToken = r.token;
       await this.router.navigateByUrl('/admin');
     } catch (e: any) {

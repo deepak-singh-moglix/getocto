@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { adminCtx, Auth } from './auth';
 import { ChatMessage, DevInfo, LiveEvent, Person } from './models';
+import type { DevDirectory } from '@octo/shared';
 
 const ACTIVE_KEY = 'octo.admin.activePhone';
 
@@ -158,7 +159,7 @@ export class Store {
   }
 
   async loadDirectory() {
-    const d = await this.get<{ people: Person[]; windows: Record<string, string | null>; companies: { id: string; name: string }[] }>('/api/admin/directory');
+    const d = await this.get<DevDirectory>('/api/admin/directory');
     const order = { OWNER: 0, SUPERVISOR: 1, TRADE: 2, GROUP: 3, DEALER: 4, UNKNOWN: 5 } as const;
     this.people.set(d.people.sort((a, b) => a.company.localeCompare(b.company) || order[a.role] - order[b.role] || a.name.localeCompare(b.name)));
     this.windows.set(d.windows);

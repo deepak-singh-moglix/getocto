@@ -33,6 +33,8 @@ import { MediaService } from '../../core/media.service';
 import { RouterService } from '../../flows/router.service';
 import { MessageLog } from '../../schemas';
 import { InboundMessage } from '../channel.types';
+import type { ChatList, ChatMessage, GroupCreated, SendResult } from '@octo/shared';
+import { Wire } from '../../common/wire';
 
 /**
  * HTTP face of the web channel. A user session can only send as, read, stream and download
@@ -60,7 +62,7 @@ export class WebChannelController {
 
   /** The chat list: the 1:1 chat with OCTO plus every group this phone is in. */
   @Get('web/chats')
-  async chats(@Sess() s: Session) {
+  async chats(@Sess() s: Session): Promise<Wire<ChatList>> {
     if (s.kind !== 'user') throw new ForbiddenException();
     const groups = await this.groups.forPhone(s.phone);
     const phones = [...new Set(groups.flatMap((g) => g.members))];
@@ -74,7 +76,7 @@ export class WebChannelController {
       const u = users.find((x) => x.phone === phone);
       if (u) return { phone, name: u.name, role: u.role };
       const d = dealers.find((x) => x.phone === phone);
-      return d ? { phone, name: d.name, role: 'DEALER' } : { phone, name: `+${phone}`, role: 'UNKNOWN' };
+      return d ? { phone, name: d.name, role: 'DEALER' as const } : { phone, name: `+${phone}`, role: 'UNKNOWN' as const };
     };
     const lasts = await this.logs
       .aggregate([{ $match: { phone: { $in: [s.phone, ...groups.map(groupKey)] } } }, { $sort: { createdAt: -1 } }, { $group: { _id: '$phone', m: { $first: '$$ROOT' } } }])
@@ -84,10 +86,10 @@ export class WebChannelController {
       sites: sites.map((x) => ({ id: String(x._id), name: x.name })),
       canCreateGroups: actor.kind === 'user',
       chats: [
-        { key: s.phone, kind: 'direct', name: 'OCTO', last: last(s.phone) },
+        { key: s.phone, kind: 'direct' as const, name: 'OCTO', last: last(s.phone) },
         ...groups.map((g) => ({
           key: groupKey(g),
-          kind: 'group',
+          kind: 'group' as const,
           id: String(g._id),
           name: g.name,
           site: allSites.find((x) => String(x._id) === String(g.siteId))?.name ?? null,
@@ -101,7 +103,7 @@ export class WebChannelController {
 
   /** Creates a group with OCTO in it. The creator must be a registered owner/engineer. */
   @Post('web/groups')
-  async createGroup(@Sess() s: Session, @Body() body: { name?: string; siteId?: string; members?: string[] }) {
+  async createGroup(@Sess() s: Session, @Body() body: { name?: string; siteId?: string; members?: string[] }): Promise<Wire<GroupCreated>> {
     if (s.kind !== 'user') throw new ForbiddenException();
     const actor = await this.dir.resolve(s.phone);
     if (actor.kind !== 'user') throw new ForbiddenException('Pehle OCTO par register karein');
@@ -145,7 +147,7 @@ export class WebChannelController {
 
   @Post('web/messages')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 16 * 1024 * 1024 } }))
-  async inbound(@Sess() s: Session, @Body() body: Record<string, string>, @UploadedFile() file?: Express.Multer.File) {
+  async inbound(@Sess() s: Session, @Body() body: Record<string, string>, @UploadedFile() file?: Express.Multer.File): Promise<Wire<SendResult>> {
     if (s.kind !== 'user') throw new ForbiddenException('Log in with a phone number to chat');
     const from = s.phone;
     if (!body.text && !file && !body.interactiveId && !body.contactPhone && !body.latitude) throw new BadRequestException('empty message');
@@ -172,7 +174,7 @@ export class WebChannelController {
   }
 
   @Get('web/messages')
-  async history(@Sess() s: Session, @Query('phone') phone?: string, @Query('conv') conv?: string, @Query('limit') limit = '300') {
+  async history(@Sess() s: Session, @Query('phone') phone?: string, @Query('conv') conv?: string, @Query('limit') limit = '300'): Promise<Wire<ChatMessage[]>> {
     const p = conv && isGroupKey(conv) ? conv : s.kind === 'user' ? s.phone : isGroupKey(phone) ? phone! : normalizePhone(phone ?? '');
     if (!p) throw new BadRequestException('phone required');
     if (!this.canRead(s, p)) throw new ForbiddenException();

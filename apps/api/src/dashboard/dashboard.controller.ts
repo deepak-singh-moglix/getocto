@@ -5,6 +5,8 @@ import type { Session } from '../auth/auth.service';
 import { DashboardService } from './dashboard.service';
 import { PortalReportService } from './portal-report.service';
 import { PortalService } from './portal.service';
+import type { AlertRow, DashSummary, DealerAccount, LabourGrid, LedgerRow, Overview, PortalMe, SiteDetail, TokenResponse } from '@octo/shared';
+import { Wire } from '../common/wire';
 
 /** A dashboard session comes from a WhatsApp magic link or OTP, never the phone-only simulator login. */
 function dashUser(s: Session) {
@@ -22,7 +24,7 @@ export class DashboardController {
 
   @Post('magic')
   @HttpCode(200)
-  magic(@Body() body: { token: string }) {
+  async magic(@Body() body: { token: string }): Promise<Wire<TokenResponse>> {
     return this.dash.magic(body?.token);
   }
 
@@ -34,13 +36,13 @@ export class DashboardController {
 
   @Post('otp/verify')
   @HttpCode(200)
-  verifyOtp(@Body() body: { phone: string; code: string }) {
+  async verifyOtp(@Body() body: { phone: string; code: string }): Promise<Wire<TokenResponse>> {
     return this.dash.verifyOtp(body?.phone, body?.code);
   }
 
   @Get('summary')
   @UseGuards(SessionGuard)
-  summary(@Sess() s: Session) {
+  async summary(@Sess() s: Session): Promise<Wire<DashSummary>> {
     return this.dash.summary(dashUser(s));
   }
 
@@ -57,43 +59,43 @@ export class DashboardController {
 
   @Get('me')
   @UseGuards(SessionGuard)
-  me(@Sess() s: Session) {
+  async me(@Sess() s: Session): Promise<Wire<PortalMe>> {
     return this.portal.me(dashUser(s));
   }
 
   @Get('overview')
   @UseGuards(SessionGuard)
-  overview(@Sess() s: Session, @Query('from') from?: string, @Query('to') to?: string) {
+  async overview(@Sess() s: Session, @Query('from') from?: string, @Query('to') to?: string): Promise<Wire<Overview>> {
     return this.portal.overview(dashUser(s), this.portal.range(from, to));
   }
 
   @Get('site/:id')
   @UseGuards(SessionGuard)
-  site(@Sess() s: Session, @Param('id') id: string, @Query('from') from?: string, @Query('to') to?: string) {
+  async site(@Sess() s: Session, @Param('id') id: string, @Query('from') from?: string, @Query('to') to?: string): Promise<Wire<SiteDetail>> {
     return this.portal.site(dashUser(s), id, this.portal.range(from, to));
   }
 
   @Get('ledger')
   @UseGuards(SessionGuard)
-  ledger(@Sess() s: Session, @Query('from') from?: string, @Query('to') to?: string, @Query('site') site?: string) {
+  async ledger(@Sess() s: Session, @Query('from') from?: string, @Query('to') to?: string, @Query('site') site?: string): Promise<Wire<LedgerRow[]>> {
     return this.portal.ledgerRows(dashUser(s), this.portal.range(from, to), site || undefined);
   }
 
   @Get('labour')
   @UseGuards(SessionGuard)
-  labour(@Sess() s: Session, @Query('from') from?: string, @Query('to') to?: string) {
+  async labour(@Sess() s: Session, @Query('from') from?: string, @Query('to') to?: string): Promise<Wire<LabourGrid>> {
     return this.portal.labour(dashUser(s), this.portal.range(from, to));
   }
 
   @Get('dealers')
   @UseGuards(SessionGuard)
-  dealers(@Sess() s: Session) {
+  async dealers(@Sess() s: Session): Promise<Wire<DealerAccount[]>> {
     return this.portal.dealers(dashUser(s));
   }
 
   @Get('alerts')
   @UseGuards(SessionGuard)
-  alerts(@Sess() s: Session) {
+  async alerts(@Sess() s: Session): Promise<Wire<AlertRow[]>> {
     return this.portal.alertList(dashUser(s));
   }
 

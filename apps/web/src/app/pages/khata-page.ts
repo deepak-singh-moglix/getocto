@@ -3,26 +3,8 @@ import { HttpClient } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import type { Khata } from '@octo/shared';
 
-interface Row {
-  at: string;
-  kind: 'BILL' | 'PAYMENT';
-  what: string;
-  site?: string;
-  bill: number | null;
-  paid: number;
-  balance: number;
-}
-interface Khata {
-  dealer: { name: string };
-  company: string;
-  rows: Row[];
-  billed: number;
-  paid: number;
-  due: number;
-  unpriced: number;
-  pending: number;
-}
 
 /** Dealer khata opened from a shared WhatsApp link. No login: the link is signed. */
 @Component({

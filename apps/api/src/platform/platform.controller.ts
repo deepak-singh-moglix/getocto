@@ -2,6 +2,8 @@ import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { CallsQuery, LlmUsageService, UsageQuery } from '../ai/llm-usage.service';
 import { AdminGuard } from '../auth/auth.guards';
 import { PlatformService } from './platform.service';
+import type { AiCallDetail, AiCallPage, AiUsageSummary, Customer, CustomerRow, PlatformStats } from '@octo/shared';
+import { Wire } from '../common/wire';
 
 /** OCTO team portal: business overview and customers (admin login). */
 @Controller('admin')
@@ -13,33 +15,33 @@ export class PlatformController {
   ) {}
 
   @Get('platform/stats')
-  stats() {
+  async stats(): Promise<Wire<PlatformStats>> {
     return this.platform.stats();
   }
 
   @Get('customers')
-  customers() {
+  async customers(): Promise<Wire<CustomerRow[]>> {
     return this.platform.customers();
   }
 
   @Get('customers/:id')
-  customer(@Param('id') id: string) {
+  async customer(@Param('id') id: string): Promise<Wire<Customer>> {
     return this.platform.customer(id);
   }
 
   /** AI spend: totals, breakdowns, most expensive calls. */
   @Get('ai-usage')
-  aiUsage(@Query() q: UsageQuery) {
+  async aiUsage(@Query() q: UsageQuery): Promise<Wire<AiUsageSummary>> {
     return this.llm.summary(q);
   }
 
   @Get('ai-calls')
-  aiCalls(@Query() q: CallsQuery) {
+  async aiCalls(@Query() q: CallsQuery): Promise<Wire<AiCallPage>> {
     return this.llm.list(q);
   }
 
   @Get('ai-calls/:id')
-  aiCall(@Param('id') id: string) {
+  async aiCall(@Param('id') id: string): Promise<Wire<AiCallDetail>> {
     return this.llm.detail(id);
   }
 }

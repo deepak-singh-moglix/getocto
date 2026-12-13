@@ -4,26 +4,8 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Auth } from '../auth';
+import type { CategoryAmount as Cat, DashSummary as Summary } from '@octo/shared';
 
-interface Cat { category: string; label: string; amount: number }
-interface SiteRow { id: string; name: string; spendAll: number; spendMonth: number; spendToday: number; byCategory: Cat[] }
-interface Summary {
-  role: 'OWNER' | 'SUPERVISOR';
-  name: string;
-  company: string;
-  generatedAt: string;
-  kpis: { spendAll: number; spendMonth: number; spendToday: number; cashWithEngineers: number; dealerDue?: number; rentAccrued?: number };
-  sites: SiteRow[];
-  categories: Cat[];
-  wallets: { engineer: string; site: string; given: number; spent: number; balance: number }[];
-  gallery: { mediaId: string; kind: string; site: string; date: string; caption: string }[];
-  dealers?: { name: string; billed: number; paid: number; due: number; unpriced: number; pending: number }[];
-  rentals?: { item: string; qty: number; site: string; vendor?: string; days: number; accrued: number; perDay: number }[];
-  indents?: { number: number; site: string; items: string; dealer?: string; status: string }[];
-  trades?: { name: string; trade: string; toVerify: number; toPay: number }[];
-  passbook?: { at: string; site: string; what: string; credit: number; debit: number; balance: number }[];
-  bills?: { at: string; site: string; category: string; item: string; amount: number; mode: string; paidTo?: string; mediaId?: string | null }[];
-}
 
 /** Flow 7: owner / supervisor web dashboard, opened from WhatsApp. */
 @Component({

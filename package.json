@@ -4,6 +4,7 @@
   "private": true,
   "description": "OCTO ConTech - WhatsApp-first AI site ledger for civil contractors",
   "workspaces": [
+    "packages/shared",
     "apps/api",
     "apps/web"
   ],

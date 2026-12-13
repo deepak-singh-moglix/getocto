@@ -5,15 +5,9 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, firstValueFrom } from 'rxjs';
 import { Auth } from '../../auth';
 import { Dashboard } from '../dashboard';
+import type { PortalMe as Me } from '@octo/shared';
+export type { PortalMe as Me } from '@octo/shared';
 
-/** Owner portal: shared state (who, which dates), API access, formatting and small widgets. */
-
-export interface Me {
-  role: 'OWNER' | 'SUPERVISOR';
-  name: string;
-  company: string;
-  sites: { id: string; name: string }[];
-}
 export type Preset = 'today' | 'yesterday' | 'week' | 'month' | 'last30' | 'lastMonth' | 'custom';
 const PRESETS: { id: Preset; label: string }[] = [
   { id: 'today', label: 'Today' },

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Auth } from '../auth';
+import type { TokenResponse } from '@octo/shared';
 
 /**
  * Dashboard login. `/d/<token>` is the magic link OCTO sends on WhatsApp ("dashboard");
@@ -80,7 +81,7 @@ export class DashLogin implements OnInit {
     if (!token) return;
     this.magic.set(true);
     try {
-      const r = await firstValueFrom(this.http.post<{ token: string }>('/api/dash/magic', { token }));
+      const r = await firstValueFrom(this.http.post<TokenResponse>('/api/dash/magic', { token }));
       this.auth.dashToken = r.token;
       await this.router.navigateByUrl('/dash', { replaceUrl: true });
     } catch (e: any) {
@@ -105,7 +106,7 @@ export class DashLogin implements OnInit {
     this.busy.set(true);
     this.error.set('');
     try {
-      const r = await firstValueFrom(this.http.post<{ token: string }>('/api/dash/otp/verify', { phone: this.phone.replace(/\D/g, ''), code: this.code }));
+      const r = await firstValueFrom(this.http.post<TokenResponse>('/api/dash/otp/verify', { phone: this.phone.replace(/\D/g, ''), code: this.code }));
       this.auth.dashToken = r.token;
       await this.router.navigateByUrl('/dash');
     } catch (e: any) {

@@ -6,6 +6,7 @@ import { Icon } from '../../ui/icon';
 import { downloadCsv, inr } from '../../ui/ui.service';
 import { ALERT_LABEL } from './shared';
 import { AdminApi, ago, Bars, compactInr, CustomerRow, daysSince, shortDate } from './biz';
+import type { Customer } from '@octo/shared';
 
 /** Every customer company: owner, size, activity and money tracked. */
 @Component({
@@ -114,38 +115,6 @@ export class CustomersPage implements OnInit {
   }
 }
 
-interface Customer {
-  id: string;
-  name: string;
-  createdAt: string;
-  settings: { progressPromptAt: string; summaryAt: string };
-  owner: { name: string; phone: string } | null;
-  lead: { id: string; name: string; source?: string; createdAt: string } | null;
-  kpis: { sites: number; spendMonth: number; spendAll: number; cashWithEngineers: number; openAlerts: number; pendingUpi: number; toVerify: number };
-  usage: { lastActive: string | null; inbound7d: number; inbound30d: number; outbound30d: number; templates30d: number; days: { day: string; messages: number }[] };
-  sites: {
-    id: string;
-    name: string;
-    active: boolean;
-    supervisors: string[];
-    spendMonth: number;
-    spendAll: number;
-    topCategories: { label: string; amount: number }[];
-    cashWithEngineers: number;
-    deliveries: number;
-    disputed: number;
-    pendingDealer: number;
-    lastSpend: string | null;
-    lastProgress: string | null;
-    progressDays14: number;
-    labourToday: number | null;
-    lastHaazri: string | null;
-  }[];
-  people: { name: string; phone: string | null; role: string; lastActive: string | null; messages: number; sites?: string[] }[];
-  groups: { name: string; members: number; site: string | null }[];
-  alerts: { id: string; kind: string; message: string; status: string; at: string }[];
-  engineers: { engineer: string; site: string; given: number; spent: number; balance: number }[];
-}
 
 /** One customer in full: sites, team, activity, money and alerts. */
 @Component({
