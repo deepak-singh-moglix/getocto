@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { createHash } from 'crypto';
 import { Model, Types } from 'mongoose';
@@ -7,7 +7,7 @@ import { resolve } from 'path';
 import sharp from 'sharp';
 import { findRepoRoot } from '../common/util';
 import { Media } from '../schemas';
-import { MediaStorage, storageFromEnv } from './media-storage';
+import { MediaMissingError, MediaStorage, storageFromEnv } from './media-storage';
 
 const EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -80,7 +80,15 @@ export class MediaService {
 
   /** Streams the file to an HTTP response (headers set by the caller). */
   async send(m: Pick<Media, 'storageKey'>, res: Response) {
-    const { stream, length } = await this.store.open(m.storageKey);
+    let opened: Awaited<ReturnType<MediaStorage['open']>>;
+    try {
+      opened = await this.store.open(m.storageKey);
+    } catch (e) {
+      if (!(e instanceof MediaMissingError)) throw e;
+      this.log.warn(e.message);
+      throw new NotFoundException('File not found');
+    }
+    const { stream, length } = opened;
     if (length != null) res.setHeader('Content-Length', String(length));
     stream.on('error', (e) => {
       this.log.error(`media ${m.storageKey}: ${e.message}`);

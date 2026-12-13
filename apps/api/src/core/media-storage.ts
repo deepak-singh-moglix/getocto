@@ -3,6 +3,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { Readable } from 'stream';
 
+/** The file is in neither S3 nor the local disk. */
+export class MediaMissingError extends Error {
+  constructor(key: string) {
+    super(`media file ${key} not found`);
+    this.name = 'MediaMissingError';
+  }
+}
+
 /** Where media bytes live. Everything else only knows media ids and storage keys. */
 export interface MediaStorage {
   readonly kind: 'disk' | 's3';
@@ -24,6 +32,7 @@ export class DiskStorage implements MediaStorage {
   }
 
   async get(key: string) {
+    if (!this.has(key)) throw new MediaMissingError(key);
     return readFileSync(join(this.where, key));
   }
 
@@ -80,8 +89,8 @@ export class S3Storage implements MediaStorage {
       const r = await this.client.send(new GetObjectCommand({ Bucket: this.cfg.bucket, Key: this.key(key) }));
       return Buffer.from(await r.Body!.transformToByteArray());
     } catch (e) {
-      if (this.notFound(e) && this.legacy.has(key)) return this.legacy.get(key);
-      throw e;
+      if (!this.notFound(e)) throw e;
+      return this.legacy.get(key);
     }
   }
 
@@ -90,8 +99,8 @@ export class S3Storage implements MediaStorage {
       const r = await this.client.send(new GetObjectCommand({ Bucket: this.cfg.bucket, Key: this.key(key) }));
       return { stream: r.Body as Readable, length: r.ContentLength };
     } catch (e) {
-      if (this.notFound(e) && this.legacy.has(key)) return this.legacy.open(key);
-      throw e;
+      if (!this.notFound(e)) throw e;
+      return this.legacy.open(key);
     }
   }
 

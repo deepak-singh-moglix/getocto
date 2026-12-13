@@ -170,6 +170,9 @@ try {
   expect(objects.get(`media/${legacyKey}`)?.type === 'image/jpeg', 'content type set from the extension');
   const again = await run();
   expect(again.status === 0 && /Copied 0 .*already there 1/.test(again.stdout), 'second run skips files already copied');
+  const goneId = new mongoose.Types.ObjectId();
+  await media.insertOne({ _id: goneId, phone: OWNER, companyId: pic.companyId, mimeType: 'image/png', size: 1, storageKey: `${goneId}.png`, sha256: 'y', createdAt: new Date() });
+  expect((await fetch(`${API}/media/${goneId}`, { headers: { authorization: `Bearer ${owner}` } })).status === 404, 'record whose file is nowhere → 404, not a server error');
   rmSync(join(mediaDir, legacyKey));
   const lr2 = await fetch(`${API}/media/${legacyId}`, { headers: { authorization: `Bearer ${owner}` } });
   expect(lr2.status === 200 && Buffer.compare(Buffer.from(await lr2.arrayBuffer()), legacyBytes) === 0, 'after deleting the disk copy it is served from S3');
