@@ -23,7 +23,7 @@ export interface Feature {
 export const FEATURES: Feature[] = [
   {
     id: 'site-cash',
-    icon: '💰',
+    icon: 'wallet',
     title: 'Site cash & imprest',
     short: 'Know how much cash each engineer holds, and where every rupee went.',
     points: [
@@ -38,7 +38,7 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'upi',
-    icon: '📲',
+    icon: 'phone',
     title: 'UPI payment capture',
     short: 'Forward a UPI screenshot. OCTO reads the payee, amount and UTR.',
     points: [
@@ -53,7 +53,7 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'material',
-    icon: '📦',
+    icon: 'package',
     title: 'Material deliveries, confirmed by the dealer',
     short: 'Log a delivery with a challan photo. The dealer confirms it on WhatsApp.',
     points: [
@@ -68,7 +68,7 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'dealer-khata',
-    icon: '📒',
+    icon: 'book',
     title: 'Dealer khata',
     short: 'A running account for every dealer: billed, paid and due.',
     points: [
@@ -83,7 +83,7 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'labour',
-    icon: '👷',
+    icon: 'helmet',
     title: 'Haazri & weekly hafta',
     short: 'A 9 AM group photo for attendance; weekly wages worked out for you.',
     points: [
@@ -98,7 +98,7 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'progress',
-    icon: '🏗️',
+    icon: 'progress',
     title: 'Daily progress & photos',
     short: 'Work done, labour count and site photos every evening.',
     points: [
@@ -113,7 +113,7 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'fraud-shield',
-    icon: '🛡️',
+    icon: 'shield',
     title: 'Fraud shield',
     short: 'Reused bill photos, duplicate UTRs and rate spikes are flagged to the owner.',
     points: [
@@ -127,7 +127,7 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'reports',
-    icon: '📊',
+    icon: 'chart',
     title: 'Owner summary, RA bills & dashboard',
     short: 'A 7 PM summary on WhatsApp, a client RA bill PDF on request, and a web dashboard.',
     points: [
@@ -360,9 +360,39 @@ export const POSTS: Post[] = [
 ];
 
 export const NAV = [
+  { path: '/product', label: 'Product' },
   { path: '/features', label: 'Features' },
-  { path: '/for/builders-and-contractors', label: 'Who it’s for' },
+  { path: '/enterprise', label: 'Enterprise' },
+  { path: '/security', label: 'Security' },
   { path: '/pricing', label: 'Pricing' },
-  { path: '/blog', label: 'Blog' },
-  { path: '/faq', label: 'FAQ' },
+];
+
+export interface Point {
+  icon: string;
+  title: string;
+  text: string;
+}
+
+/** Security & data: only what the product does today. */
+export const SECURITY: Point[] = [
+  { icon: 'layers', title: 'Each company’s data kept apart', text: 'Every entry, photo and contact belongs to one company. No other company can see or search it.' },
+  { icon: 'key', title: 'Access by role', text: 'Owners see every site. Supervisors see only their own sites and cash. Dealers and subcontractors see only their own deliveries, work and statements.' },
+  { icon: 'history', title: 'Nothing is quietly edited', text: 'An amount is never changed in place. A correction marks the old entry as reversed, with the time and reason, and writes a new one — so the history is always there.' },
+  { icon: 'shield', title: 'Fraud checks on every entry', text: 'Reused bill photos, duplicate UPI references and unusual rates are flagged to the owner with the evidence, before money is lost.' },
+  { icon: 'lock', title: 'Sign-in without shared passwords', text: 'The owner dashboard opens from a link sent to the owner’s own WhatsApp, and the link expires. All traffic is encrypted over HTTPS.' },
+  { icon: 'server', title: 'Hosted in India', text: 'OCTO’s application servers run on AWS in Mumbai, with a managed cloud database.' },
+  { icon: 'eye', title: 'AI that only reads', text: 'Voice notes and photos are read by AI providers only to turn them into entries. Your data is never used for advertising and never sold.' },
+  { icon: 'file', title: 'Your data, on request', text: 'You can ask to see, correct, export or delete your company’s data, in line with India’s Digital Personal Data Protection Act, 2023.' },
+];
+
+/** Enterprise: controls for contractors running many sites. */
+export const ENTERPRISE: Point[] = [
+  { icon: 'building', title: 'Every site in one view', text: 'Spend, cash with engineers, dealer dues and alerts across all your sites, on WhatsApp and the web dashboard.' },
+  { icon: 'chart', title: 'Budgets per site', text: 'Set a budget for each site and get a WhatsApp alert at 80% and 100%, with budget against spend on the dashboard.' },
+  { icon: 'approve', title: 'Approvals before money moves', text: 'Material indents, weekly wage sheets and subcontractor payouts wait for the owner’s approval. Supervisors pay only what was approved.' },
+  { icon: 'users', title: 'Roles for everyone on site', text: 'Owner, supervisor, dealer and subcontractor each get the view and the actions their role needs — on the same WhatsApp number.' },
+  { icon: 'history', title: 'A full record of changes', text: 'Reversed entries stay in the books with who, when and why. Auditors see what happened, not just the final number.' },
+  { icon: 'download', title: 'Reports and exports', text: 'A daily PDF summary, client RA bills, shareable dealer khata and CSV export from the dashboard for your accountant.' },
+  { icon: 'phone', title: 'Your own WhatsApp number', text: 'Run OCTO on your company’s verified WhatsApp Business number, so your team and dealers see your name.' },
+  { icon: 'headset', title: 'Set up with you', text: 'We add your sites, team and dealers with you, train supervisors on a call in Hindi or English, and stay on hand after launch.' },
 ];

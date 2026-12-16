@@ -51,7 +51,10 @@ export const routes: Routes = [
     loadComponent: () => import('./site/site-layout').then((m) => m.SiteLayout),
     children: [
       { path: '', pathMatch: 'full', loadComponent: () => import('./site/pages').then((m) => m.HomePage) },
+      { path: 'product', loadComponent: () => import('./site/pages').then((m) => m.ProductPage) },
       { path: 'features', loadComponent: () => import('./site/pages').then((m) => m.FeaturesPage) },
+      { path: 'enterprise', loadComponent: () => import('./site/pages').then((m) => m.EnterprisePage) },
+      { path: 'security', loadComponent: () => import('./site/pages').then((m) => m.SecurityPage) },
       { path: 'how-it-works', loadComponent: () => import('./site/pages').then((m) => m.HowItWorksPage) },
       { path: 'for/:persona', loadComponent: () => import('./site/pages').then((m) => m.PersonaPage) },
       { path: 'pricing', loadComponent: () => import('./site/pages').then((m) => m.PricingPage) },

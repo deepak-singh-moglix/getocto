@@ -24,7 +24,7 @@ import { NAV, PERSONAS } from './site-data';
             @for (n of nav; track n.path) {
               <a [routerLink]="n.path" routerLinkActive="on">{{ n.label }}</a>
             }
-            <a class="btn btn-ghost" [href]="cfg.waLink" [attr.target]="cfg.waIsExternal ? '_blank' : null" rel="noopener">WhatsApp us</a>
+            <a class="sign" routerLink="/dash/login">Sign in</a>
             <a class="btn" routerLink="/contact">Book a demo</a>
           </nav>
         </div>
@@ -36,33 +36,39 @@ import { NAV, PERSONAS } from './site-data';
         <div class="wrap ftr-grid">
           <div>
             <a routerLink="/" class="logo"><img src="/favicon.svg" width="28" height="28" alt="" /><span>OCTO</span></a>
-            <p class="muted">Construction site ka hisaab, WhatsApp par. Site cash, UPI, material, labour and progress for Indian builders and contractors.</p>
+            <p class="muted">The WhatsApp-first site ledger for Indian builders and contractors: site cash, UPI, material, labour, budgets and client bills.</p>
           </div>
           <div>
             <h3>Product</h3>
+            <a routerLink="/product">Product tour</a>
             <a routerLink="/features">Features</a>
             <a routerLink="/how-it-works">How it works</a>
             <a routerLink="/pricing">Pricing</a>
-            <a routerLink="/faq">FAQ</a>
           </div>
           <div>
-            <h3>Who it’s for</h3>
+            <h3>Solutions</h3>
             @for (p of personas; track p.slug) {
               <a [routerLink]="['/for', p.slug]">{{ p.label }}</a>
             }
+            <a routerLink="/enterprise">Enterprise</a>
+          </div>
+          <div>
+            <h3>Trust</h3>
+            <a routerLink="/security">Security &amp; data</a>
+            <a routerLink="/privacy">Privacy</a>
+            <a routerLink="/terms">Terms</a>
           </div>
           <div>
             <h3>Company</h3>
             <a routerLink="/about">About</a>
             <a routerLink="/blog">Blog</a>
+            <a routerLink="/faq">FAQ</a>
             <a routerLink="/contact">Contact</a>
-            <a routerLink="/privacy">Privacy</a>
-            <a routerLink="/terms">Terms</a>
           </div>
         </div>
         <div class="wrap ftr-bottom">
           <span>© {{ year }} OCTO ConTech</span>
-          <span>Made in India 🇮🇳 for Indian construction sites</span>
+          <span>Made in India, for Indian construction sites</span>
         </div>
       </footer>
 
