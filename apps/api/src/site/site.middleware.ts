@@ -95,7 +95,8 @@ export function siteMiddleware(dist: string) {
     const rel = normalize(path).replace(/^([/\\])+/, '');
     const file = join(browser, rel);
     if (!file.startsWith(browser + sep) && file !== browser) return res.status(400).end();
-    const isAsset = /\.[a-z0-9]{2,5}$/i.test(path);
+    // Up to 11 letters so site.webmanifest counts as a file, not a page.
+    const isAsset = /\.[a-z0-9]{2,11}$/i.test(path);
     if (isAsset) {
       if (!existsSync(file) || !statSync(file).isFile()) return res.status(404).type('text/plain').send('Not found');
       const hashed = /^(chunk|main|polyfills|styles|worker)-[\w-]{8,}\.(js|mjs|css)$/.test(rel) || /^media\//.test(rel);

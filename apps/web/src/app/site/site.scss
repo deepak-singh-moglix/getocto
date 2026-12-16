@@ -324,8 +324,11 @@
   .err { color: #b91c1c; font-size: 0.9rem; }
 
   /* Article / prose */
-  .crumbs { font-size: 0.85rem; color: var(--s-muted); margin-bottom: 18px; }
-  .crumbs a { color: var(--s-muted); }
+  .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 0.85rem; color: var(--s-muted); margin-bottom: 22px; }
+  .crumbs a { color: var(--s-muted); text-decoration: none; }
+  .crumbs a:hover { color: var(--s-brand); text-decoration: underline; }
+  .crumbs span[aria-hidden] { color: var(--s-line-2); }
+  .crumbs [aria-current] { color: var(--s-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .prose { font-size: 1.05rem; color: var(--s-ink-2); }
   .prose h2 { font-size: 1.45rem; color: var(--s-ink); margin-top: 1.8em; }
   .prose li { margin-bottom: 6px; }

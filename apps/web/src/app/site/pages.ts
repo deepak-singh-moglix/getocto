@@ -10,6 +10,13 @@ import { BRAND, ENTERPRISE, Feature, FAQS, FEATURES, PERSONAS, POSTS, SECURITY }
 
 const featureById = (id: string) => FEATURES.find((f) => f.id === id)!;
 
+/** "2026-12-12" → "12 Dec 2026" (fixed format, so the server-built page and the browser agree). */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const dateText = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${d} ${MONTHS[m - 1]} ${y}`;
+};
+
 /* ───────────────────────── Home ───────────────────────── */
 
 @Component({
@@ -318,7 +325,6 @@ export class HomePage {
   template: `
     <section class="hero">
       <div class="wrap narrow center">
-        <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a> › Features</nav>
         <h1>Site cash, UPI, material, labour and client bills — on WhatsApp</h1>
         <p class="lead">Eight things OCTO records for you, from a voice note or a photo your team already sends.</p>
       </div>
@@ -374,7 +380,6 @@ export class FeaturesPage {
   template: `
     <section class="hero">
       <div class="wrap narrow center">
-        <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a> › How it works</nav>
         <h1>How OCTO works on a construction site</h1>
         <p class="lead">No training sessions, no app downloads. Here is what a normal day looks like.</p>
       </div>
@@ -451,7 +456,6 @@ export class HowItWorksPage {
     @if (p(); as p) {
       <section class="hero">
         <div class="wrap narrow center">
-          <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a> › {{ p.title }}</nav>
           <span class="eyebrow">{{ p.title }}</span>
           <h1>{{ p.h1 }}</h1>
           <p class="lead">{{ p.intro }}</p>
@@ -526,7 +530,6 @@ export class PersonaPage implements OnInit {
   template: `
     <section class="hero">
       <div class="wrap narrow center">
-        <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a> › Pricing</nav>
         <h1>Priced by your sites, not your people</h1>
         <p class="lead">Every plan includes unlimited supervisors, dealers and subcontractors on WhatsApp. Start with one site, and add sites as you grow.</p>
       </div>
@@ -641,7 +644,6 @@ export class PricingPage {
   template: `
     <section class="hero">
       <div class="wrap narrow center">
-        <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a> › Product</nav>
         <span class="eyebrow">Product tour</span>
         <h1>From a voice note to a checked ledger</h1>
         <p class="lead">What your team sends on WhatsApp, what OCTO checks, and what you see as the owner — step by step.</p>
@@ -759,7 +761,6 @@ export class ProductPage {
   template: `
     <section class="hero">
       <div class="wrap narrow center">
-        <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a> › Security</nav>
         <span class="eyebrow">Security &amp; data</span>
         <h1>Your books, kept safe and kept honest</h1>
         <p class="lead">OCTO holds your company’s money records. Here is how we protect them, and who can see what.</p>
@@ -834,7 +835,6 @@ export class SecurityPage {
     <section class="hero">
       <div class="wrap hero-grid">
         <div>
-          <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a> › Enterprise</nav>
           <span class="eyebrow">OCTO for enterprise</span>
           <h1>Control across every site, without slowing the site down</h1>
           <p class="lead">For contractors running ten or more sites: budgets, approvals and a full record of changes — while supervisors keep working on WhatsApp.</p>
@@ -913,7 +913,6 @@ export class EnterprisePage {
   template: `
     <section class="hero">
       <div class="wrap narrow center">
-        <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a> › FAQ</nav>
         <h1>Frequently asked questions</h1>
         <p class="lead">About using OCTO on your construction sites.</p>
       </div>
@@ -952,7 +951,6 @@ export class FaqPage {
   template: `
     <section class="hero">
       <div class="wrap narrow">
-        <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a> › About</nav>
         <h1>We build for the people who build India</h1>
         <div class="prose">
           <p>Indian construction runs on WhatsApp. Owners, engineers, dealers and labour contractors already share bills, photos and voice notes there all day. What is missing is a reliable record of it.</p>
@@ -992,7 +990,6 @@ export class AboutPage {
       <div class="wrap">
         <div class="grid g2" style="align-items:start;gap:48px">
           <div>
-            <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a> › Contact</nav>
             <h1>Book a free demo</h1>
             <p class="lead">Tell us about your sites. We’ll call you back, show OCTO on your own data and help you start with one site.</p>
             <ul class="prose">
@@ -1073,6 +1070,8 @@ export class ContactPage {
   }
 
   async submit() {
+    // A second click before the button re-renders as disabled must not send a second lead.
+    if (this.busy()) return;
     const digits = this.phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
     if (!this.name.trim()) return this.error.set('Please enter your name.');
     if (!/^[6-9]\d{9}$/.test(digits)) return this.error.set('Please enter a valid 10-digit mobile number.');
@@ -1111,7 +1110,7 @@ export class ContactPage {
   template: `
     <section>
       <div class="wrap narrow prose">
-        <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a> › {{ doc().title }}</nav>
+        <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">{{ doc().title }}</span></nav>
         <h1>{{ doc().title }}</h1>
         <p class="meta-line">Last updated: {{ doc().updated }}</p>
         @for (s of doc().sections; track s.h) {
@@ -1187,7 +1186,6 @@ const LEGAL = {
   template: `
     <section class="hero">
       <div class="wrap narrow center">
-        <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a> › Blog</nav>
         <h1>The OCTO blog</h1>
         <p class="lead">Practical guides on site accounts, billing and running construction projects in India.</p>
       </div>
@@ -1197,7 +1195,7 @@ const LEGAL = {
         <div class="grid g2">
           @for (p of posts; track p.slug) {
             <a class="card" [routerLink]="['/blog', p.slug]">
-              <p class="meta-line">{{ p.date }} · {{ p.readMins }} min read</p>
+              <p class="meta-line">{{ dateText(p.date) }} · {{ p.readMins }} min read</p>
               <h2 style="font-size:1.3rem">{{ p.title }}</h2>
               <p class="muted">{{ p.description }}</p>
               <span class="more">Read →</span>
@@ -1210,6 +1208,7 @@ const LEGAL = {
 })
 export class BlogIndexPage {
   readonly posts = POSTS;
+  readonly dateText = dateText;
   constructor() {
     const seo = inject(Seo);
     seo.set({
@@ -1232,9 +1231,9 @@ export class BlogIndexPage {
       <article>
         <section>
           <div class="wrap narrow">
-            <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a> › <a routerLink="/blog">Blog</a> › {{ p.title }}</nav>
+            <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a><span aria-hidden="true">/</span><a routerLink="/blog">Blog</a></nav>
             <h1 style="font-size:clamp(1.8rem,4vw,2.7rem)">{{ p.title }}</h1>
-            <p class="meta-line">By the OCTO team · <time [attr.datetime]="p.date">{{ p.date }}</time> · {{ p.readMins }} min read</p>
+            <p class="meta-line">By the OCTO team · <time [attr.datetime]="p.date">{{ dateText(p.date) }}</time> · {{ p.readMins }} min read</p>
             <div class="tags">
               @for (t of p.tags; track t) {
                 <span class="tag">{{ t }}</span>
@@ -1272,6 +1271,7 @@ export class BlogIndexPage {
 })
 export class BlogPostPage implements OnInit {
   readonly slug = input<string>();
+  readonly dateText = dateText;
   private readonly seo = inject(Seo);
   readonly post = computed(() => POSTS.find((p) => p.slug === this.slug()) ?? null);
   readonly next = computed(() => POSTS.find((p) => p.slug !== this.slug()) ?? null);
