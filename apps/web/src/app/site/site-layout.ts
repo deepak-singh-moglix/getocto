@@ -1,3 +1,4 @@
+import { ViewportScroller } from '@angular/common';
 import { Component, inject, ViewEncapsulation } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -87,6 +88,8 @@ export class SiteLayout {
   menuOpen = false;
 
   constructor() {
+    // Anchor links (/features#upi) land below the sticky 66px header, not under it.
+    inject(ViewportScroller).setOffset([0, 84]);
     inject(Router)
       .events.pipe(filter((e) => e instanceof NavigationEnd))
       .subscribe(() => (this.menuOpen = false));

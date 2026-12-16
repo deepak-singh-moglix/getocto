@@ -266,6 +266,16 @@
   .cmp .no { color: #b6c1cf; }
   .cmp.plans td:not(:first-child), .cmp.plans th:not(:first-child) { text-align: center; }
   .cmp.plans td:last-child { color: inherit; font-weight: 400; }
+  /* Text tables that become one card per row on phones (cells carry data-label). */
+  @media (max-width: 640px) {
+    .table-scroll.stack { overflow: visible; }
+    .stack .cmp { min-width: 0; }
+    .stack .cmp thead { display: none; }
+    .stack .cmp tr { display: block; padding: 14px 16px; border-bottom: 1px solid var(--s-line); }
+    .stack .cmp tr:last-child { border-bottom: 0; }
+    .stack .cmp td { display: block; padding: 2px 0; border: 0; }
+    .stack .cmp td[data-label]::before { content: attr(data-label) ': '; color: var(--s-muted); font-weight: 600; }
+  }
 
   /* FAQ */
   .faq details { background: #fff; border: 1px solid var(--s-line); border-radius: 12px; padding: 0 20px; margin-bottom: 10px; }

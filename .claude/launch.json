@@ -4,8 +4,23 @@
     {
       "name": "website-static",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "4310", "--directory", "apps/web/dist/web/browser"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4310",
+        "--directory",
+        "apps/web/dist/web/browser"
+      ],
       "port": 4310
+    },
+    {
+      "name": "octo-local",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "PORT=3100 MONGO_URI=mongodb://127.0.0.1:27017/octo_sitetest SCHEDULER_ENABLED=false DEFAULT_CHANNEL=web WA_PHONE_NUMBER_ID= WA_ACCESS_TOKEN= node apps/api/dist/main.js"
+      ],
+      "port": 3100
     }
   ]
 }

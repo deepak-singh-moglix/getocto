@@ -781,12 +781,12 @@ export class ProductPage {
     <section class="alt">
       <div class="wrap narrow">
         <div class="sec-head center"><h2>Who sees what</h2></div>
-        <div class="table-scroll">
+        <div class="table-scroll stack">
           <table class="cmp plain">
             <thead><tr><th>Role</th><th>Can see</th><th>Can do</th></tr></thead>
             <tbody>
               @for (r of roles; track r[0]) {
-                <tr><td><b>{{ r[0] }}</b></td><td>{{ r[1] }}</td><td>{{ r[2] }}</td></tr>
+                <tr><td><b>{{ r[0] }}</b></td><td data-label="Can see">{{ r[1] }}</td><td data-label="Can do">{{ r[2] }}</td></tr>
               }
             </tbody>
           </table>
