@@ -29,6 +29,7 @@ describe('company guard: does a filter name a company?', () => {
   test('top-level companyId', () => assert.equal(hasCompany({ companyId: id, status: 'OPEN' }), true));
   test('inside $and', () => assert.equal(hasCompany({ $and: [{ status: 'OPEN' }, { companyId: id }] }), true));
   test('companyId: null does not count', () => assert.equal(hasCompany({ companyId: null }), false));
-  test('inside $or does not count (another branch could match any company)', () => assert.equal(hasCompany({ $or: [{ companyId: id }, { phone: '91' }] }), false));
+  test('inside $or does not count (another branch could match any company)', () =>
+    assert.equal(hasCompany({ $or: [{ companyId: id }, { phone: '91' }] }), false));
   test('an empty filter', () => assert.equal(hasCompany({}), false));
 });

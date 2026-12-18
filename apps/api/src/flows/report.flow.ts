@@ -47,16 +47,21 @@ export class ReportFlow implements FlowHandler {
       await this.messaging.send(owner.phone, doc);
       return;
     }
-    await this.messaging.sendProactive(owner.phone, [{ kind: 'text', text }, doc], {
-      kind: 'template',
-      name: 'octo_daily_summary',
-      language: 'hi',
-      params: [s.dateLabel, inr(s.totals.all), String(s.pendingUpi.length)],
-      preview: `📊 Malik Summary ${s.dateLabel}: aaj ka kharcha ${inr(s.totals.all)}. ${s.pendingUpi.length} UPI tag baaki. PDF attached.`,
-      headerMediaId: String(pdf._id),
-      headerType: 'document',
-      headerFilename: pdf.filename!,
-      buttons: [{ id: 'report', title: 'Details dekhein' }],
-    }, { job: 'daily_summary' });
+    await this.messaging.sendProactive(
+      owner.phone,
+      [{ kind: 'text', text }, doc],
+      {
+        kind: 'template',
+        name: 'octo_daily_summary',
+        language: 'hi',
+        params: [s.dateLabel, inr(s.totals.all), String(s.pendingUpi.length)],
+        preview: `📊 Malik Summary ${s.dateLabel}: aaj ka kharcha ${inr(s.totals.all)}. ${s.pendingUpi.length} UPI tag baaki. PDF attached.`,
+        headerMediaId: String(pdf._id),
+        headerType: 'document',
+        headerFilename: pdf.filename!,
+        buttons: [{ id: 'report', title: 'Details dekhein' }],
+      },
+      { job: 'daily_summary' },
+    );
   }
 }

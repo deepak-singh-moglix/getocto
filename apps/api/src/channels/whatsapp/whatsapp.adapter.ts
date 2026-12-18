@@ -239,7 +239,10 @@ export class WhatsAppAdapter implements ChannelAdapter {
                 break;
               case 'contacts': {
                 const contacts = (m.contacts ?? [])
-                  .map((c: any) => ({ name: c.name?.formatted_name ?? c.name?.first_name ?? '', phone: String(c.phones?.find((p: any) => p.wa_id)?.wa_id ?? c.phones?.[0]?.phone ?? '').replace(/\D/g, '') }))
+                  .map((c: any) => ({
+                    name: c.name?.formatted_name ?? c.name?.first_name ?? '',
+                    phone: String(c.phones?.find((p: any) => p.wa_id)?.wa_id ?? c.phones?.[0]?.phone ?? '').replace(/\D/g, ''),
+                  }))
                   .filter((c: any) => c.phone.length >= 10);
                 out.push({ ...base, type: 'contacts', contacts, text: contacts.map((c: any) => `📇 ${c.name} ${c.phone}`).join('\n') });
                 break;
@@ -266,5 +269,9 @@ export class WhatsAppAdapter implements ChannelAdapter {
 
 /** Meta rejects template params with newlines, tabs or 4+ spaces in a row. */
 export function templateParam(p: string) {
-  return (p || '-').replace(/[\t]/g, ' ').replace(/\s*\n+\s*/g, ' · ').replace(/ {4,}/g, '   ').slice(0, 1000);
+  return (p || '-')
+    .replace(/[\t]/g, ' ')
+    .replace(/\s*\n+\s*/g, ' · ')
+    .replace(/ {4,}/g, '   ')
+    .slice(0, 1000);
 }

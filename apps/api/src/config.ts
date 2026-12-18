@@ -149,8 +149,10 @@ function build() {
 
   // Settings that only make sense together.
   if (c.media.storage === 's3' && !c.media.s3.bucket) errors.push('MEDIA_STORAGE=s3 needs MEDIA_S3_BUCKET');
-  if (c.defaultChannel === 'whatsapp' && !(c.whatsapp.phoneNumberId && c.whatsapp.accessToken)) errors.push('DEFAULT_CHANNEL=whatsapp needs WA_PHONE_NUMBER_ID and WA_ACCESS_TOKEN');
-  if (!!c.whatsapp.phoneNumberId !== !!c.whatsapp.accessToken) warnings.push('WhatsApp needs both WA_PHONE_NUMBER_ID and WA_ACCESS_TOKEN; only one is set, so WhatsApp is off');
+  if (c.defaultChannel === 'whatsapp' && !(c.whatsapp.phoneNumberId && c.whatsapp.accessToken))
+    errors.push('DEFAULT_CHANNEL=whatsapp needs WA_PHONE_NUMBER_ID and WA_ACCESS_TOKEN');
+  if (!!c.whatsapp.phoneNumberId !== !!c.whatsapp.accessToken)
+    warnings.push('WhatsApp needs both WA_PHONE_NUMBER_ID and WA_ACCESS_TOKEN; only one is set, so WhatsApp is off');
   if (c.whatsapp.phoneNumberId && !c.whatsapp.appSecret && isProd) warnings.push('WA_APP_SECRET is not set: webhook calls are not signature-checked');
   if (!c.auth.secret) warnings.push('AUTH_SECRET is not set: a random one is used, so everyone is logged out on restart');
   if (!c.auth.adminPassword) warnings.push('ADMIN_PASSWORD is not set: the admin console cannot be signed in to');
@@ -200,7 +202,9 @@ export function configProblems() {
 
 /** One line for the startup log; no secrets. */
 export function configSummary(): string {
-  const ai = [config.llm.apiKey ? `gateway ${config.llm.model}` : null, config.gemini.apiKey ? `gemini ${config.gemini.model}` : null].filter(Boolean).join(' + ') || 'offline reader only';
+  const ai =
+    [config.llm.apiKey ? `gateway ${config.llm.model}` : null, config.gemini.apiKey ? `gemini ${config.gemini.model}` : null].filter(Boolean).join(' + ') ||
+    'offline reader only';
   const media = config.media.storage === 's3' ? `s3://${config.media.s3.bucket}/${config.media.s3.prefix}` : `disk ${config.media.dir}`;
   const wa = config.whatsapp.phoneNumberId && config.whatsapp.accessToken ? 'on' : 'off';
   return `${config.env} · port ${config.port} · AI ${ai} · media ${media} · WhatsApp ${wa} · scheduler ${config.schedulerEnabled ? 'on' : 'off'} · company guard ${config.tenantGuard.mode}`;

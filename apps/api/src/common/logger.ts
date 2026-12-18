@@ -57,11 +57,7 @@ function rotating(dir: string, name: string, keep: string, level: string, opts: 
   });
 }
 
-const lineFormat = format.combine(
-  format.timestamp({ format: stamp }),
-  format.errors({ stack: true }),
-  format.json(),
-);
+const lineFormat = format.combine(format.timestamp({ format: stamp }), format.errors({ stack: true }), format.json());
 
 export function createLoggers(opts: RotateOptions = {}) {
   const dir = logDir();
@@ -69,8 +65,9 @@ export function createLoggers(opts: RotateOptions = {}) {
   const console = new transports.Console({
     format: format.combine(
       format.timestamp({ format: stamp }),
-      format.printf(({ timestamp, level, message, context, stack }) =>
-        `${timestamp} ${level.toUpperCase().padEnd(5)} ${context ? `[${context}] ` : ''}${message}${stack ? `\n${stack}` : ''}`,
+      format.printf(
+        ({ timestamp, level, message, context, stack }) =>
+          `${timestamp} ${level.toUpperCase().padEnd(5)} ${context ? `[${context}] ` : ''}${message}${stack ? `\n${stack}` : ''}`,
       ),
     ),
   });
@@ -118,12 +115,14 @@ export class WinstonNestLogger implements LoggerService {
 
 /** Secrets that must never reach a log file: magic links, khata links, ?token=, and the like. */
 export function safeUrl(url: string): string {
-  return url
-    .replace(/^\/(d|k)\/[^/?#]+/, '/$1/[redacted]')
-    .replace(/^\/api\/public\/khata\/[^/?#]+/, '/api/public/khata/[redacted]')
-    // Any other signed token in a path segment (base64url payload "eyJ…" + "." + signature).
-    .replace(/\/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '/[redacted]')
-    .replace(/([?&](?:token|code|hub\.verify_token|access_token|password)=)[^&#]*/gi, '$1[redacted]');
+  return (
+    url
+      .replace(/^\/(d|k)\/[^/?#]+/, '/$1/[redacted]')
+      .replace(/^\/api\/public\/khata\/[^/?#]+/, '/api/public/khata/[redacted]')
+      // Any other signed token in a path segment (base64url payload "eyJ…" + "." + signature).
+      .replace(/\/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '/[redacted]')
+      .replace(/([?&](?:token|code|hub\.verify_token|access_token|password)=)[^&#]*/gi, '$1[redacted]')
+  );
 }
 
 /** Express middleware: one access-log line per request, written when the response finishes. */
@@ -138,7 +137,9 @@ export function accessLog(access: Logger) {
         status: res.statusCode,
         ms: Math.round(ms * 10) / 10,
         bytes: Number(res.getHeader('content-length')) || undefined,
-        ip: String(req.headers['x-forwarded-for'] ?? req.socket?.remoteAddress ?? '').split(',')[0].trim(),
+        ip: String(req.headers['x-forwarded-for'] ?? req.socket?.remoteAddress ?? '')
+          .split(',')[0]
+          .trim(),
         ua: req.headers['user-agent'],
         ref: req.headers['referer'],
       });

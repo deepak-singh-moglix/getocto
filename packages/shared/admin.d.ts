@@ -55,7 +55,14 @@ export interface Customer {
   owner: { name: string; phone: string } | null;
   lead: { id: string; name: string; source?: string | null; createdAt: string } | null;
   kpis: { sites: number; spendMonth: number; spendAll: number; cashWithEngineers: number; openAlerts: number; pendingUpi: number; toVerify: number };
-  usage: { lastActive: string | null; inbound7d: number; inbound30d: number; outbound30d: number; templates30d: number; days: { day: string; messages: number }[] };
+  usage: {
+    lastActive: string | null;
+    inbound7d: number;
+    inbound30d: number;
+    outbound30d: number;
+    templates30d: number;
+    days: { day: string; messages: number }[];
+  };
   sites: {
     id: string;
     name: string;

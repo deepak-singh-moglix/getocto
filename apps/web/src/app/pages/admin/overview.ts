@@ -61,7 +61,9 @@ import { EmptyCompany } from './shared';
                 <div class="o-card-head">
                   <octo-icon name="building" [size]="17" />
                   <h3>{{ s.name }}</h3>
-                  <span class="o-right"><b class="amt">{{ inr(s.cash + s.upi) }}</b></span>
+                  <span class="o-right"
+                    ><b class="amt">{{ inr(s.cash + s.upi) }}</b></span
+                  >
                 </div>
                 <div class="o-card-body site">
                   <div class="col">
@@ -102,7 +104,12 @@ import { EmptyCompany } from './shared';
                 </div>
               </section>
             } @empty {
-              <div class="o-card"><div class="o-empty"><octo-icon name="building" [size]="28" /><b>No sites yet</b><p>The owner adds sites from WhatsApp, e.g. "naya site Sector 57".</p></div></div>
+              <div class="o-card">
+                <div class="o-empty">
+                  <octo-icon name="building" [size]="28" /><b>No sites yet</b>
+                  <p>The owner adds sites from WhatsApp, e.g. "naya site Sector 57".</p>
+                </div>
+              </div>
             }
           </div>
 
@@ -120,7 +127,10 @@ import { EmptyCompany } from './shared';
                     <span class="o-muted small">{{ dt(a.createdAt) }}</span>
                   </div>
                 } @empty {
-                  <div class="o-empty"><octo-icon name="check" [size]="26" /><b>All clear</b><p>No duplicate bills, rate spikes or disputes.</p></div>
+                  <div class="o-empty">
+                    <octo-icon name="check" [size]="26" /><b>All clear</b>
+                    <p>No duplicate bills, rate spikes or disputes.</p>
+                  </div>
                 }
               </div>
             </section>
@@ -133,8 +143,12 @@ import { EmptyCompany } from './shared';
               <div class="o-list">
                 @for (e of d.entries.slice(0, 6); track e._id) {
                   <div class="act" [class.struck]="e.status === 'REVERSED'">
-                    <span class="o-badge" [class.info]="e.kind === 'IMPREST'" [class.primary]="e.kind !== 'IMPREST'">{{ e.kind === 'IMPREST' ? 'Imprest' : e.mode === 'UPI' ? 'UPI' : 'Cash' }}</span>
-                    <span class="msg">{{ e.item ?? 'To ' + e.holder }}<span class="o-muted small"> · {{ e.site }}</span></span>
+                    <span class="o-badge" [class.info]="e.kind === 'IMPREST'" [class.primary]="e.kind !== 'IMPREST'">{{
+                      e.kind === 'IMPREST' ? 'Imprest' : e.mode === 'UPI' ? 'UPI' : 'Cash'
+                    }}</span>
+                    <span class="msg"
+                      >{{ e.item ?? 'To ' + e.holder }}<span class="o-muted small"> · {{ e.site }}</span></span
+                    >
                     <span class="amt">{{ inr(e.amount) }}</span>
                   </div>
                 } @empty {
@@ -147,7 +161,10 @@ import { EmptyCompany } from './shared';
       } @else {
         <div class="o-grid kpi">
           @for (i of [1, 2, 3, 4, 5]; track i) {
-            <div class="o-card o-kpi"><div class="o-skel" style="height:14px;width:60%"></div><div class="o-skel" style="height:26px;width:80%"></div></div>
+            <div class="o-card o-kpi">
+              <div class="o-skel" style="height:14px;width:60%"></div>
+              <div class="o-skel" style="height:26px;width:80%"></div>
+            </div>
           }
         </div>
         <div class="o-card"><div class="o-skel" style="height:240px;margin:16px"></div></div>
@@ -155,27 +172,110 @@ import { EmptyCompany } from './shared';
     </div>
   `,
   styles: `
-    .small { font-size: 12px; }
-    .o-kpi small { font-size: 13px; font-weight: 500; color: var(--o-text-2); }
-    .amt { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
-    .site { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
-    @media (max-width: 760px) { .site { grid-template-columns: minmax(0, 1fr); } }
-    .col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; min-width: 0; }
-    .mini-title { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--o-text-3); font-weight: 600; margin-top: 2px; }
-    .cat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; font-size: 13.5px; }
-    .cat .o-bar { grid-column: 1 / -1; }
-    .wallet { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; font-size: 13.5px; }
-    .wallet .o-muted { grid-column: 1 / -1; }
-    .who { display: inline-flex; align-items: center; gap: 6px; }
-    .prog { margin: 0; font-size: 13.5px; }
-    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-    .side { align-content: start; }
-    .link { font-size: 12.5px; color: var(--o-primary); text-decoration: none; font-weight: 600; }
-    .link:hover { text-decoration: underline; }
-    .alert { display: grid; gap: 6px; justify-items: start; font-size: 13px; }
-    .act { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: 13.5px; }
-    .act .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .act.struck .amt { text-decoration: line-through; color: var(--o-text-3); }
+    .small {
+      font-size: 12px;
+    }
+    .o-kpi small {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--o-text-2);
+    }
+    .amt {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .site {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 24px;
+    }
+    @media (max-width: 760px) {
+      .site {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    .col {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+      align-content: start;
+      min-width: 0;
+    }
+    .mini-title {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--o-text-3);
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .cat {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 4px 10px;
+      font-size: 13.5px;
+    }
+    .cat .o-bar {
+      grid-column: 1 / -1;
+    }
+    .wallet {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px 10px;
+      font-size: 13.5px;
+    }
+    .wallet .o-muted {
+      grid-column: 1 / -1;
+    }
+    .who {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .prog {
+      margin: 0;
+      font-size: 13.5px;
+    }
+    .chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .side {
+      align-content: start;
+    }
+    .link {
+      font-size: 12.5px;
+      color: var(--o-primary);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .link:hover {
+      text-decoration: underline;
+    }
+    .alert {
+      display: grid;
+      gap: 6px;
+      justify-items: start;
+      font-size: 13px;
+    }
+    .act {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 10px;
+      align-items: center;
+      font-size: 13.5px;
+    }
+    .act .msg {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .act.struck .amt {
+      text-decoration: line-through;
+      color: var(--o-text-3);
+    }
   `,
 })
 export class OverviewPage {
@@ -195,6 +295,9 @@ export class OverviewPage {
     return s.replace(/\*/g, '');
   }
   alertLabel(kind: string) {
-    return ({ DUPLICATE_BILL: 'Duplicate bill', DUPLICATE_UTR: 'Duplicate UTR', RATE_SPIKE: 'Rate spike', DISPUTE: 'Dispute' } as Record<string, string>)[kind] ?? kind;
+    return (
+      ({ DUPLICATE_BILL: 'Duplicate bill', DUPLICATE_UTR: 'Duplicate UTR', RATE_SPIKE: 'Rate spike', DISPUTE: 'Dispute' } as Record<string, string>)[kind] ??
+      kind
+    );
   }
 }

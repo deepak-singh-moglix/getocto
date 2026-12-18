@@ -37,7 +37,9 @@ export function siteList(text: string, sites: Site[], idPrefix: string): Outboun
     sections: [
       {
         title: 'Sites',
-        rows: sites.slice(0, 10).map((s) => ({ id: `${idPrefix}:${s._id}`, title: shortLabel(s.name, 24), ...(s.name.length > 24 ? { description: s.name.slice(0, 72) } : {}) })),
+        rows: sites
+          .slice(0, 10)
+          .map((s) => ({ id: `${idPrefix}:${s._id}`, title: shortLabel(s.name, 24), ...(s.name.length > 24 ? { description: s.name.slice(0, 72) } : {}) })),
       },
     ],
   };

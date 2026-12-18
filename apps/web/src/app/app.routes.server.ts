@@ -9,6 +9,8 @@ import { POSTS, PERSONAS } from './site/site-data';
 export const serverRoutes: ServerRoute[] = [
   { path: 'blog/:slug', renderMode: RenderMode.Prerender, getPrerenderParams: async () => POSTS.map((p) => ({ slug: p.slug })) },
   { path: 'for/:persona', renderMode: RenderMode.Prerender, getPrerenderParams: async () => PERSONAS.map((p) => ({ persona: p.slug })) },
-  ...['', 'product', 'features', 'enterprise', 'security', 'how-it-works', 'pricing', 'faq', 'about', 'contact', 'privacy', 'terms', 'blog', '404'].map((path) => ({ path, renderMode: RenderMode.Prerender as const })),
+  ...['', 'product', 'features', 'enterprise', 'security', 'how-it-works', 'pricing', 'faq', 'about', 'contact', 'privacy', 'terms', 'blog', '404'].map(
+    (path) => ({ path, renderMode: RenderMode.Prerender as const }),
+  ),
   { path: '**', renderMode: RenderMode.Client },
 ];

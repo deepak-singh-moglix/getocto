@@ -51,7 +51,9 @@ export function siteMiddleware(dist: string) {
 
   const sendHtml = (req: Request, res: Response, file: string, status = 200, noindex = false) => {
     const o = siteOrigin(req);
-    const html = readHtml(file).replace(/__SITE_ORIGIN__/g, o).replace(/__SITE_WA_LINK__/g, waLink());
+    const html = readHtml(file)
+      .replace(/__SITE_ORIGIN__/g, o)
+      .replace(/__SITE_WA_LINK__/g, waLink());
     res.status(status);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache');
@@ -73,7 +75,14 @@ export function siteMiddleware(dist: string) {
       const o = siteOrigin(req);
       res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600');
       return res.send(
-        ['User-agent: *', 'Allow: /', ...['/admin', '/chat', '/login', '/dash', '/d/', '/k/', '/api/'].map((p) => `Disallow: ${p}`), '', `Sitemap: ${o}/sitemap.xml`, ''].join('\n'),
+        [
+          'User-agent: *',
+          'Allow: /',
+          ...['/admin', '/chat', '/login', '/dash', '/d/', '/k/', '/api/'].map((p) => `Disallow: ${p}`),
+          '',
+          `Sitemap: ${o}/sitemap.xml`,
+          '',
+        ].join('\n'),
       );
     }
     if (path === '/sitemap.xml') {
@@ -84,7 +93,8 @@ export function siteMiddleware(dist: string) {
         .filter((r) => !NOT_IN_SITEMAP.has(r))
         .sort((a, b) => (a === '/' ? -1 : b === '/' ? 1 : a.localeCompare(b)))
         .map((r) => {
-          const pr = r === '/' ? '1.0' : /^\/(features|pricing|for\/)/.test(r) ? '0.9' : r.startsWith('/blog/') ? '0.7' : /^\/(privacy|terms)$/.test(r) ? '0.3' : '0.8';
+          const pr =
+            r === '/' ? '1.0' : /^\/(features|pricing|for\/)/.test(r) ? '0.9' : r.startsWith('/blog/') ? '0.7' : /^\/(privacy|terms)$/.test(r) ? '0.3' : '0.8';
           return `  <url><loc>${o}${r === '/' ? '/' : r}</loc><lastmod>${lastmod}</lastmod><priority>${pr}</priority></url>`;
         });
       res.type('application/xml').setHeader('Cache-Control', 'public, max-age=3600');

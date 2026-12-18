@@ -6,12 +6,26 @@ import { DashboardService } from './dashboard.service';
 import { PortalReportService } from './portal-report.service';
 import { PortalService } from './portal.service';
 import { WagesService } from '../flows/wages.service';
-import type { WageSheetView, AlertRow, BudgetInput, BudgetView, DashSummary, DealerAccount, LabourGrid, LedgerRow, Overview, PortalMe, SiteDetail, TokenResponse } from '@octo/shared';
+import type {
+  WageSheetView,
+  AlertRow,
+  BudgetInput,
+  BudgetView,
+  DashSummary,
+  DealerAccount,
+  LabourGrid,
+  LedgerRow,
+  Overview,
+  PortalMe,
+  SiteDetail,
+  TokenResponse,
+} from '@octo/shared';
 import { Wire } from '../common/wire';
 
 /** A dashboard session comes from a WhatsApp magic link or OTP, never the phone-only simulator login. */
 function dashUser(s: Session) {
-  if (s.kind !== 'user' || !['magic', 'otp'].includes(s.via ?? '')) throw new ForbiddenException('Open the dashboard from the WhatsApp link or log in with the code.');
+  if (s.kind !== 'user' || !['magic', 'otp'].includes(s.via ?? ''))
+    throw new ForbiddenException('Open the dashboard from the WhatsApp link or log in with the code.');
   return s.phone;
 }
 

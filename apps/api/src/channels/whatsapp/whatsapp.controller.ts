@@ -31,7 +31,11 @@ export class WhatsAppController {
     const secret = config.whatsapp.appSecret;
     if (secret) {
       const sig = String(req.headers['x-hub-signature-256'] ?? '');
-      const expected = 'sha256=' + createHmac('sha256', secret).update(req.rawBody ?? Buffer.alloc(0)).digest('hex');
+      const expected =
+        'sha256=' +
+        createHmac('sha256', secret)
+          .update(req.rawBody ?? Buffer.alloc(0))
+          .digest('hex');
       if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) throw new ForbiddenException('bad signature');
     }
     if (!this.adapter.enabled) {

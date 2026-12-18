@@ -27,10 +27,7 @@ export interface ChatMessage {
 }
 
 export type LiveEvent =
-  | { type: 'message'; message: ChatMessage }
-  | { type: 'typing'; phone: string; on: boolean }
-  | { type: 'data-changed' }
-  | { type: 'ping' };
+  { type: 'message'; message: ChatMessage } | { type: 'typing'; phone: string; on: boolean } | { type: 'data-changed' } | { type: 'ping' };
 
 /** GET /auth/me for a phone login. */
 export interface ChatMe {

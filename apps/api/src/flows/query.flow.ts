@@ -103,7 +103,10 @@ export class QueryFlow implements FlowHandler {
     const siteIds = scopeSites.map((s) => s._id);
     const when$ = PERIOD_LABEL[period];
     const wordRe = (raw?: string | null) => {
-      const w = normName(raw ?? '').split(' ').filter((x) => x.length >= 3)[0] ?? normName(raw ?? '');
+      const w =
+        normName(raw ?? '')
+          .split(' ')
+          .filter((x) => x.length >= 3)[0] ?? normName(raw ?? '');
       return w ? new RegExp(`(^|[^a-z])${escapeRe(w)}`, 'i') : null;
     };
 
@@ -148,10 +151,14 @@ export class QueryFlow implements FlowHandler {
     if (!used.length) {
       const spent = matRe ? await this.materialSpend(companyId, siteIds, matRe, from, to) : null;
       if (spent?.sum) {
-        await turn.reply(`📦 ${when$} ${what}${scope}\nDelivery (challan) ka record nahi hai.\n💸 ${what} par kharcha (bills): *${inr(spent.sum)}* (${spent.n})`);
+        await turn.reply(
+          `📦 ${when$} ${what}${scope}\nDelivery (challan) ka record nahi hai.\n💸 ${what} par kharcha (bills): *${inr(spent.sum)}* (${spent.n})`,
+        );
         return;
       }
-      await turn.reply(`🔎 ${who ? `${who} ` : ''}${when$} koi ${what} receive nahi hua${scope}.\nMaal aane par bhejein, jaise "200 bori cement aaya Rakesh Traders se".`);
+      await turn.reply(
+        `🔎 ${who ? `${who} ` : ''}${when$} koi ${what} receive nahi hua${scope}.\nMaal aane par bhejein, jaise "200 bori cement aaya Rakesh Traders se".`,
+      );
       return;
     }
 
@@ -165,11 +172,12 @@ export class QueryFlow implements FlowHandler {
     const qty = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, ''));
     const lines = [...tally.values()]
       .sort((a, b) => b.deliveries - a.deliveries)
-      .map((t) => `• ${t.material}: *${t.qty ? `${qty(t.qty)}${t.unit ? ` ${t.unit}` : ''}` : 'qty nahi likhi'}* (${t.deliveries} ${t.deliveries === 1 ? 'delivery' : 'deliveries'})`);
+      .map(
+        (t) =>
+          `• ${t.material}: *${t.qty ? `${qty(t.qty)}${t.unit ? ` ${t.unit}` : ''}` : 'qty nahi likhi'}* (${t.deliveries} ${t.deliveries === 1 ? 'delivery' : 'deliveries'})`,
+      );
     const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
-    const recent = used
-      .slice(0, 5)
-      .map((r) => `${day(r.createdAt)} · ${itemsText(r)}${dealerName ? '' : ` · ${r.dealerName}`} · ${STATUS[r.status]}`);
+    const recent = used.slice(0, 5).map((r) => `${day(r.createdAt)} · ${itemsText(r)}${dealerName ? '' : ` · ${r.dealerName}`} · ${STATUS[r.status]}`);
     const status = `✅ ${count(['VERIFIED'])} confirmed · ⏳ ${count(['PENDING_DEALER', 'AWAITING_DEALER_PHONE'])} pending · ⚠️ ${count(['DISPUTED'])} disputed`;
 
     // For a dealer, money paid to them too (cash entries naming them + their UPI payments).
@@ -224,7 +232,10 @@ export class QueryFlow implements FlowHandler {
     const siteName = (id: any) => scopeSites.find((s) => String(s._id) === String(id))?.name;
 
     // Match on any word of the name, at a word start ("Ramu" ↔ "RAMU KUMAR", "Ramu hafta").
-    const first = normName(asked).split(' ').filter((w) => w.length >= 3)[0] ?? normName(asked);
+    const first =
+      normName(asked)
+        .split(' ')
+        .filter((w) => w.length >= 3)[0] ?? normName(asked);
     if (!first) {
       await turn.reply('Naam samajh nahi aaya. Jaise: "ab tak Ramu ko kitne diye?"');
       return;
@@ -237,9 +248,7 @@ export class QueryFlow implements FlowHandler {
 
     const when = (field: string) => (from || to ? { [field]: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {});
 
-    const upiIdsForPayees = payeeIds.length
-      ? (await this.payments.find({ companyId, payeeId: { $in: payeeIds } }, { _id: 1 }).lean()).map((p) => p._id)
-      : [];
+    const upiIdsForPayees = payeeIds.length ? (await this.payments.find({ companyId, payeeId: { $in: payeeIds } }, { _id: 1 }).lean()).map((p) => p._id) : [];
     const expenseRows = await this.entries
       .find({
         companyId,
@@ -298,7 +307,14 @@ export class QueryFlow implements FlowHandler {
     }
     const lines: Line[] = [
       ...byGroup.values(),
-      ...imprestRows.map((e) => ({ at: e.occurredAt, amount: e.amount, mode: 'IMPREST' as const, by: nameOf(e.createdBy), what: 'Site cash', site: siteName(e.siteId) })),
+      ...imprestRows.map((e) => ({
+        at: e.occurredAt,
+        amount: e.amount,
+        mode: 'IMPREST' as const,
+        by: nameOf(e.createdBy),
+        what: 'Site cash',
+        site: siteName(e.siteId),
+      })),
       ...untagged.map((p) => ({ at: p.paidAt, amount: p.amount, mode: 'UNTAGGED' as const, by: nameOf(p.submittedBy), what: 'UPI (site tag baaki)' })),
     ].sort((a, b) => b.at.getTime() - a.at.getTime());
 
@@ -319,14 +335,10 @@ export class QueryFlow implements FlowHandler {
     if (count('UNTAGGED')) parts.push(`• UPI, site tag baaki: ${inr(sum('UNTAGGED'))} (${count('UNTAGGED')})`);
 
     const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
-    const recent = lines
-      .slice(0, 5)
-      .map((l) => `${day(l.at)} · ${inr(l.amount)} · ${MODE_LABEL[l.mode]} · ${l.by}${l.what ? ` · ${l.what}` : ''}`);
+    const recent = lines.slice(0, 5).map((l) => `${day(l.at)} · ${inr(l.amount)} · ${MODE_LABEL[l.mode]} · ${l.by}${l.what ? ` · ${l.what}` : ''}`);
     const more = lines.length > 5 ? `\n…aur ${lines.length - 5} entries` : '';
 
-    await turn.reply(
-      `💸 *${who}* ko ${when$}: *${inr(total)}*${scope}\n${parts.join('\n')}\n\n_Recent:_\n${recent.join('\n')}${more}`,
-    );
+    await turn.reply(`💸 *${who}* ko ${when$}: *${inr(total)}*${scope}\n${parts.join('\n')}\n\n_Recent:_\n${recent.join('\n')}${more}`);
   }
 
   /**
@@ -350,7 +362,10 @@ export class QueryFlow implements FlowHandler {
         .find({ companyId, kind: 'EXPENSE', status: 'ACTIVE', siteId: { $in: siteIds }, category: { $ne: 'PERSONAL' }, ...when('occurredAt') })
         .sort({ occurredAt: -1 })
         .lean(),
-      this.entries.find({ companyId, kind: 'IMPREST', status: 'ACTIVE', siteId: { $in: siteIds }, ...when('occurredAt') }).sort({ occurredAt: -1 }).lean(),
+      this.entries
+        .find({ companyId, kind: 'IMPREST', status: 'ACTIVE', siteId: { $in: siteIds }, ...when('occurredAt') })
+        .sort({ occurredAt: -1 })
+        .lean(),
       this.dir.companySupervisors(companyId),
     ]);
     const upiIds = expenseRows.map((e) => e.upiPaymentId).filter((x): x is Types.ObjectId => !!x);
@@ -364,7 +379,12 @@ export class QueryFlow implements FlowHandler {
       return p?.label || p?.name || u.payeeName || null;
     };
 
-    interface Payment { at: Date; amount: number; mode: Line['mode']; what: string }
+    interface Payment {
+      at: Date;
+      amount: number;
+      mode: Line['mode'];
+      what: string;
+    }
     const buckets = new Map<string, { name: string; rows: Payment[] }>();
     const add = (name: string | null, p: Payment) => {
       const label = name?.trim() || 'Bina naam';
@@ -383,7 +403,7 @@ export class QueryFlow implements FlowHandler {
         continue;
       }
       const name = e.paidTo || (e.upiPaymentId ? upiPayee(e.upiPaymentId) : null);
-      const what = name ? CATEGORY_LABEL[e.category as ExpenseCategory] ?? '' : e.item || CATEGORY_LABEL[e.category as ExpenseCategory] || '';
+      const what = name ? (CATEGORY_LABEL[e.category as ExpenseCategory] ?? '') : e.item || CATEGORY_LABEL[e.category as ExpenseCategory] || '';
       groups.set(e.groupId, { name, p: { at: e.occurredAt, amount: e.amount, mode: e.mode, what } });
     }
     for (const { name, p } of groups.values()) add(name, p);
@@ -461,13 +481,16 @@ export class QueryFlow implements FlowHandler {
     if (!cat) {
       const byCat = new Map<string, number>();
       rows.forEach((e) => byCat.set(e.category ?? 'OTHER', (byCat.get(e.category ?? 'OTHER') ?? 0) + e.amount));
-      lines.push(
-        ...[...byCat.entries()].sort((a, b) => b[1] - a[1]).map(([c, v]) => `• ${CATEGORY_LABEL[c as ExpenseCategory] ?? c}: ${inr(v)}`),
-      );
+      lines.push(...[...byCat.entries()].sort((a, b) => b[1] - a[1]).map(([c, v]) => `• ${CATEGORY_LABEL[c as ExpenseCategory] ?? c}: ${inr(v)}`));
     }
     const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
     const site = (id: any) => (scopeSites.length > 1 ? ` · ${scopeSites.find((s) => String(s._id) === String(id))?.name ?? ''}` : '');
-    const recent = rows.slice(0, 5).map((e) => `${day(e.occurredAt)} · ${inr(e.amount)} · ${e.item || CATEGORY_LABEL[e.category as ExpenseCategory] || ''}${e.paidTo ? ` → ${e.paidTo}` : ''}${site(e.siteId)}`);
+    const recent = rows
+      .slice(0, 5)
+      .map(
+        (e) =>
+          `${day(e.occurredAt)} · ${inr(e.amount)} · ${e.item || CATEGORY_LABEL[e.category as ExpenseCategory] || ''}${e.paidTo ? ` → ${e.paidTo}` : ''}${site(e.siteId)}`,
+      );
     await turn.reply(
       `💸 *Kharcha* — ${when$}${label ? ` · ${label}` : ''}${scope}\nTotal: *${inr(total)}* (${rows.length} ${rows.length === 1 ? 'entry' : 'entries'})\n${lines.join('\n')}\n\n_Recent:_\n${recent.join('\n')}${rows.length > 5 ? `\n…aur ${rows.length - 5}` : ''}`,
     );
@@ -475,7 +498,14 @@ export class QueryFlow implements FlowHandler {
 
   private async materialSpend(companyId: Types.ObjectId, siteIds: Types.ObjectId[], re: RegExp, from: Date | null, to: Date | null) {
     const rows = await this.entries
-      .find({ companyId, kind: 'EXPENSE', status: 'ACTIVE', siteId: { $in: siteIds }, item: re, ...(from || to ? { occurredAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {}) })
+      .find({
+        companyId,
+        kind: 'EXPENSE',
+        status: 'ACTIVE',
+        siteId: { $in: siteIds },
+        item: re,
+        ...(from || to ? { occurredAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {}),
+      })
       .lean();
     return { sum: rows.reduce((a, b) => a + b.amount, 0), n: new Set(rows.map((r) => r.groupId)).size };
   }
@@ -516,10 +546,19 @@ export class QueryFlow implements FlowHandler {
     const nameOf = (id: any) => engineers.find((u) => String(u._id) === String(id))?.name ?? '—';
     const siteOf = (id: any) => turn.sites.find((s) => String(s._id) === String(id))?.name ?? '—';
     const rows = wallets.filter((w: any) => siteIds.includes(String(w._id.siteId)));
-    const lines = rows.map((w: any) => `• ${nameOf(w._id.holderId)} @ ${siteOf(w._id.siteId)}: *${inr(w.given - w.spent)}* (diya ${inr(w.given)}, kharcha ${inr(w.spent)})`);
+    const lines = rows.map(
+      (w: any) => `• ${nameOf(w._id.holderId)} @ ${siteOf(w._id.siteId)}: *${inr(w.given - w.spent)}* (diya ${inr(w.given)}, kharcha ${inr(w.spent)})`,
+    );
     const { from, to } = periodRange('TODAY');
     const today = await this.entries
-      .find({ companyId: turn.company._id, kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' }, siteId: { $in: scopeSites.map((s) => s._id) }, occurredAt: { $gte: from!, $lt: to! } })
+      .find({
+        companyId: turn.company._id,
+        kind: 'EXPENSE',
+        status: 'ACTIVE',
+        category: { $ne: 'PERSONAL' },
+        siteId: { $in: scopeSites.map((s) => s._id) },
+        occurredAt: { $gte: from!, $lt: to! },
+      })
       .lean();
     const todaySum = today.reduce((a, b) => a + b.amount, 0);
     const cashToday = today.filter((e) => e.mode === 'CASH').reduce((a, b) => a + b.amount, 0);

@@ -1,0 +1,14 @@
+# Build output, dependencies, data
+node_modules
+dist
+.angular
+.test-build
+coverage
+data
+package-lock.json
+
+# Not code
+*.md
+*.pdf
+.claude
+.env*

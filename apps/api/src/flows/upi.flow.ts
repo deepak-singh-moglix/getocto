@@ -73,7 +73,8 @@ export class UpiFlow implements FlowHandler {
         UPI_CLARIFY: async (turn, a, ctx) => {
           if (turn.media?.mimeType.startsWith('image/')) return false;
           const interp = await ctx.interpret('UPI payment details: amount, payee name, UTR');
-          const upi = interp.upi ?? (interp.expense ? { amount: interp.expense.total, payeeName: interp.expense.paidTo ?? interp.expense.items[0]?.item } : null);
+          const upi =
+            interp.upi ?? (interp.expense ? { amount: interp.expense.total, payeeName: interp.expense.paidTo ?? interp.expense.items[0]?.item } : null);
           if (!upi?.amount) {
             if (ctx.isSkip) {
               await this.dir.setAwaiting(turn.user.phone, null);
@@ -109,10 +110,20 @@ export class UpiFlow implements FlowHandler {
       const dup = await this.payments.findOne({ companyId, utr: upi.utr, status: { $ne: 'DUPLICATE' } }).lean();
       if (dup) {
         await this.payments.create({
-          companyId, submittedBy: turn.user._id, amount: upi.amount, payeeName: upi.payeeName, upiId: upi.upiId,
-          utr: upi.utr, app: upi.app, paidAt, mediaId, status: 'DUPLICATE',
+          companyId,
+          submittedBy: turn.user._id,
+          amount: upi.amount,
+          payeeName: upi.payeeName,
+          upiId: upi.upiId,
+          utr: upi.utr,
+          app: upi.app,
+          paidAt,
+          mediaId,
+          status: 'DUPLICATE',
         });
-        await turn.reply(`ℹ️ Ye payment (UTR ${maskUtr(upi.utr)}) ${istDateLabel(istDateKey(dup.createdAt))} ko pehle hi record ho chuka hai. Dobara nahi joda.`);
+        await turn.reply(
+          `ℹ️ Ye payment (UTR ${maskUtr(upi.utr)}) ${istDateLabel(istDateKey(dup.createdAt))} ko pehle hi record ho chuka hai. Dobara nahi joda.`,
+        );
         if (String(dup.submittedBy) !== String(turn.user._id) || turn.user.role !== 'OWNER') {
           await this.guard.alertOwner(
             companyId,
@@ -127,8 +138,15 @@ export class UpiFlow implements FlowHandler {
 
     const payee = await this.findPayee(companyId, upi.upiId, upi.payeeName);
     const base = {
-      companyId, submittedBy: turn.user._id, amount: upi.amount, payeeName: upi.payeeName ?? payee?.name ?? null,
-      upiId: upi.upiId?.toLowerCase() ?? null, utr: upi.utr ?? null, app: upi.app ?? null, paidAt, mediaId,
+      companyId,
+      submittedBy: turn.user._id,
+      amount: upi.amount,
+      payeeName: upi.payeeName ?? payee?.name ?? null,
+      upiId: upi.upiId?.toLowerCase() ?? null,
+      utr: upi.utr ?? null,
+      app: upi.app ?? null,
+      paidAt,
+      mediaId,
       payeeId: payee?._id ?? null,
     };
     const who = `${base.payeeName ?? 'Unknown payee'}${payee?.label ? ` (${payee.label})` : ''}`;
@@ -145,7 +163,8 @@ export class UpiFlow implements FlowHandler {
       const groupId = await this.postToLedger(p.toObject(), payee, turn.user._id, turn.logId);
       await this.dir.setLastAction(turn.user.phone, 'LEDGER', groupId);
       const site = await this.dir.sites.findOne({ _id: payee.siteId, companyId: payee.companyId }).lean();
-      const linked = fresh && payee.category === 'MATERIAL' && String(fresh.siteId) === String(payee.siteId) ? await this.attachToReceipt(fresh, p.toObject()) : null;
+      const linked =
+        fresh && payee.category === 'MATERIAL' && String(fresh.siteId) === String(payee.siteId) ? await this.attachToReceipt(fresh, p.toObject()) : null;
       await turn.reply({
         kind: 'buttons',
         text: `✅ *Auto-tagged* ${inr(upi.amount)} → ${who}\n${site?.name ?? ''} · ${payee.category}${upi.utr ? ` · UTR ${maskUtr(upi.utr)}` : ''}${linked ? `\n🔗 ${linked} ka payment — delivery ke saath joda.` : ''}`,
@@ -349,7 +368,10 @@ export class UpiFlow implements FlowHandler {
     const others = await this.payments.find({ companyId: p.companyId, status: 'PENDING_TAG', $or: this.payeeMatch(p) }).lean();
     for (const o of others) {
       const t = { ...o, siteId: site._id, category: cat, payeeId: payee._id };
-      await this.payments.updateOne({ _id: o._id, companyId: o.companyId }, { $set: { status: 'AUTO_TAGGED', siteId: site._id, category: cat, payeeId: payee._id } });
+      await this.payments.updateOne(
+        { _id: o._id, companyId: o.companyId },
+        { $set: { status: 'AUTO_TAGGED', siteId: site._id, category: cat, payeeId: payee._id } },
+      );
       await this.postToLedger(t as UpiPayment, payee, turn.user._id);
     }
 

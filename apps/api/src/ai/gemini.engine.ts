@@ -28,7 +28,10 @@ export class GeminiEngine implements AiEngine {
     const lines: string[] = [contextOf(ctx)];
     if (input.audio) lines.push('A voice note is attached (Hinglish). Put what was said, word for word, in "transcript", then read it like a typed message.');
     if (input.transcriptHint) lines.push(`Browser speech-to-text of the voice note (may have errors): ${input.transcriptHint}`);
-    if (input.images?.length) lines.push(`${input.images.length} image(s) attached. Read them carefully (handwritten parchi, UPI screenshot, challan, labour or site photo) and set imageKind.`);
+    if (input.images?.length)
+      lines.push(
+        `${input.images.length} image(s) attached. Read them carefully (handwritten parchi, UPI screenshot, challan, labour or site photo) and set imageKind.`,
+      );
     if (input.text) lines.push(`${input.images?.length ? 'Caption' : 'Message'}: ${input.text}`);
     lines.push('Respond with ONE JSON object only, matching the schema.');
     parts.push({ text: lines.join('\n') });
@@ -48,7 +51,12 @@ export class GeminiEngine implements AiEngine {
       request: {
         ...body,
         systemInstruction: { parts: [{ text: SYSTEM_PLACEHOLDER }] },
-        contents: [{ role: 'user', parts: parts.map((p) => (p.inline_data ? { inline_data: { mime_type: p.inline_data.mime_type, data: omitted(p.inline_data.data) } } : p)) }],
+        contents: [
+          {
+            role: 'user',
+            parts: parts.map((p) => (p.inline_data ? { inline_data: { mime_type: p.inline_data.mime_type, data: omitted(p.inline_data.data) } } : p)),
+          },
+        ],
       },
     });
     const res = await fetch(`${base}/models/${encodeURIComponent(this.cfg.model)}:generateContent`, {
@@ -62,7 +70,10 @@ export class GeminiEngine implements AiEngine {
     trace.response = json;
     trace.usage = geminiUsage(json?.usageMetadata);
     if (!res.ok) throw new Error(`Gemini ${res.status}: ${json?.error?.message?.slice(0, 200) ?? 'request failed'}`);
-    const text = (json?.candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join('');
+    const text = (json?.candidates?.[0]?.content?.parts ?? [])
+      .filter((p: any) => !p.thought)
+      .map((p: any) => p.text ?? '')
+      .join('');
     trace.outputText = text;
     trace.finishReason = json?.candidates?.[0]?.finishReason ?? null;
     const parsed = normalizeInterpretation(extractJson(text), this.name);

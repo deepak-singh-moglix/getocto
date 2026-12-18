@@ -54,7 +54,9 @@ describe('report periods (IST)', () => {
   test('last week is Monday to Monday', () => assert.deepEqual(iso('LAST_WEEK'), ['2026-11-29T18:30:00.000Z', '2026-12-06T18:30:00.000Z']));
   test('this month', () => assert.deepEqual(iso('MONTH'), ['2026-11-30T18:30:00.000Z', null]));
   test('last month', () => assert.deepEqual(iso('LAST_MONTH'), ['2026-10-31T18:30:00.000Z', '2026-11-30T18:30:00.000Z']));
-  test('in January, last month is December of the year before', () => assert.deepEqual(iso('LAST_MONTH', new Date('2027-01-05T06:00:00Z')), ['2026-11-30T18:30:00.000Z', '2026-12-31T18:30:00.000Z']));
-  test('Sunday 8 PM UTC is already Monday in India: a new week', () => assert.deepEqual(iso('WEEK', new Date('2026-12-13T20:00:00Z')), ['2026-12-13T18:30:00.000Z', null]));
+  test('in January, last month is December of the year before', () =>
+    assert.deepEqual(iso('LAST_MONTH', new Date('2027-01-05T06:00:00Z')), ['2026-11-30T18:30:00.000Z', '2026-12-31T18:30:00.000Z']));
+  test('Sunday 8 PM UTC is already Monday in India: a new week', () =>
+    assert.deepEqual(iso('WEEK', new Date('2026-12-13T20:00:00Z')), ['2026-12-13T18:30:00.000Z', null]));
   test('all time has no bounds', () => assert.deepEqual(iso('ALL'), [null, null]));
 });

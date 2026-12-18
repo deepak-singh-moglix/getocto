@@ -21,7 +21,8 @@ import { ALERT_LABEL, EmptyCompany } from './shared';
       } @else if (d(); as d) {
         <section class="o-card">
           <div class="o-card-head">
-            <octo-icon name="bell" [size]="17" /><h3>Latest alerts</h3>
+            <octo-icon name="bell" [size]="17" />
+            <h3>Latest alerts</h3>
             <div class="o-right">
               <div class="o-seg">
                 <button [class.on]="kind() === ''" (click)="kind.set('')">All</button>
@@ -44,7 +45,10 @@ import { ALERT_LABEL, EmptyCompany } from './shared';
                 </div>
               </div>
             } @empty {
-              <div class="o-empty"><octo-icon name="check" [size]="28" /><b>All clear</b><p>Nothing suspicious detected.</p></div>
+              <div class="o-empty">
+                <octo-icon name="check" [size]="28" /><b>All clear</b>
+                <p>Nothing suspicious detected.</p>
+              </div>
             }
           </div>
         </section>
@@ -54,13 +58,46 @@ import { ALERT_LABEL, EmptyCompany } from './shared';
     </div>
   `,
   styles: `
-    .row { display: flex; gap: 14px; align-items: flex-start; }
-    .ic { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; background: var(--o-danger-soft); color: var(--o-danger-ink); flex: none; }
-    .ic.warn { background: var(--o-warn-soft); color: var(--o-warn-ink); }
-    .body { flex: 1; min-width: 0; display: grid; gap: 3px; }
-    .top { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }
-    .msg { color: var(--o-text-2); font-size: 13.5px; white-space: pre-line; }
-    .small { font-size: 12px; white-space: nowrap; }
+    .row {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+    }
+    .ic {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      background: var(--o-danger-soft);
+      color: var(--o-danger-ink);
+      flex: none;
+    }
+    .ic.warn {
+      background: var(--o-warn-soft);
+      color: var(--o-warn-ink);
+    }
+    .body {
+      flex: 1;
+      min-width: 0;
+      display: grid;
+      gap: 3px;
+    }
+    .top {
+      display: flex;
+      gap: 10px;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+    .msg {
+      color: var(--o-text-2);
+      font-size: 13.5px;
+      white-space: pre-line;
+    }
+    .small {
+      font-size: 12px;
+      white-space: nowrap;
+    }
   `,
 })
 export class AlertsPage {

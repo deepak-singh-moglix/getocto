@@ -5,7 +5,8 @@ import { Types } from 'mongoose';
 import { HeuristicEngine } from '../../src/ai/heuristic.engine';
 import { lineText, payable, previousWeek, sheetText, total, wageLine, wageWeek, weekLabel } from '../../src/flows/wages';
 
-const SAT = 6, SUN = 0;
+const SAT = 6,
+  SUN = 0;
 const w = (name: string, rate: number) => ({ workerId: new Types.ObjectId(), name, kind: 'Beldar', rate });
 
 describe('wage week', () => {
@@ -53,7 +54,8 @@ describe('the sheet', () => {
 });
 
 describe('reading hafta sheet requests (offline reader)', () => {
-  const read = (text: string) => new HeuristicEngine().interpret({ text }, { role: 'OWNER', sites: ['Jhatikara', 'Sector 57'], engineers: ['Sunil'], dealers: [], today: '2026-12-13' });
+  const read = (text: string) =>
+    new HeuristicEngine().interpret({ text }, { role: 'OWNER', sites: ['Jhatikara', 'Sector 57'], engineers: ['Sunil'], dealers: [], today: '2026-12-13' });
   for (const [text, name, site, period] of [
     ['hafta sheet', null, null, 'WEEK'],
     ['sabka hafta', null, null, 'WEEK'],

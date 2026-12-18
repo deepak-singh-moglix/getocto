@@ -48,4 +48,7 @@ describe('extractName (onboarding replies)', () => {
 });
 
 test('itemsText lists delivery items in a line', () =>
-  assert.equal(itemsText({ items: [{ material: 'Cement', qty: 200, unit: 'bags' }, { material: 'Sariya', qty: 2, unit: 'ton' }, { material: 'Ret' }] }), '200 bags Cement, 2 ton Sariya, Ret'));
+  assert.equal(
+    itemsText({ items: [{ material: 'Cement', qty: 200, unit: 'bags' }, { material: 'Sariya', qty: 2, unit: 'ton' }, { material: 'Ret' }] }),
+    '200 bags Cement, 2 ton Sariya, Ret',
+  ));

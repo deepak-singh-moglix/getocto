@@ -97,9 +97,17 @@ export class RaBillFlow implements FlowHandler {
     const from = new Date(to.getTime() - DAYS * 86_400_000);
     const fromKey = istDateKey(from);
     const [days, spendRows, mats, att, prev] = await Promise.all([
-      this.progress.find({ companyId: site.companyId, siteId: site._id, dateKey: { $gte: fromKey } }).sort({ dateKey: 1 }).lean(),
-      this.entries.find({ companyId: site.companyId, siteId: site._id, kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' }, occurredAt: { $gte: from } }).lean(),
-      this.receipts.find({ companyId: site.companyId, siteId: site._id, status: 'VERIFIED', createdAt: { $gte: from } }).sort({ createdAt: 1 }).lean(),
+      this.progress
+        .find({ companyId: site.companyId, siteId: site._id, dateKey: { $gte: fromKey } })
+        .sort({ dateKey: 1 })
+        .lean(),
+      this.entries
+        .find({ companyId: site.companyId, siteId: site._id, kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' }, occurredAt: { $gte: from } })
+        .lean(),
+      this.receipts
+        .find({ companyId: site.companyId, siteId: site._id, status: 'VERIFIED', createdAt: { $gte: from } })
+        .sort({ createdAt: 1 })
+        .lean(),
       this.attendance.find({ companyId: site.companyId, siteId: site._id, dateKey: { $gte: fromKey } }).lean(),
       this.bills.find({ companyId: site.companyId, siteId: site._id }).lean(),
     ]);
@@ -109,12 +117,22 @@ export class RaBillFlow implements FlowHandler {
     const label = (k: string) => new Date(`${k}T00:00:00+05:30`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 
     // Up to 6 recent site photos, normalised to JPEG for the PDF.
-    const photoIds = days.flatMap((d) => d.photoIds).reverse().slice(0, 6);
+    const photoIds = days
+      .flatMap((d) => d.photoIds)
+      .reverse()
+      .slice(0, 6);
     const photos: Buffer[] = [];
     for (const id of photoIds) {
       try {
         const m = await this.media.get(id);
-        if (m?.mimeType.startsWith('image/')) photos.push(await sharp(await this.media.read(m)).rotate().resize({ width: 900, withoutEnlargement: true }).jpeg({ quality: 70 }).toBuffer());
+        if (m?.mimeType.startsWith('image/'))
+          photos.push(
+            await sharp(await this.media.read(m))
+              .rotate()
+              .resize({ width: 900, withoutEnlargement: true })
+              .jpeg({ quality: 70 })
+              .toBuffer(),
+          );
       } catch (e) {
         this.log.warn(`RA photo ${id}: ${e.message}`);
       }
@@ -133,12 +151,26 @@ export class RaBillFlow implements FlowHandler {
         .map((d) => ({
           date: label(d.dateKey),
           items: d.work,
-          labour: [d.mistriCount ? `${d.mistriCount} mistri` : '', d.beldarCount ? `${d.beldarCount} beldar` : '', d.otherLabourCount ? `${d.otherLabourCount} other` : ''].filter(Boolean).join(', '),
+          labour: [
+            d.mistriCount ? `${d.mistriCount} mistri` : '',
+            d.beldarCount ? `${d.beldarCount} beldar` : '',
+            d.otherLabourCount ? `${d.otherLabourCount} other` : '',
+          ]
+            .filter(Boolean)
+            .join(', '),
         })),
-      spend: [...byCat.entries()].map(([category, amount]) => ({ category: CATEGORY_LABEL[category as ExpenseCategory] ?? category, amount })).sort((a, b) => b.amount - a.amount),
+      spend: [...byCat.entries()]
+        .map(([category, amount]) => ({ category: CATEGORY_LABEL[category as ExpenseCategory] ?? category, amount }))
+        .sort((a, b) => b.amount - a.amount),
       spendTotal,
-      materials: mats.map((r) => ({ date: r.createdAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }), text: itemsText(r), dealer: r.dealerName })),
-      manDays: att.reduce((a, b) => a + (b.headCount ?? b.present.length ?? 0), 0) + days.reduce((a, d) => a + (d.mistriCount ?? 0) + (d.beldarCount ?? 0) + (d.otherLabourCount ?? 0), 0),
+      materials: mats.map((r) => ({
+        date: r.createdAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }),
+        text: itemsText(r),
+        dealer: r.dealerName,
+      })),
+      manDays:
+        att.reduce((a, b) => a + (b.headCount ?? b.present.length ?? 0), 0) +
+        days.reduce((a, d) => a + (d.mistriCount ?? 0) + (d.beldarCount ?? 0) + (d.otherLabourCount ?? 0), 0),
       photos,
     };
   }
@@ -146,7 +178,11 @@ export class RaBillFlow implements FlowHandler {
 
 /** Plain ASCII for the PDF's built-in fonts (no ₹ glyph in Helvetica). */
 const rs = (n: number) => `Rs ${Math.round(n).toLocaleString('en-IN')}`;
-const ascii = (s: string) => s.replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
+const ascii = (s: string) =>
+  s
+    .replace(/[^\x20-\x7E]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 function render(d: RaData): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -162,10 +198,17 @@ function render(d: RaData): Promise<Buffer> {
     const fmt = (x: Date) => x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
     doc.rect(0, 0, doc.page.width, 78).fill(brand);
-    doc.fillColor('#fff').font('Helvetica-Bold').fontSize(18).text(ascii(d.company), 36, 20, { width: W * 0.6 });
+    doc
+      .fillColor('#fff')
+      .font('Helvetica-Bold')
+      .fontSize(18)
+      .text(ascii(d.company), 36, 20, { width: W * 0.6 });
     doc.font('Helvetica').fontSize(10).text('Running Account (RA) Bill', 36, 46);
     doc.font('Helvetica-Bold').fontSize(14).text(`RA-${d.number}`, 36, 20, { width: W, align: 'right' });
-    doc.font('Helvetica').fontSize(10).text(`${ascii(d.site)}  |  ${fmt(d.from)} - ${fmt(d.to)}`, 36, 42, { width: W, align: 'right' });
+    doc
+      .font('Helvetica')
+      .fontSize(10)
+      .text(`${ascii(d.site)}  |  ${fmt(d.from)} - ${fmt(d.to)}`, 36, 42, { width: W, align: 'right' });
 
     let y = 96;
     const heading = (t: string) => {
@@ -175,7 +218,12 @@ function render(d: RaData): Promise<Buffer> {
       }
       doc.fillColor(brand).font('Helvetica-Bold').fontSize(11).text(t, 36, y);
       y = doc.y + 2;
-      doc.moveTo(36, y).lineTo(36 + W, y).lineWidth(0.5).strokeColor('#cbd5e1').stroke();
+      doc
+        .moveTo(36, y)
+        .lineTo(36 + W, y)
+        .lineWidth(0.5)
+        .strokeColor('#cbd5e1')
+        .stroke();
       y += 6;
     };
     const line = (t: string, o: { bold?: boolean; color?: string; indent?: number } = {}) => {
@@ -183,7 +231,11 @@ function render(d: RaData): Promise<Buffer> {
         doc.addPage();
         y = 40;
       }
-      doc.fillColor(o.color ?? ink).font(o.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5).text(ascii(t), 36 + (o.indent ?? 0), y, { width: W - (o.indent ?? 0) });
+      doc
+        .fillColor(o.color ?? ink)
+        .font(o.bold ? 'Helvetica-Bold' : 'Helvetica')
+        .fontSize(9.5)
+        .text(ascii(t), 36 + (o.indent ?? 0), y, { width: W - (o.indent ?? 0) });
       y = doc.y + 2;
     };
 
@@ -197,11 +249,20 @@ function render(d: RaData): Promise<Buffer> {
     boxes.forEach(([k, v], i) => {
       const x = 36 + i * bw;
       doc.roundedRect(x + 2, y, bw - 4, 48, 4).fill(i === 1 ? '#ecfdf5' : '#f1f5f9');
-      doc.fillColor(muted).font('Helvetica').fontSize(8).text(k.toUpperCase(), x + 12, y + 9);
-      doc.fillColor(ink).font('Helvetica-Bold').fontSize(14).text(v, x + 12, y + 23);
+      doc
+        .fillColor(muted)
+        .font('Helvetica')
+        .fontSize(8)
+        .text(k.toUpperCase(), x + 12, y + 9);
+      doc
+        .fillColor(ink)
+        .font('Helvetica-Bold')
+        .fontSize(14)
+        .text(v, x + 12, y + 23);
     });
     y += 60;
-    if (d.claimBasis === 'cost') line('This claim is based on the cost recorded at site for the period (labour, material, equipment and other heads).', { color: muted });
+    if (d.claimBasis === 'cost')
+      line('This claim is based on the cost recorded at site for the period (labour, material, equipment and other heads).', { color: muted });
     y += 4;
 
     heading('1. Work done (milestones)');
@@ -244,7 +305,11 @@ function render(d: RaData): Promise<Buffer> {
     const range = doc.bufferedPageRange();
     for (let i = range.start; i < range.start + range.count; i++) {
       doc.switchToPage(i);
-      doc.fillColor(muted).font('Helvetica').fontSize(8).text('Prepared with OCTO  |  WhatsApp-first site ledger', 36, doc.page.height - 34, { width: W, align: 'center', lineBreak: false });
+      doc
+        .fillColor(muted)
+        .font('Helvetica')
+        .fontSize(8)
+        .text('Prepared with OCTO  |  WhatsApp-first site ledger', 36, doc.page.height - 34, { width: W, align: 'center', lineBreak: false });
     }
     doc.end();
   });

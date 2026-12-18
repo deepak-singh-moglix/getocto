@@ -133,11 +133,19 @@ export const SCHEMA = {
         name: { type: ['string', 'null'], description: 'Person / payee asked about, e.g. "Ramu"; null when asking about everyone' },
         material: { type: ['string', 'null'], description: 'MATERIAL_TOTAL only: material asked about, e.g. "Sariya", "Cement"; null for all material' },
         period: { type: ['string', 'null'], enum: [...QUERY_PERIODS, null], description: 'ALL unless a time range is asked' },
-        category: { type: ['string', 'null'], enum: [...EXPENSE_CATEGORIES, null], description: 'EXPENSE_TOTAL only: expense head asked about; null for all spend' },
+        category: {
+          type: ['string', 'null'],
+          enum: [...EXPENSE_CATEGORIES, null],
+          description: 'EXPENSE_TOTAL only: expense head asked about; null for all spend',
+        },
         item: { ...str, description: 'EXPENSE_TOTAL only: a specific thing narrower than the head ("cement", "JCB diesel"); null when the head says it all' },
       },
     },
-    worker: { type: ['object', 'null'], properties: { name: { type: 'string' }, kind: { ...str, description: 'Mistri, Beldar, Helper, Carpenter…' }, dailyRate: num }, required: ['name'] },
+    worker: {
+      type: ['object', 'null'],
+      properties: { name: { type: 'string' }, kind: { ...str, description: 'Mistri, Beldar, Helper, Carpenter…' }, dailyRate: num },
+      required: ['name'],
+    },
     attendance: {
       type: ['object', 'null'],
       properties: {
@@ -224,4 +232,3 @@ Recent chat: the Context may list the last few messages. Use them only to unders
 If an image is blurry, cut or unreadable, set ocrConfidence below 0.75 and do not guess amounts.
 Messages may come from a WhatsApp group and start with "@octo"; ignore that mention when reading the message.
 Prefer the context's known site/engineer/dealer names when the user refers to them loosely ("rakesh" → "Rakesh Traders").`;
-

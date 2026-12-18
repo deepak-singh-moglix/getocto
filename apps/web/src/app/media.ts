@@ -237,8 +237,7 @@ export async function sampleSitePhoto(): Promise<SampleImage> {
   g.fillStyle = sky;
   g.fillRect(0, 0, 800, 600);
   g.fillStyle = '#b5651d';
-  for (let row = 0; row < 8; row++)
-    for (let col = 0; col < 14; col++) g.fillRect(60 + col * 50 + (row % 2) * 25, 250 + row * 28, 46, 24);
+  for (let row = 0; row < 8; row++) for (let col = 0; col < 14; col++) g.fillRect(60 + col * 50 + (row % 2) * 25, 250 + row * 28, 46, 24);
   g.fillStyle = '#d9d2c5';
   g.fillRect(60, 250, 300, 224);
   g.fillStyle = '#7a7a7a';

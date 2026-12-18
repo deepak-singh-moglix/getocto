@@ -79,11 +79,14 @@ const mark = (pct: number) => (pct >= 100 ? '🚨 ' : pct >= 80 ? '⚠️ ' : '�
 
 /** Budget vs spend, line by line, and when the total (or first line) runs out. */
 export function statusText(site: string, v: Wire<BudgetView>): string {
-  const lines = v.lines.map((l) => `${mark(l.pct)}${l.label}: ${inr(l.spent)} / ${inr(l.budget)} (${l.pct}%) · ${l.left >= 0 ? `${inr(l.left)} bacha` : `${inr(-l.left)} zyada`}`);
+  const lines = v.lines.map(
+    (l) => `${mark(l.pct)}${l.label}: ${inr(l.spent)} / ${inr(l.budget)} (${l.pct}%) · ${l.left >= 0 ? `${inr(l.left)} bacha` : `${inr(-l.left)} zyada`}`,
+  );
   const head = v.lines[0];
   const p = head?.projection;
   let speed = '';
-  if (p && head.left > 0 && p.daysLeft) speed = `\n\nSpeed: ${inr(p.perDay)}/din (pichhle ${v.recentDays} din). Is hisaab se ${head.key === 'TOTAL' ? 'budget' : `${head.label} budget`} ~${p.daysLeft} din mein khatam${p.runsOutOn ? ` (${istDateLabel(String(p.runsOutOn))})` : ''}.`;
+  if (p && head.left > 0 && p.daysLeft)
+    speed = `\n\nSpeed: ${inr(p.perDay)}/din (pichhle ${v.recentDays} din). Is hisaab se ${head.key === 'TOTAL' ? 'budget' : `${head.label} budget`} ~${p.daysLeft} din mein khatam${p.runsOutOn ? ` (${istDateLabel(String(p.runsOutOn))})` : ''}.`;
   else if (p && head.left > 0 && p.perDay === 0) speed = `\n\nPichhle ${v.recentDays} din mein koi kharcha nahi.`;
   return `💰 *${site} budget*\n${lines.join('\n')}${speed}`;
 }

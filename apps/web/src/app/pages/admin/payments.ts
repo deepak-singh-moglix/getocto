@@ -23,15 +23,28 @@ import { EmptyCompany, STATUS_LABEL, statusTone } from './shared';
         <octo-empty-company />
       } @else if (d(); as d) {
         <div class="o-grid kpi">
-          <div class="o-card o-kpi"><span class="label"><octo-icon name="card" [size]="16" /> Payments</span><span class="value">{{ d.payments.length }}</span><span class="foot">{{ inr(total()) }} total</span></div>
-          <div class="o-card o-kpi"><span class="label"><octo-icon name="clock" [size]="16" /> Need a tag</span><span class="value">{{ count('PENDING_TAG') }}</span><span class="foot">Asked at 7 PM</span></div>
-          <div class="o-card o-kpi"><span class="label"><octo-icon name="check" [size]="16" /> Auto-tagged</span><span class="value">{{ count('AUTO_TAGGED') }}</span><span class="foot">From remembered payees</span></div>
-          <div class="o-card o-kpi"><span class="label"><octo-icon name="shield" [size]="16" /> Duplicates blocked</span><span class="value">{{ count('DUPLICATE') }}</span><span class="foot">Same UTR sent twice</span></div>
+          <div class="o-card o-kpi">
+            <span class="label"><octo-icon name="card" [size]="16" /> Payments</span><span class="value">{{ d.payments.length }}</span
+            ><span class="foot">{{ inr(total()) }} total</span>
+          </div>
+          <div class="o-card o-kpi">
+            <span class="label"><octo-icon name="clock" [size]="16" /> Need a tag</span><span class="value">{{ count('PENDING_TAG') }}</span
+            ><span class="foot">Asked at 7 PM</span>
+          </div>
+          <div class="o-card o-kpi">
+            <span class="label"><octo-icon name="check" [size]="16" /> Auto-tagged</span><span class="value">{{ count('AUTO_TAGGED') }}</span
+            ><span class="foot">From remembered payees</span>
+          </div>
+          <div class="o-card o-kpi">
+            <span class="label"><octo-icon name="shield" [size]="16" /> Duplicates blocked</span><span class="value">{{ count('DUPLICATE') }}</span
+            ><span class="foot">Same UTR sent twice</span>
+          </div>
         </div>
 
         <section class="o-card">
           <div class="o-card-head">
-            <octo-icon name="card" [size]="17" /><h3>Payments</h3>
+            <octo-icon name="card" [size]="17" />
+            <h3>Payments</h3>
             <div class="o-right">
               <div class="o-seg">
                 @for (f of filters; track f.id) {
@@ -42,19 +55,49 @@ import { EmptyCompany, STATUS_LABEL, statusTone } from './shared';
           </div>
           <div class="o-table-wrap">
             <table class="o-table">
-              <thead><tr><th>Paid</th><th>Payee</th><th>UTR</th><th>Site · category</th><th>Status</th><th class="num">Amount</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Paid</th>
+                  <th>Payee</th>
+                  <th>UTR</th>
+                  <th>Site · category</th>
+                  <th>Status</th>
+                  <th class="num">Amount</th>
+                </tr>
+              </thead>
               <tbody>
                 @for (p of filtered(); track p._id) {
                   <tr>
                     <td class="muted nowrap">{{ dt(p.paidAt ?? p.createdAt) }}</td>
-                    <td><b>{{ p.payeeName ?? 'Unknown payee' }}</b>@if (p.upiId) {<span class="sub mono">{{ p.upiId }}</span>}</td>
+                    <td>
+                      <b>{{ p.payeeName ?? 'Unknown payee' }}</b>
+                      @if (p.upiId) {
+                        <span class="sub mono">{{ p.upiId }}</span>
+                      }
+                    </td>
                     <td class="mono">{{ p.utr ?? '–' }}</td>
-                    <td>{{ p.site ?? '–' }}@if (p.category) {<span class="sub">{{ p.category }}</span>}</td>
-                    <td><span class="o-badge {{ tone(p.status) }}">{{ label(p.status) }}</span></td>
-                    <td class="num"><b>{{ inr(p.amount) }}</b></td>
+                    <td>
+                      {{ p.site ?? '–' }}
+                      @if (p.category) {
+                        <span class="sub">{{ p.category }}</span>
+                      }
+                    </td>
+                    <td>
+                      <span class="o-badge {{ tone(p.status) }}">{{ label(p.status) }}</span>
+                    </td>
+                    <td class="num">
+                      <b>{{ inr(p.amount) }}</b>
+                    </td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="6"><div class="o-empty"><octo-icon name="card" [size]="26" /><b>No payments</b><p>Owners forward UPI screenshots on WhatsApp; they appear here.</p></div></td></tr>
+                  <tr>
+                    <td colspan="6">
+                      <div class="o-empty">
+                        <octo-icon name="card" [size]="26" /><b>No payments</b>
+                        <p>Owners forward UPI screenshots on WhatsApp; they appear here.</p>
+                      </div>
+                    </td>
+                  </tr>
                 }
               </tbody>
             </table>
@@ -62,14 +105,29 @@ import { EmptyCompany, STATUS_LABEL, statusTone } from './shared';
         </section>
 
         <section class="o-card">
-          <div class="o-card-head"><octo-icon name="users" [size]="17" /><h3>Remembered payees</h3><span class="o-sub">Future payments to these are tagged automatically</span></div>
+          <div class="o-card-head">
+            <octo-icon name="users" [size]="17" />
+            <h3>Remembered payees</h3>
+            <span class="o-sub">Future payments to these are tagged automatically</span>
+          </div>
           <div class="o-table-wrap">
             <table class="o-table">
-              <thead><tr><th>Payee</th><th>UPI ID</th><th>Default tag</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Payee</th>
+                  <th>UPI ID</th>
+                  <th>Default tag</th>
+                </tr>
+              </thead>
               <tbody>
                 @for (p of d.payees; track p._id) {
                   <tr>
-                    <td><b>{{ p.name }}</b>@if (p.label) {<span class="sub">{{ p.label }}</span>}</td>
+                    <td>
+                      <b>{{ p.name }}</b>
+                      @if (p.label) {
+                        <span class="sub">{{ p.label }}</span>
+                      }
+                    </td>
                     <td class="mono">{{ p.upiId ?? '–' }}</td>
                     <td>
                       @if (p.ignore) {
@@ -80,7 +138,11 @@ import { EmptyCompany, STATUS_LABEL, statusTone } from './shared';
                     </td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="3"><div class="o-empty"><p>No payees learned yet.</p></div></td></tr>
+                  <tr>
+                    <td colspan="3">
+                      <div class="o-empty"><p>No payees learned yet.</p></div>
+                    </td>
+                  </tr>
                 }
               </tbody>
             </table>
@@ -91,7 +153,11 @@ import { EmptyCompany, STATUS_LABEL, statusTone } from './shared';
       }
     </div>
   `,
-  styles: `.nowrap { white-space: nowrap; }`,
+  styles: `
+    .nowrap {
+      white-space: nowrap;
+    }
+  `,
 })
 export class PaymentsPage {
   readonly store = inject(Store);

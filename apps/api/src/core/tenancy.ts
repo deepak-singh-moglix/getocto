@@ -21,7 +21,20 @@ const log = new Logger('Tenancy');
 
 const mode = (): Mode => config.tenantGuard.mode;
 
-const QUERY_OPS = ['find', 'findOne', 'countDocuments', 'distinct', 'updateOne', 'updateMany', 'deleteOne', 'deleteMany', 'findOneAndUpdate', 'findOneAndDelete', 'findOneAndReplace', 'replaceOne'] as const;
+const QUERY_OPS = [
+  'find',
+  'findOne',
+  'countDocuments',
+  'distinct',
+  'updateOne',
+  'updateMany',
+  'deleteOne',
+  'deleteMany',
+  'findOneAndUpdate',
+  'findOneAndDelete',
+  'findOneAndReplace',
+  'replaceOne',
+] as const;
 
 export class TenancyError extends Error {
   constructor(message: string) {

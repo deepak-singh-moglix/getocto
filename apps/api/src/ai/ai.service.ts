@@ -7,7 +7,6 @@ import { GeminiEngine } from './gemini.engine';
 import { HeuristicEngine } from './heuristic.engine';
 import { OpenAICompatEngine } from './openai-compat.engine';
 
-
 /**
  * Which model reads which message:
  *  - voice notes and photos → Gemini (GEMINI_API_KEY), which hears and sees;
@@ -24,8 +23,12 @@ export class AiService {
 
   constructor(private readonly audit: LlmAuditService) {
     const { llm, gemini } = config;
-    this.llm = llm.apiKey ? new OpenAICompatEngine({ baseUrl: llm.baseUrl, apiKey: llm.apiKey, model: llm.model, vision: llm.vision, timeoutMs: llm.timeoutMs }) : null;
-    this.gemini = gemini.apiKey ? new GeminiEngine({ apiKey: gemini.apiKey, model: gemini.model, timeoutMs: gemini.timeoutMs, baseUrl: gemini.baseUrl ?? undefined }) : null;
+    this.llm = llm.apiKey
+      ? new OpenAICompatEngine({ baseUrl: llm.baseUrl, apiKey: llm.apiKey, model: llm.model, vision: llm.vision, timeoutMs: llm.timeoutMs })
+      : null;
+    this.gemini = gemini.apiKey
+      ? new GeminiEngine({ apiKey: gemini.apiKey, model: gemini.model, timeoutMs: gemini.timeoutMs, baseUrl: gemini.baseUrl ?? undefined })
+      : null;
     this.log.log(`AI engine: ${this.engineName}`);
   }
 

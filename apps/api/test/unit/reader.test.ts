@@ -4,7 +4,13 @@ import { describe, test } from 'node:test';
 import { bareContact, HeuristicEngine, paidToOf, preNormalize } from '../../src/ai/heuristic.engine';
 import type { AiContext } from '../../src/ai/ai.types';
 
-const ctx = (role: AiContext['role'] = 'SUPERVISOR'): AiContext => ({ role, sites: ['Jhatikara', 'Sector 57'], engineers: ['Ramesh'], dealers: ['Rakesh Traders'], today: '2026-12-13' });
+const ctx = (role: AiContext['role'] = 'SUPERVISOR'): AiContext => ({
+  role,
+  sites: ['Jhatikara', 'Sector 57'],
+  engineers: ['Ramesh'],
+  dealers: ['Rakesh Traders'],
+  today: '2026-12-13',
+});
 const read = (text: string, role?: AiContext['role']) => new HeuristicEngine().interpret({ text }, ctx(role));
 
 describe('amounts', () => {
@@ -17,16 +23,28 @@ describe('expenses', () => {
   test('"cement 5000" is a material expense', async () => {
     const r = await read('cement 5000');
     assert.equal(r.intent, 'EXPENSE');
-    assert.deepEqual(r.expense?.items.map((i) => [i.category, i.item, i.amount]), [['MATERIAL', 'Cement', 5000]]);
+    assert.deepEqual(
+      r.expense?.items.map((i) => [i.category, i.item, i.amount]),
+      [['MATERIAL', 'Cement', 5000]],
+    );
   });
   test('two items in one message, with a total', async () => {
     const r = await read('chai 200 aur diesel 1500');
-    assert.deepEqual(r.expense?.items.map((i) => [i.category, i.amount]), [['FOOD', 200], ['FUEL', 1500]]);
+    assert.deepEqual(
+      r.expense?.items.map((i) => [i.category, i.amount]),
+      [
+        ['FOOD', 200],
+        ['FUEL', 1500],
+      ],
+    );
     assert.equal(r.expense?.total, 1700);
   });
   test('"5k tempo bhada" is ₹5,000 transport', async () => {
     const r = await read('5k tempo bhada');
-    assert.deepEqual(r.expense?.items.map((i) => [i.category, i.amount]), [['TRANSPORT', 5000]]);
+    assert.deepEqual(
+      r.expense?.items.map((i) => [i.category, i.amount]),
+      [['TRANSPORT', 5000]],
+    );
   });
   test('a quantity is not the amount: "200 bori cement 70000"', async () => {
     const r = await read('200 bori cement 70000');

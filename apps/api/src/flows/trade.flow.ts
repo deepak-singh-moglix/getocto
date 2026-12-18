@@ -68,11 +68,22 @@ export class TradeFlow implements FlowHandler {
         engineers: [],
         dealers: [],
         today: istDateKey(),
-        audit: { companyId: company._id, siteId: sites.length === 1 ? sites[0]._id : null, userId: trade._id, phone: trade.phone, channel: msg.channel, mediaId: media?._id, purpose: 'trade_message' },
+        audit: {
+          companyId: company._id,
+          siteId: sites.length === 1 ? sites[0]._id : null,
+          userId: trade._id,
+          phone: trade.phone,
+          channel: msg.channel,
+          mediaId: media?._id,
+          purpose: 'trade_message',
+        },
       },
     );
     if (interp.intent === 'BALANCE' || interp.intent === 'PAYEE_TOTAL') return this.statement(trade, say);
-    if (interp.intent === 'HELP' && !media) return say(`🙏 ${trade.name} ji — kaam ki photo + "2nd floor bathroom fitting complete", naap "tile 450 sqft", ya "40000 payment chahiye" bhejein. "Mera hisaab" se poora khata.`);
+    if (interp.intent === 'HELP' && !media)
+      return say(
+        `🙏 ${trade.name} ji — kaam ki photo + "2nd floor bathroom fitting complete", naap "tile 450 sqft", ya "40000 payment chahiye" bhejein. "Mera hisaab" se poora khata.`,
+      );
 
     const site = this.dir.matchSite(interp.siteName, sites) ?? sites[0];
     if (!site) return say('Aap abhi kisi site se jude nahi hain. Malik se kahein aapko site par add karein.');
@@ -101,7 +112,10 @@ export class TradeFlow implements FlowHandler {
   }
 
   private describe(job: TradeJob, trade: Trade) {
-    const what = job.kind === 'PAYOUT' ? `💸 *Payment request ${inr(job.amount ?? 0)}*${job.work ? ` — ${job.work}` : ''}` : `🔧 *Kaam update:* ${job.work ?? ''}${job.qty ? ` · ${job.qty} ${job.unit ?? ''}` : ''}`;
+    const what =
+      job.kind === 'PAYOUT'
+        ? `💸 *Payment request ${inr(job.amount ?? 0)}*${job.work ? ` — ${job.work}` : ''}`
+        : `🔧 *Kaam update:* ${job.work ?? ''}${job.qty ? ` · ${job.qty} ${job.unit ?? ''}` : ''}`;
     return `${what}\n${trade.name} (${trade.trade})`;
   }
 
@@ -119,7 +133,16 @@ export class TradeFlow implements FlowHandler {
       await this.messaging.sendProactive(
         u.phone,
         { kind: 'buttons', text, buttons, headerMediaId: header },
-        { kind: 'template', name: 'octo_trade_verify', language: 'hi', params: [trade.name, trade.trade, site.name, job.kind === 'PAYOUT' ? `Payment ${inr(job.amount ?? 0)}` : (job.work ?? 'Kaam update')], preview: text, buttons, headerMediaId: header, headerType: header ? 'image' : undefined },
+        {
+          kind: 'template',
+          name: 'octo_trade_verify',
+          language: 'hi',
+          params: [trade.name, trade.trade, site.name, job.kind === 'PAYOUT' ? `Payment ${inr(job.amount ?? 0)}` : (job.work ?? 'Kaam update')],
+          preview: text,
+          buttons,
+          headerMediaId: header,
+          headerType: header ? 'image' : undefined,
+        },
         { tradeJobId: String(job._id) },
       );
     }
@@ -145,12 +168,20 @@ export class TradeFlow implements FlowHandler {
       // Verified work counts as the site's progress (and shows up in the client RA bill).
       await this.progress.updateOne(
         { companyId: job.companyId, siteId: job.siteId, dateKey: istDateKey() },
-        { $push: { work: `${trade.trade}: ${job.work}${job.qty ? ` (${job.qty} ${job.unit ?? ''})` : ''}`, photoIds: { $each: job.mediaIds } }, $addToSet: { reportedBy: turn.user._id } },
+        {
+          $push: { work: `${trade.trade}: ${job.work}${job.qty ? ` (${job.qty} ${job.unit ?? ''})` : ''}`, photoIds: { $each: job.mediaIds } },
+          $addToSet: { reportedBy: turn.user._id },
+        },
         { upsert: true },
       );
     }
     await turn.reply(`✅ Verified · ${trade.name}: ${job.kind === 'PAYOUT' ? `${inr(job.amount ?? 0)} payment — Malik ko bheja` : job.work}`);
-    await this.tellTrade(trade, job.kind === 'PAYOUT' ? `✅ ${turn.user.name} ne site par verify kiya. Payment request Malik ke paas hai.` : `✅ Aapka kaam "${job.work}" ${turn.user.name} ne verify kar diya.`);
+    await this.tellTrade(
+      trade,
+      job.kind === 'PAYOUT'
+        ? `✅ ${turn.user.name} ne site par verify kiya. Payment request Malik ke paas hai.`
+        : `✅ Aapka kaam "${job.work}" ${turn.user.name} ne verify kar diya.`,
+    );
     if (job.kind === 'PAYOUT') await this.askOwnerToPay({ ...job, status: 'VERIFIED' }, trade, site?.name ?? '', turn.user.name);
   }
 
@@ -160,7 +191,10 @@ export class TradeFlow implements FlowHandler {
     const { job, trade } = found;
     await this.jobs.updateOne({ _id: job._id, companyId: job.companyId }, { $set: { status: 'REJECTED', verifiedBy: turn.user._id, verifiedAt: new Date() } });
     await turn.reply(`❌ ${trade.name} ki request galat mark ki.`);
-    await this.tellTrade(trade, `❌ ${turn.user.name} ne aapki ${job.kind === 'PAYOUT' ? `${inr(job.amount ?? 0)} ki request` : `update "${job.work}"`} site par sahi nahi paayi. Unse baat karein.`);
+    await this.tellTrade(
+      trade,
+      `❌ ${turn.user.name} ne aapki ${job.kind === 'PAYOUT' ? `${inr(job.amount ?? 0)} ki request` : `update "${job.work}"`} site par sahi nahi paayi. Unse baat karein.`,
+    );
   }
 
   /** Cash already given to this trade (advances) that no payout has absorbed yet. */
@@ -220,7 +254,10 @@ export class TradeFlow implements FlowHandler {
         mediaIds: job.mediaIds,
       });
     }
-    await this.jobs.updateOne({ _id: job._id, companyId: job.companyId }, { $set: { status: 'PAID', paidAt: new Date(), paidAmount: net, advanceDeducted: deduct, ledgerGroupId: groupId } });
+    await this.jobs.updateOne(
+      { _id: job._id, companyId: job.companyId },
+      { $set: { status: 'PAID', paidAt: new Date(), paidAmount: net, advanceDeducted: deduct, ledgerGroupId: groupId } },
+    );
     await turn.reply(`✅ ${trade.name} ko ${inr(net)} payment${deduct ? ` (advance ${inr(deduct)} kata)` : ''} — Labour mein save.`);
     await this.tellTrade(trade, `💸 Payment approve: ${inr(net)}${deduct ? ` (${inr(job.amount ?? 0)} − advance ${inr(deduct)})` : ''}. Dhanyavaad 🙏`);
   }
@@ -235,14 +272,28 @@ export class TradeFlow implements FlowHandler {
   async statement(trade: Trade, say: (m: OutboundMessage | string) => Promise<unknown>) {
     const jobs = await this.jobs.find({ companyId: trade.companyId, tradeId: trade._id }).sort({ createdAt: -1 }).lean();
     const sum = (f: (j: TradeJob) => boolean, v: (j: TradeJob) => number) => jobs.filter(f).reduce((a, j) => a + v(j), 0);
-    const requested = sum((j) => j.kind === 'PAYOUT' && j.status !== 'REJECTED', (j) => j.amount ?? 0);
-    const paid = sum((j) => j.status === 'PAID', (j) => j.paidAmount ?? 0);
-    const deducted = sum((j) => j.status === 'PAID', (j) => j.advanceDeducted ?? 0);
-    const pending = sum((j) => j.kind === 'PAYOUT' && (j.status === 'PENDING_VERIFY' || j.status === 'VERIFIED'), (j) => j.amount ?? 0);
+    const requested = sum(
+      (j) => j.kind === 'PAYOUT' && j.status !== 'REJECTED',
+      (j) => j.amount ?? 0,
+    );
+    const paid = sum(
+      (j) => j.status === 'PAID',
+      (j) => j.paidAmount ?? 0,
+    );
+    const deducted = sum(
+      (j) => j.status === 'PAID',
+      (j) => j.advanceDeducted ?? 0,
+    );
+    const pending = sum(
+      (j) => j.kind === 'PAYOUT' && (j.status === 'PENDING_VERIFY' || j.status === 'VERIFIED'),
+      (j) => j.amount ?? 0,
+    );
     const adv = await this.advanceOutstanding(trade.companyId, trade);
     const works = jobs.filter((j) => j.kind === 'WORK');
     const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
-    const recent = jobs.slice(0, 6).map((j) => `${day(j.createdAt)} · ${j.kind === 'PAYOUT' ? `💸 ${inr(j.amount ?? 0)}` : `🔧 ${j.work}`} · ${STATUS[j.status]}`);
+    const recent = jobs
+      .slice(0, 6)
+      .map((j) => `${day(j.createdAt)} · ${j.kind === 'PAYOUT' ? `💸 ${inr(j.amount ?? 0)}` : `🔧 ${j.work}`} · ${STATUS[j.status]}`);
     return say(
       `📒 *${trade.name}* (${trade.trade}) — hisaab\nKaam updates: ${works.length} (${works.filter((w) => w.status === 'VERIFIED').length} verified)\n` +
         `Payment maangi: ${inr(requested)} · Mili: ${inr(paid)}${deducted ? ` (+ advance adjust ${inr(deducted)})` : ''}\n` +
@@ -262,7 +313,11 @@ export class TradeFlow implements FlowHandler {
   }
 
   private tellTrade(trade: Trade, text: string) {
-    return this.messaging.sendProactive(trade.phone, { kind: 'text', text }, { kind: 'template', name: 'octo_trade_status', language: 'hi', params: [text], preview: text });
+    return this.messaging.sendProactive(
+      trade.phone,
+      { kind: 'text', text },
+      { kind: 'template', name: 'octo_trade_status', language: 'hi', params: [text], preview: text },
+    );
   }
 }
 
@@ -272,4 +327,3 @@ const STATUS: Record<TradeJob['status'], string> = {
   REJECTED: '❌ galat',
   PAID: '💸 paid',
 };
-

@@ -35,7 +35,8 @@ export function budgetLines(b: SiteBudget | null | undefined, spentByCategory: P
   const out: BudgetLine[] = [];
   const all = Object.entries(spentByCategory).reduce((a, [c, v]) => (c === 'PERSONAL' ? a : a + (v ?? 0)), 0);
   if (b.total && b.total > 0) out.push(line('TOTAL', 'Total', b.total, all));
-  for (const c of b.categories ?? []) if (c.amount > 0) out.push(line(c.category, CATEGORY_LABEL[c.category] ?? c.category, c.amount, spentByCategory[c.category] ?? 0));
+  for (const c of b.categories ?? [])
+    if (c.amount > 0) out.push(line(c.category, CATEGORY_LABEL[c.category] ?? c.category, c.amount, spentByCategory[c.category] ?? 0));
   return out;
 }
 

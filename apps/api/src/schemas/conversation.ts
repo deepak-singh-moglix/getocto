@@ -119,10 +119,7 @@ export const MessageLogSchema = new Schema<MessageLog>(
   },
   ts,
 );
-MessageLogSchema.index(
-  { channel: 1, externalId: 1 },
-  { unique: true, partialFilterExpression: { direction: 'in', externalId: { $type: 'string' } } },
-);
+MessageLogSchema.index({ channel: 1, externalId: 1 }, { unique: true, partialFilterExpression: { direction: 'in', externalId: { $type: 'string' } } });
 
 export interface Media {
   _id: Id;

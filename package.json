@@ -15,9 +15,12 @@
     "build": "npm run build -w @octo/web && npm run build -w @octo/api",
     "start": "npm run start:prod -w @octo/api",
     "test:e2e": "npm run test:e2e -w @octo/api",
-    "test": "npm test -w @octo/api"
+    "test": "npm test -w @octo/api",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "concurrently": "^9.2.0"
+    "concurrently": "^9.2.0",
+    "prettier": "^3.8.1"
   }
 }

@@ -169,7 +169,9 @@ function editDistance(a: string, b: string): number {
 
 /** "Hi", "hello ji", "namaste": a greeting, never a name. */
 export function isGreeting(text: string): boolean {
-  return /^(hi+|hii+|hello+|helo|hey+|hlo|namaste|namaskar|ram ram|radhe radhe|jai shree ram|good (morning|afternoon|evening)|gm|start|ok|okay|haan|ha|yes|no|nahi|test)(\s+(ji|bhai|sir|octo|there))?[\s!.?]*$/i.test(text.trim());
+  return /^(hi+|hii+|hello+|helo|hey+|hlo|namaste|namaskar|ram ram|radhe radhe|jai shree ram|good (morning|afternoon|evening)|gm|start|ok|okay|haan|ha|yes|no|nahi|test)(\s+(ji|bhai|sir|octo|there))?[\s!.?]*$/i.test(
+    text.trim(),
+  );
 }
 
 /** Words that never appear in a person / shop name but do in sentences ("Payment upi se hua tha"). */

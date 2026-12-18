@@ -9,7 +9,6 @@ export const LEAD_STATUSES: LeadStatus[] = ['NEW', 'CONTACTED', 'DEMO', 'WON', '
 export const LEAD_LABEL: Record<LeadStatus, string> = { NEW: 'New', CONTACTED: 'Contacted', DEMO: 'Demo done', WON: 'Won', LOST: 'Lost' };
 export const LEAD_TONE: Record<LeadStatus, string> = { NEW: 'info', CONTACTED: 'primary', DEMO: 'warn', WON: 'success', LOST: '' };
 
-
 @Injectable({ providedIn: 'root' })
 export class AdminApi {
   private readonly http = inject(HttpClient);
@@ -89,16 +88,63 @@ export const compactInr = (n: number | null | undefined) => {
     }
   `,
   styles: `
-    :host { display: block; }
-    .bars { display: flex; align-items: stretch; gap: 6px; }
-    .col { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-    .stack { flex: 1; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--o-border); }
-    .stack span { flex: 1; min-height: 2px; border-radius: 4px 4px 0 0; transition: height .3s; opacity: .9; }
-    small { font-size: 10.5px; color: var(--o-text-3); text-align: center; white-space: nowrap; overflow: hidden; min-height: 1.3em; }
+    :host {
+      display: block;
+    }
+    .bars {
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+    }
+    .col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+    .stack {
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      border-bottom: 1px solid var(--o-border);
+    }
+    .stack span {
+      flex: 1;
+      min-height: 2px;
+      border-radius: 4px 4px 0 0;
+      transition: height 0.3s;
+      opacity: 0.9;
+    }
+    small {
+      font-size: 10.5px;
+      color: var(--o-text-3);
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      min-height: 1.3em;
+    }
     /* Few labels on many bars: a label may run over its neighbours' empty slots. */
-    :host(.sparse) small { overflow: visible; display: flex; justify-content: center; }
-    .legend { display: flex; gap: 14px; margin-top: 10px; font-size: 12px; color: var(--o-text-2); }
-    .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+    :host(.sparse) small {
+      overflow: visible;
+      display: flex;
+      justify-content: center;
+    }
+    .legend {
+      display: flex;
+      gap: 14px;
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--o-text-2);
+    }
+    .legend i {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      margin-right: 6px;
+    }
   `,
 })
 export class Bars {

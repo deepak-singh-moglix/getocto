@@ -57,7 +57,9 @@ export class FlowRegistry {
     put(this.intents, 'intent', owner, routes.intents);
     put(this.buttons, 'button', owner, routes.buttons);
     put(this.replies, 'reply', owner, routes.replies);
-    this.log.debug(`${owner}: ${Object.keys(routes.intents ?? {}).length} intents, ${Object.keys(routes.buttons ?? {}).length} buttons, ${Object.keys(routes.replies ?? {}).length} replies`);
+    this.log.debug(
+      `${owner}: ${Object.keys(routes.intents ?? {}).length} intents, ${Object.keys(routes.buttons ?? {}).length} buttons, ${Object.keys(routes.replies ?? {}).length} replies`,
+    );
   }
 
   intent(intent: Intent): IntentRoute | undefined {

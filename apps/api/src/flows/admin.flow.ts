@@ -78,13 +78,15 @@ export class AdminFlow implements FlowHandler {
   ) {}
 
   routes(): FlowRoutes {
-    const addPerson = (add: (t: Turn, i: Interpretation) => Promise<unknown>): IntentRoute => (turn, interp) => {
-      // A bare "Raj 8737836035" doesn't say who Raj is: ask instead of guessing.
-      if (turn.user.role === 'OWNER' && interp.person?.name && interp.person.phone && !ROLE_WORD.test(turn.msg.text ?? '')) {
-        return this.askRole(turn, interp.person.name, interp.person.phone);
-      }
-      return add(turn, interp);
-    };
+    const addPerson =
+      (add: (t: Turn, i: Interpretation) => Promise<unknown>): IntentRoute =>
+      (turn, interp) => {
+        // A bare "Raj 8737836035" doesn't say who Raj is: ask instead of guessing.
+        if (turn.user.role === 'OWNER' && interp.person?.name && interp.person.phone && !ROLE_WORD.test(turn.msg.text ?? '')) {
+          return this.askRole(turn, interp.person.name, interp.person.phone);
+        }
+        return add(turn, interp);
+      };
     return {
       intents: {
         ADD_SITE: (t, i) => this.addSite(t, i),
@@ -95,7 +97,8 @@ export class AdminFlow implements FlowHandler {
       },
       buttons: {
         help: (t) => this.help(t),
-        add_as: (t, [kind, name, phone]) => (kind === 'NONE' || !name || !phone ? t.reply('Theek hai, kisi ko add nahi kiya.') : this.onRole(t, kind, name, phone)),
+        add_as: (t, [kind, name, phone]) =>
+          kind === 'NONE' || !name || !phone ? t.reply('Theek hai, kisi ko add nahi kiya.') : this.onRole(t, kind, name, phone),
         add_trade: (t, _args, id) => this.onTradeType(t, id.slice('add_trade:'.length)),
         add_site_for: (t, [site]) => this.onPersonSite(t, site),
       },
@@ -128,7 +131,9 @@ export class AdminFlow implements FlowHandler {
       }
       default:
         await this.dir.setAwaiting(phone, 'ONBOARD_COMPANY', {}, 60);
-        return say('🙏 Namaste! *OCTO* mein swagat hai — site ka hisaab, bina app, sirf WhatsApp par.\n\nShuru karne ke liye apni company / firm ka naam bhejein.\n(Agar aap supervisor/dealer hain, Malik se kahein aapka number add karein.)');
+        return say(
+          '🙏 Namaste! *OCTO* mein swagat hai — site ka hisaab, bina app, sirf WhatsApp par.\n\nShuru karne ke liye apni company / firm ka naam bhejein.\n(Agar aap supervisor/dealer hain, Malik se kahein aapka number add karein.)',
+        );
     }
   }
 
@@ -136,7 +141,9 @@ export class AdminFlow implements FlowHandler {
     await this.dir.setAwaiting(turn.user.phone, null);
     const { site } = await this.dir.addSite(turn.company._id, extractName(text));
     await this.dir.setActiveSite(turn.user.phone, site._id);
-    await turn.reply(`🏗️ Site *${site.name}* add ho gayi.\n\n${OWNER_WELCOME}\n\nSite pe supervisor hai? "add supervisor Sunil 9876543210 ${site.name}"\nKhud dekhte hain to likhein: "main hi supervisor hu"`);
+    await turn.reply(
+      `🏗️ Site *${site.name}* add ho gayi.\n\n${OWNER_WELCOME}\n\nSite pe supervisor hai? "add supervisor Sunil 9876543210 ${site.name}"\nKhud dekhte hain to likhein: "main hi supervisor hu"`,
+    );
   }
 
   help(turn: Turn, interp?: Interpretation) {
@@ -178,8 +185,7 @@ export class AdminFlow implements FlowHandler {
     if (turn.user.role !== 'OWNER') return turn.reply('Supervisor sirf Malik add kar sakte hain.');
     if (isSelfSupervisor(turn.msg.text ?? '') && !interp.person?.phone) return this.ownerIsSupervisor(turn);
     const p = interp.person;
-    if (!p?.name || !p.phone || p.phone.replace(/\D/g, '').length < 10)
-      return turn.reply('Format: "add supervisor <naam> <10 digit number> <site>"');
+    if (!p?.name || !p.phone || p.phone.replace(/\D/g, '').length < 10) return turn.reply('Format: "add supervisor <naam> <10 digit number> <site>"');
     const sites = interp.siteName
       ? interp.siteName
           .split(/,|\band\b|\baur\b|&/)
@@ -191,18 +197,27 @@ export class AdminFlow implements FlowHandler {
     if (!sites.length)
       return turn.reply(`Kaunsi site? Sites: ${turn.sites.map((s) => s.name).join(', ') || 'none'}\nFormat: "add supervisor ${p.name} ${p.phone} <site>"`);
     try {
-      const { user, created } = await this.dir.addSupervisor(turn.company._id, p.name, p.phone, sites.map((s) => s._id));
+      const { user, created } = await this.dir.addSupervisor(
+        turn.company._id,
+        p.name,
+        p.phone,
+        sites.map((s) => s._id),
+      );
       await turn.reply(`👷 ${user.name} (${user.phone}) ${created ? 'add ho gaye' : 'update ho gaye'} → ${sites.map((s) => s.name).join(', ')}`);
       if (sites.length === 1) await this.dir.setActiveSite(user.phone, sites[0]._id);
       const welcome = `🙏 Namaste ${user.name}! ${turn.user.name} (${turn.company.name}) ne aapko OCTO par ${sites.map((s) => s.name).join(', ')} site ke liye add kiya hai.\n\n${SUPERVISOR_HELP}`;
-      await this.messaging.sendProactive(user.phone, { kind: 'text', text: welcome }, {
-        kind: 'template',
-        name: 'octo_welcome_supervisor',
-        language: 'hi',
-        params: [user.name, turn.user.name, turn.company.name, sites.map((s) => s.name).join(', ')],
-        preview: welcome,
-        buttons: [{ id: 'help', title: 'Kaise use karein' }],
-      });
+      await this.messaging.sendProactive(
+        user.phone,
+        { kind: 'text', text: welcome },
+        {
+          kind: 'template',
+          name: 'octo_welcome_supervisor',
+          language: 'hi',
+          params: [user.name, turn.user.name, turn.company.name, sites.map((s) => s.name).join(', ')],
+          preview: welcome,
+          buttons: [{ id: 'help', title: 'Kaise use karein' }],
+        },
+      );
     } catch (e) {
       await turn.reply(`❌ ${e.message}`);
     }
@@ -213,12 +228,22 @@ export class AdminFlow implements FlowHandler {
     const p = interp.person;
     if (!p?.name || !p.phone) return turn.reply('Format: "add dealer <naam> <10 digit number>"');
     const { dealer, created } = await this.dir.upsertDealer(turn.company._id, titleCase(p.name), p.phone);
-    await turn.reply(`🚚 Dealer ${dealer.name} (${dealer.phone}) ${created ? 'add ho gaye' : 'update ho gaye'}. Unhe signup ki zarurat nahi — delivery aate hi confirm ka message jayega.`);
+    await turn.reply(
+      `🚚 Dealer ${dealer.name} (${dealer.phone}) ${created ? 'add ho gaye' : 'update ho gaye'}. Unhe signup ki zarurat nahi — delivery aate hi confirm ka message jayega.`,
+    );
     if (created && dealer.phone) {
       const welcome = `🙏 Namaste ${dealer.name}! ${turn.company.name} (${turn.user.name}) ab OCTO par maal ka hisaab rakhte hain. Delivery aane par yahan Confirm / Dispute ka message aayega — bas ek tap. Apna khata bhi yahin dekh sakte hain: "hisaab".`;
-      await this.messaging.sendProactive(dealer.phone, { kind: 'text', text: welcome }, {
-        kind: 'template', name: 'octo_welcome_dealer', language: 'hi', params: [dealer.name, turn.company.name, turn.user.name], preview: welcome,
-      });
+      await this.messaging.sendProactive(
+        dealer.phone,
+        { kind: 'text', text: welcome },
+        {
+          kind: 'template',
+          name: 'octo_welcome_dealer',
+          language: 'hi',
+          params: [dealer.name, turn.company.name, turn.user.name],
+          preview: welcome,
+        },
+      );
     }
   }
 
@@ -263,7 +288,12 @@ export class AdminFlow implements FlowHandler {
   }
 
   private async pickSiteFor(turn: Turn, a: { role: string; name: string; phone: string; trade?: string }) {
-    if (turn.sites.length <= 1) return this.finishPerson(turn, a, turn.sites.map((s) => s._id));
+    if (turn.sites.length <= 1)
+      return this.finishPerson(
+        turn,
+        a,
+        turn.sites.map((s) => s._id),
+      );
     await this.dir.setAwaiting(turn.user.phone, 'ADD_PERSON', a, 30);
     const msg = siteList(`🏗️ ${a.name} kis site par kaam karenge?`, turn.sites, 'add_site_for');
     if (msg.kind === 'buttons' && msg.buttons.length < 3) msg.buttons.push({ id: 'add_site_for:ALL', title: 'Sab sites' });
@@ -287,15 +317,21 @@ export class AdminFlow implements FlowHandler {
     }
     try {
       const { trade, created } = await this.dir.addTrade(turn.company._id, a.name, a.phone, a.trade ?? 'Subcon', siteIds);
-      await turn.reply(`🔧 ${trade.name} (${trade.trade}) ${created ? 'add ho gaye' : 'update ho gaye'}${siteNames.length ? ` → ${siteNames.join(', ')}` : ''}. Kaam ki photo / payment request unki chat se aayegi, supervisor verify karenge.`);
+      await turn.reply(
+        `🔧 ${trade.name} (${trade.trade}) ${created ? 'add ho gaye' : 'update ho gaye'}${siteNames.length ? ` → ${siteNames.join(', ')}` : ''}. Kaam ki photo / payment request unki chat se aayegi, supervisor verify karenge.`,
+      );
       const welcome = `🙏 Namaste ${trade.name}! ${turn.user.name} (${turn.company.name}) ne aapko OCTO par ${trade.trade} ke roop mein add kiya hai.\n\n${TRADE_HELP}`;
-      await this.messaging.sendProactive(trade.phone, { kind: 'text', text: welcome }, {
-        kind: 'template',
-        name: 'octo_welcome_trade',
-        language: 'hi',
-        params: [trade.name, turn.user.name, turn.company.name, trade.trade],
-        preview: welcome,
-      });
+      await this.messaging.sendProactive(
+        trade.phone,
+        { kind: 'text', text: welcome },
+        {
+          kind: 'template',
+          name: 'octo_welcome_trade',
+          language: 'hi',
+          params: [trade.name, turn.user.name, turn.company.name, trade.trade],
+          preview: welcome,
+        },
+      );
     } catch (e) {
       await turn.reply(`❌ ${e.message}`);
     }

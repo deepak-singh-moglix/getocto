@@ -52,7 +52,7 @@ export class WebChannelController {
     private readonly groups: GroupService,
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
-  ) { }
+  ) {}
 
   /** Conversations a session may read: its own phone and its groups. */
   private canRead(s: Session, conv: string) {
@@ -68,10 +68,15 @@ export class WebChannelController {
     const phones = [...new Set(groups.flatMap((g) => g.members))];
     // Names of the people in this phone's groups, from those groups' companies only.
     const companyId = { $in: [...new Set(groups.map((g) => String(g.companyId)))].map((id) => new Types.ObjectId(id)) };
-    const [users, dealers] = await Promise.all([this.dir.users.find({ companyId, phone: { $in: phones } }).lean(), this.dir.dealers.find({ companyId, phone: { $in: phones } }).lean()]);
+    const [users, dealers] = await Promise.all([
+      this.dir.users.find({ companyId, phone: { $in: phones } }).lean(),
+      this.dir.dealers.find({ companyId, phone: { $in: phones } }).lean(),
+    ]);
     const actor = await this.dir.resolve(s.phone);
     const sites = actor.kind === 'user' ? actor.sites : [];
-    const allSites = groups.length ? await this.dir.sites.find({ companyId, _id: { $in: groups.map((g) => g.siteId).filter((x): x is Types.ObjectId => !!x) } }).lean() : [];
+    const allSites = groups.length
+      ? await this.dir.sites.find({ companyId, _id: { $in: groups.map((g) => g.siteId).filter((x): x is Types.ObjectId => !!x) } }).lean()
+      : [];
     const person = (phone: string) => {
       const u = users.find((x) => x.phone === phone);
       if (u) return { phone, name: u.name, role: u.role };
@@ -79,7 +84,11 @@ export class WebChannelController {
       return d ? { phone, name: d.name, role: 'DEALER' as const } : { phone, name: `+${phone}`, role: 'UNKNOWN' as const };
     };
     const lasts = await this.logs
-      .aggregate([{ $match: { phone: { $in: [s.phone, ...groups.map(groupKey)] } } }, { $sort: { createdAt: -1 } }, { $group: { _id: '$phone', m: { $first: '$$ROOT' } } }])
+      .aggregate([
+        { $match: { phone: { $in: [s.phone, ...groups.map(groupKey)] } } },
+        { $sort: { createdAt: -1 } },
+        { $group: { _id: '$phone', m: { $first: '$$ROOT' } } },
+      ])
       .exec();
     const last = (k: string) => lasts.find((x) => x._id === k)?.m ?? null;
     return {
@@ -152,7 +161,8 @@ export class WebChannelController {
     const from = s.phone;
     if (!body.text && !file && !body.interactiveId && !body.contactPhone && !body.latitude) throw new BadRequestException('empty message');
     const groupId = body.groupId || undefined;
-    if (groupId && (!Types.ObjectId.isValid(groupId) || !this.groups.isMember(`g:${groupId}`, from))) throw new ForbiddenException('Not a member of this group');
+    if (groupId && (!Types.ObjectId.isValid(groupId) || !this.groups.isMember(`g:${groupId}`, from)))
+      throw new ForbiddenException('Not a member of this group');
     const mime = file?.mimetype ?? '';
     const contacts = body.contactPhone ? [{ name: (body.contactName || '').trim().slice(0, 60), phone: body.contactPhone.replace(/\D/g, '') }] : undefined;
     const msg: InboundMessage = {
@@ -160,7 +170,19 @@ export class WebChannelController {
       externalId: body.clientId || randomUUID(),
       from,
       timestamp: new Date(),
-      type: body.interactiveId ? 'interactive' : contacts ? 'contacts' : !file && !body.text && body.latitude ? 'location' : file ? (mime.startsWith('audio/') ? 'audio' : mime.startsWith('image/') ? 'image' : 'document') : 'text',
+      type: body.interactiveId
+        ? 'interactive'
+        : contacts
+          ? 'contacts'
+          : !file && !body.text && body.latitude
+            ? 'location'
+            : file
+              ? mime.startsWith('audio/')
+                ? 'audio'
+                : mime.startsWith('image/')
+                  ? 'image'
+                  : 'document'
+              : 'text',
       text: contacts ? contacts.map((c) => `📇 ${c.name} ${c.phone}`).join('\n') : body.text || undefined,
       contacts,
       media: file ? { buffer: file.buffer, mimeType: mime, filename: file.originalname } : undefined,
@@ -178,7 +200,11 @@ export class WebChannelController {
     const p = conv && isGroupKey(conv) ? conv : s.kind === 'user' ? s.phone : isGroupKey(phone) ? phone! : normalizePhone(phone ?? '');
     if (!p) throw new BadRequestException('phone required');
     if (!this.canRead(s, p)) throw new ForbiddenException();
-    const rows = await this.logs.find({ phone: p }).sort({ createdAt: -1, _id: -1 }).limit(Math.min(+limit || 300, 1000)).lean();
+    const rows = await this.logs
+      .find({ phone: p })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(Math.min(+limit || 300, 1000))
+      .lean();
     return rows.reverse();
   }
 
@@ -192,8 +218,14 @@ export class WebChannelController {
     // The first ping goes out at once, so the client can tell a live stream from one a proxy
     // is holding back (Cloudflare quick tunnels do) and fall back to polling.
     return merge(
-      this.events.stream.pipe(filter(mine), map((e) => ({ data: e }) as MessageEvent)),
-      interval(25_000).pipe(startWith(0), map(() => ({ data: { type: 'ping' } }) as MessageEvent)),
+      this.events.stream.pipe(
+        filter(mine),
+        map((e) => ({ data: e }) as MessageEvent),
+      ),
+      interval(25_000).pipe(
+        startWith(0),
+        map(() => ({ data: { type: 'ping' } }) as MessageEvent),
+      ),
     );
   }
 

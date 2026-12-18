@@ -39,7 +39,8 @@ export class OpenAICompatEngine implements AiEngine {
     const parts: string[] = [contextText];
     if (spoken) parts.push(`Voice note transcript (Hinglish, may have speech-to-text errors): ${spoken}`);
     if (input.text) parts.push(`${hasImage ? 'Image caption' : 'Message'}: ${input.text}`);
-    if (hasImage && !this.cfg.vision) parts.push('An image was attached but cannot be seen. Use the caption only; if there is no caption, set intent UNKNOWN and ocrConfidence 0.');
+    if (hasImage && !this.cfg.vision)
+      parts.push('An image was attached but cannot be seen. Use the caption only; if there is no caption, set intent UNKNOWN and ocrConfidence 0.');
     if (hasImage && this.cfg.vision && !input.text) parts.push('Image attached, no caption.');
     parts.push('Respond with ONE JSON object only, matching the schema.');
 
@@ -83,12 +84,20 @@ export class OpenAICompatEngine implements AiEngine {
       trace.params = { temperature: b.temperature, max_tokens: b.max_tokens, response_format: b.response_format.type };
       trace.request = {
         ...params,
-        response_format: b.response_format.type === 'json_schema' ? { type: 'json_schema', json_schema: { name: 'octo_interpretation', schema: '<same schema as in the system prompt>' } } : b.response_format,
+        response_format:
+          b.response_format.type === 'json_schema'
+            ? { type: 'json_schema', json_schema: { name: 'octo_interpretation', schema: '<same schema as in the system prompt>' } }
+            : b.response_format,
         messages: b.messages.map((m: any) =>
           m.role === 'system'
             ? { role: 'system', content: SYSTEM_PLACEHOLDER }
             : Array.isArray(m.content)
-              ? { ...m, content: m.content.map((c: any) => (c.type === 'image_url' ? { type: 'image_url', image_url: { url: omitted(String(c.image_url.url).split(',')[1] ?? '') } } : c)) }
+              ? {
+                  ...m,
+                  content: m.content.map((c: any) =>
+                    c.type === 'image_url' ? { type: 'image_url', image_url: { url: omitted(String(c.image_url.url).split(',')[1] ?? '') } } : c,
+                  ),
+                }
               : m,
         ),
       };
@@ -124,7 +133,10 @@ export class OpenAICompatEngine implements AiEngine {
 
 /** Tolerates ```json fences and leftover <think> blocks. */
 export function extractJson(text: string): any {
-  const cleaned = text.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/```(?:json)?/g, '').trim();
+  const cleaned = text
+    .replace(/<think>[\s\S]*?<\/think>/g, '')
+    .replace(/```(?:json)?/g, '')
+    .trim();
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
   if (start < 0 || end <= start) throw new Error(`LLM returned no JSON: ${cleaned.slice(0, 120)}`);
@@ -159,10 +171,10 @@ export function normalizeInterpretation(p: any, engine: string): Interpretation 
 /** The facts about the sender the model needs (sites, people, what we're waiting for). */
 export function contextOf(ctx: AiContext): string {
   return (
-      `Context:\n- Today (IST): ${ctx.today}\n- Sender role: ${ctx.role}${ctx.userName ? ` (${ctx.userName})` : ''}\n` +
-      `- Known sites: ${ctx.sites.join(', ') || 'none'}\n${ctx.otherSites?.length ? `- Other company sites (only as a transfer destination): ${ctx.otherSites.join(', ')}\n` : ''}- Active site: ${ctx.activeSite ?? 'none'}\n` +
-      `- Engineers/supervisors: ${ctx.engineers.join(', ') || 'none'}\n- Known dealers: ${ctx.dealers.join(', ') || 'none'}\n` +
-      (ctx.awaiting ? `- Bot is currently waiting for: ${ctx.awaiting}\n` : '') +
-      (ctx.recent?.length ? `Recent chat (oldest first; for context only, read the new message below):\n${ctx.recent.map((l) => `  ${l}`).join('\n')}\n` : '')
+    `Context:\n- Today (IST): ${ctx.today}\n- Sender role: ${ctx.role}${ctx.userName ? ` (${ctx.userName})` : ''}\n` +
+    `- Known sites: ${ctx.sites.join(', ') || 'none'}\n${ctx.otherSites?.length ? `- Other company sites (only as a transfer destination): ${ctx.otherSites.join(', ')}\n` : ''}- Active site: ${ctx.activeSite ?? 'none'}\n` +
+    `- Engineers/supervisors: ${ctx.engineers.join(', ') || 'none'}\n- Known dealers: ${ctx.dealers.join(', ') || 'none'}\n` +
+    (ctx.awaiting ? `- Bot is currently waiting for: ${ctx.awaiting}\n` : '') +
+    (ctx.recent?.length ? `Recent chat (oldest first; for context only, read the new message below):\n${ctx.recent.map((l) => `  ${l}`).join('\n')}\n` : '')
   );
 }

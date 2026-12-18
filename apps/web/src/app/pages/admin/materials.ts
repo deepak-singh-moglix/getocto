@@ -23,14 +23,26 @@ import { EmptyCompany, STATUS_LABEL, statusTone } from './shared';
         <octo-empty-company />
       } @else if (d(); as d) {
         <div class="o-grid kpi">
-          <div class="o-card o-kpi"><span class="label"><octo-icon name="check" [size]="16" /> Verified</span><span class="value">{{ count('VERIFIED') }}</span><span class="foot">Dealer confirmed</span></div>
-          <div class="o-card o-kpi"><span class="label"><octo-icon name="clock" [size]="16" /> Pending</span><span class="value">{{ count('PENDING_DEALER') + count('AWAITING_DEALER_PHONE') }}</span><span class="foot">Waiting on the dealer</span></div>
-          <div class="o-card o-kpi"><span class="label"><octo-icon name="alert" [size]="16" /> Disputed</span><span class="value" [class.neg]="count('DISPUTED') > 0">{{ count('DISPUTED') }}</span><span class="foot">Quantity or item mismatch</span></div>
+          <div class="o-card o-kpi">
+            <span class="label"><octo-icon name="check" [size]="16" /> Verified</span><span class="value">{{ count('VERIFIED') }}</span
+            ><span class="foot">Dealer confirmed</span>
+          </div>
+          <div class="o-card o-kpi">
+            <span class="label"><octo-icon name="clock" [size]="16" /> Pending</span
+            ><span class="value">{{ count('PENDING_DEALER') + count('AWAITING_DEALER_PHONE') }}</span
+            ><span class="foot">Waiting on the dealer</span>
+          </div>
+          <div class="o-card o-kpi">
+            <span class="label"><octo-icon name="alert" [size]="16" /> Disputed</span
+            ><span class="value" [class.neg]="count('DISPUTED') > 0">{{ count('DISPUTED') }}</span
+            ><span class="foot">Quantity or item mismatch</span>
+          </div>
         </div>
 
         <section class="o-card">
           <div class="o-card-head">
-            <octo-icon name="truck" [size]="17" /><h3>Deliveries</h3>
+            <octo-icon name="truck" [size]="17" />
+            <h3>Deliveries</h3>
             <div class="o-right">
               <div class="o-seg">
                 @for (f of filters; track f.id) {
@@ -41,12 +53,23 @@ import { EmptyCompany, STATUS_LABEL, statusTone } from './shared';
           </div>
           <div class="o-table-wrap">
             <table class="o-table">
-              <thead><tr><th>Received</th><th>Dealer</th><th>Items</th><th>Site</th><th>Logged by</th><th>Status</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Received</th>
+                  <th>Dealer</th>
+                  <th>Items</th>
+                  <th>Site</th>
+                  <th>Logged by</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
               <tbody>
                 @for (r of filtered(); track r._id) {
                   <tr>
                     <td class="muted nowrap">{{ dt(r.createdAt) }}</td>
-                    <td><b>{{ r.dealerName }}</b></td>
+                    <td>
+                      <b>{{ r.dealerName }}</b>
+                    </td>
                     <td>
                       {{ items(r) }}
                       @if (r.disputeNote) {
@@ -55,10 +78,19 @@ import { EmptyCompany, STATUS_LABEL, statusTone } from './shared';
                     </td>
                     <td>{{ r.site ?? '–' }}</td>
                     <td class="muted">{{ r.by ?? '–' }}</td>
-                    <td><span class="o-badge {{ tone(r.status) }}">{{ label(r.status) }}</span></td>
+                    <td>
+                      <span class="o-badge {{ tone(r.status) }}">{{ label(r.status) }}</span>
+                    </td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="6"><div class="o-empty"><octo-icon name="package" [size]="26" /><b>No deliveries</b><p>Engineers send a challan photo when material arrives.</p></div></td></tr>
+                  <tr>
+                    <td colspan="6">
+                      <div class="o-empty">
+                        <octo-icon name="package" [size]="26" /><b>No deliveries</b>
+                        <p>Engineers send a challan photo when material arrives.</p>
+                      </div>
+                    </td>
+                  </tr>
                 }
               </tbody>
             </table>
@@ -69,7 +101,14 @@ import { EmptyCompany, STATUS_LABEL, statusTone } from './shared';
       }
     </div>
   `,
-  styles: `.nowrap { white-space: nowrap; } .dispute { color: var(--o-danger-ink) !important; }`,
+  styles: `
+    .nowrap {
+      white-space: nowrap;
+    }
+    .dispute {
+      color: var(--o-danger-ink) !important;
+    }
+  `,
 })
 export class MaterialsPage {
   readonly store = inject(Store);

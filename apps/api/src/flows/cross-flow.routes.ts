@@ -39,7 +39,9 @@ export class CrossFlowRoutes implements FlowHandler {
           // "Raju Plumber ko 5000 advance": a known trade / worker is the payee.
           if (interp.expense && !interp.expense.paidTo) {
             const t = (turn.msg.text ?? '').toLowerCase();
-            const names = [...(await this.dir.companyTrades(turn.company._id)).map((x) => x.name), ...(await this.labour.workerNames(turn.company._id))].sort((a, b) => b.length - a.length);
+            const names = [...(await this.dir.companyTrades(turn.company._id)).map((x) => x.name), ...(await this.labour.workerNames(turn.company._id))].sort(
+              (a, b) => b.length - a.length,
+            );
             const hit = names.find((n) => new RegExp(`(^|\\s)${n.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\s+(ko|ku)\\b`).test(t));
             if (hit) interp.expense.paidTo = hit;
           }
@@ -54,7 +56,12 @@ export class CrossFlowRoutes implements FlowHandler {
           return this.query.payeeTotal(turn, interp);
         },
         DEALER_KHATA: async (turn, interp) => {
-          if (interp.query?.name && !(await this.khata.findDealer(turn.company._id, interp.query.name)) && (await this.trade.ownerStatement(turn, interp.query.name))) return;
+          if (
+            interp.query?.name &&
+            !(await this.khata.findDealer(turn.company._id, interp.query.name)) &&
+            (await this.trade.ownerStatement(turn, interp.query.name))
+          )
+            return;
           return this.khata.show(turn, interp);
         },
         DASHBOARD: (turn) => this.dash.sendLink(turn),

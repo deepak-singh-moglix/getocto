@@ -13,21 +13,89 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
   selector: 'pt-wages',
   imports: [FormsModule],
   styles: `
-    .wk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .wk b { font-variant-numeric: tabular-nums; }
-    .foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
-    .foot .sum { font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-right: auto; }
-    .payday { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--p-ink-2); margin-top: 12px; }
-    .payday select { height: 34px; border: 1px solid var(--p-line); border-radius: 10px; padding: 0 8px; font: inherit; background: #fff; }
-    .rows { display: grid; margin-top: 10px; border-top: 1px solid var(--p-line); }
-    .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--p-line); }
-    .row .who .muted { margin-left: 6px; font-size: 13px; }
-    .row .how span:first-child { font-weight: 400; }
-    .row .amt { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
-    .row .how { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12.5px; color: var(--p-ink-2); font-variant-numeric: tabular-nums; }
-    .row.neg .amt { color: var(--p-ink-3); }
-    .row .carry { color: var(--p-warn); }
-    .err { color: var(--p-bad); font-size: 13px; margin: 8px 0 0; }
+    .wk {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .wk b {
+      font-variant-numeric: tabular-nums;
+    }
+    .foot {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    .foot .sum {
+      font-size: 1.1rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-right: auto;
+    }
+    .payday {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--p-ink-2);
+      margin-top: 12px;
+    }
+    .payday select {
+      height: 34px;
+      border: 1px solid var(--p-line);
+      border-radius: 10px;
+      padding: 0 8px;
+      font: inherit;
+      background: #fff;
+    }
+    .rows {
+      display: grid;
+      margin-top: 10px;
+      border-top: 1px solid var(--p-line);
+    }
+    .row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--p-line);
+    }
+    .row .who .muted {
+      margin-left: 6px;
+      font-size: 13px;
+    }
+    .row .how span:first-child {
+      font-weight: 400;
+    }
+    .row .amt {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+    .row .how {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px 10px;
+      font-size: 12.5px;
+      color: var(--p-ink-2);
+      font-variant-numeric: tabular-nums;
+    }
+    .row.neg .amt {
+      color: var(--p-ink-3);
+    }
+    .row .carry {
+      color: var(--p-warn);
+    }
+    .err {
+      color: var(--p-bad);
+      font-size: 13px;
+      margin: 8px 0 0;
+    }
   `,
   template: `
     <section class="card">
@@ -40,20 +108,35 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
       @if (d(); as d) {
         <div class="wk">
           <button class="btn sm" type="button" (click)="go(d.prevWeek)" aria-label="Previous week">‹</button>
-          <b>{{ d.week.label }}</b>@if (d.running) {<span class="muted small">so far</span>}
-          @if (d.nextWeek) {<button class="btn sm" type="button" (click)="go(d.nextWeek)" aria-label="Next week">›</button>}
+          <b>{{ d.week.label }}</b>
+          @if (d.running) {
+            <span class="muted small">so far</span>
+          }
+          @if (d.nextWeek) {
+            <button class="btn sm" type="button" (click)="go(d.nextWeek)" aria-label="Next week">›</button>
+          }
         </div>
         <div class="rows">
           @for (l of d.lines; track l.name) {
             <div class="row" [class.neg]="l.net <= 0">
-              <div class="who"><b>{{ l.name }}</b> <span class="muted">{{ l.kind }}</span></div>
+              <div class="who">
+                <b>{{ l.name }}</b> <span class="muted">{{ l.kind }}</span>
+              </div>
               <div class="amt">{{ l.net > 0 ? inr(l.net) : l.net === 0 ? 'Nil' : '–' }}</div>
               <div class="how">
                 <span>{{ l.days }} {{ l.days === 1 ? 'day' : 'days' }} × {{ inr(l.rate) }} = {{ inr(l.gross) }}</span>
-                @if (l.advance) {<span>− {{ inr(l.advance) }} advance</span>}
-                @if (l.paid) {<span>− {{ inr(l.paid) }} already paid</span>}
-                @if (l.carry < 0) {<span>− {{ inr(-l.carry) }} from last week</span>}
-                @if (l.net < 0) {<span class="carry">{{ inr(-l.net) }} advance carries to next week</span>}
+                @if (l.advance) {
+                  <span>− {{ inr(l.advance) }} advance</span>
+                }
+                @if (l.paid) {
+                  <span>− {{ inr(l.paid) }} already paid</span>
+                }
+                @if (l.carry < 0) {
+                  <span>− {{ inr(-l.carry) }} from last week</span>
+                }
+                @if (l.net < 0) {
+                  <span class="carry">{{ inr(-l.net) }} advance carries to next week</span>
+                }
               </div>
             </div>
           } @empty {
@@ -63,16 +146,25 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
         <div class="foot">
           <span class="sum">Total {{ inr(d.total) }}</span>
           @if (owner() && d.status !== 'PAID' && d.total > 0) {
-            @if (d.status === 'OPEN') {<button class="btn primary" type="button" [disabled]="busy()" (click)="act('approve')">Approve</button>}
+            @if (d.status === 'OPEN') {
+              <button class="btn primary" type="button" [disabled]="busy()" (click)="act('approve')">Approve</button>
+            }
             <button class="btn" type="button" [disabled]="busy()" (click)="act('pay')">I paid it</button>
           }
         </div>
-        @if (note(d); as n) {<p class="small muted" style="margin:8px 0 0">{{ n }}</p>}
-        @if (error()) {<p class="err">{{ error() }}</p>}
+        @if (note(d); as n) {
+          <p class="small muted" style="margin:8px 0 0">{{ n }}</p>
+        }
+        @if (error()) {
+          <p class="err">{{ error() }}</p>
+        }
         @if (owner()) {
-          <label class="payday">Pay day
+          <label class="payday"
+            >Pay day
             <select [ngModel]="d.wageDay" (ngModelChange)="setDay($event)" name="payday" aria-label="Pay day">
-              @for (n of days; track $index) {<option [ngValue]="$index">{{ n }}</option>}
+              @for (n of days; track $index) {
+                <option [ngValue]="$index">{{ n }}</option>
+              }
             </select>
             <span>Each week ends on this day. The owner gets the sheet on WhatsApp at 5 pm.</span>
           </label>

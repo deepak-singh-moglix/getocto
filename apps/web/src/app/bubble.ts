@@ -94,36 +94,173 @@ import { timeLabel, WaFormatPipe } from './wa-format';
     }
   `,
   styles: `
-    :host { display: flex; flex-direction: column; }
-    .bubble { max-width: min(72%, 520px); padding: 6px 8px 4px; border-radius: 8px; position: relative; box-shadow: 0 1px 0.5px rgba(0,0,0,.13); margin: 2px 0; font-size: 14.2px; line-height: 1.38; word-wrap: break-word; }
-    .bubble.in { align-self: flex-end; background: var(--bubble-in); border-top-right-radius: 2px; }
-    .bubble.out { align-self: flex-start; background: var(--bubble-out); border-top-left-radius: 2px; }
-    .bubble.tpl { border-left: 3px solid #f59e0b; }
-    .tpl-tag { font-size: 10px; font-weight: 700; color: #b45309; letter-spacing: .4px; margin-bottom: 4px; }
-    .sender { font-size: 12.5px; font-weight: 650; margin-bottom: 1px; }
-    .fwd { font-size: 12px; color: var(--muted); font-style: italic; margin-bottom: 2px; }
-    .reply-chip { font-weight: 600; color: #075e54; }
-    .text { padding: 0 2px; }
-    .footer { font-size: 12px; color: var(--muted); margin-top: 4px; }
-    .meta { display: flex; justify-content: flex-end; gap: 4px; font-size: 11px; color: var(--muted); margin-top: 2px; }
-    .ticks { color: #94a3b8; letter-spacing: -3px; }
-    .ticks.read { color: #34b7f1; }
-    .failed { color: #b91c1c; }
-    img { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; margin-bottom: 4px; }
-    .voice { display: flex; align-items: center; gap: 6px; }
-    .voice audio { height: 36px; max-width: 260px; }
-    .mic { font-size: 18px; }
-    .transcript { font-size: 13px; color: #475569; font-style: italic; margin: 4px 2px; }
-    .doc { display: flex; align-items: center; gap: 10px; padding: 10px; background: rgba(0,0,0,.04); border-radius: 6px; text-decoration: none; color: inherit; margin-bottom: 4px; min-width: 240px; }
-    .pdf { background: #dc2626; color: #fff; font-size: 11px; font-weight: 800; padding: 6px 5px; border-radius: 4px; }
-    .docname { flex: 1; font-weight: 600; font-size: 13px; word-break: break-all; }
-    .open { font-size: 12px; color: var(--brand); }
-    .buttons { display: grid; gap: 1px; margin: 6px -8px -4px; border-top: 1px solid var(--line-soft); }
-    .buttons button { border: 0; background: transparent; color: #0284c7; font: inherit; font-weight: 600; padding: 9px; cursor: pointer; border-bottom: 1px solid var(--line-soft); }
-    .buttons button:last-child { border-bottom: 0; }
-    .buttons button:hover { background: rgba(2,132,199,.06); }
-    .brain.theirs { align-self: flex-start; }
-    .brain { align-self: flex-end; font-size: 11px; color: #64748b; background: rgba(255,255,255,.7); border-radius: 6px; padding: 2px 8px; margin: 0 0 6px; max-width: 72%; font-family: ui-monospace, monospace; }
+    :host {
+      display: flex;
+      flex-direction: column;
+    }
+    .bubble {
+      max-width: min(72%, 520px);
+      padding: 6px 8px 4px;
+      border-radius: 8px;
+      position: relative;
+      box-shadow: 0 1px 0.5px rgba(0, 0, 0, 0.13);
+      margin: 2px 0;
+      font-size: 14.2px;
+      line-height: 1.38;
+      word-wrap: break-word;
+    }
+    .bubble.in {
+      align-self: flex-end;
+      background: var(--bubble-in);
+      border-top-right-radius: 2px;
+    }
+    .bubble.out {
+      align-self: flex-start;
+      background: var(--bubble-out);
+      border-top-left-radius: 2px;
+    }
+    .bubble.tpl {
+      border-left: 3px solid #f59e0b;
+    }
+    .tpl-tag {
+      font-size: 10px;
+      font-weight: 700;
+      color: #b45309;
+      letter-spacing: 0.4px;
+      margin-bottom: 4px;
+    }
+    .sender {
+      font-size: 12.5px;
+      font-weight: 650;
+      margin-bottom: 1px;
+    }
+    .fwd {
+      font-size: 12px;
+      color: var(--muted);
+      font-style: italic;
+      margin-bottom: 2px;
+    }
+    .reply-chip {
+      font-weight: 600;
+      color: #075e54;
+    }
+    .text {
+      padding: 0 2px;
+    }
+    .footer {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .meta {
+      display: flex;
+      justify-content: flex-end;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .ticks {
+      color: #94a3b8;
+      letter-spacing: -3px;
+    }
+    .ticks.read {
+      color: #34b7f1;
+    }
+    .failed {
+      color: #b91c1c;
+    }
+    img {
+      display: block;
+      max-width: 100%;
+      max-height: 320px;
+      border-radius: 6px;
+      margin-bottom: 4px;
+    }
+    .voice {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .voice audio {
+      height: 36px;
+      max-width: 260px;
+    }
+    .mic {
+      font-size: 18px;
+    }
+    .transcript {
+      font-size: 13px;
+      color: #475569;
+      font-style: italic;
+      margin: 4px 2px;
+    }
+    .doc {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+      background: rgba(0, 0, 0, 0.04);
+      border-radius: 6px;
+      text-decoration: none;
+      color: inherit;
+      margin-bottom: 4px;
+      min-width: 240px;
+    }
+    .pdf {
+      background: #dc2626;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 6px 5px;
+      border-radius: 4px;
+    }
+    .docname {
+      flex: 1;
+      font-weight: 600;
+      font-size: 13px;
+      word-break: break-all;
+    }
+    .open {
+      font-size: 12px;
+      color: var(--brand);
+    }
+    .buttons {
+      display: grid;
+      gap: 1px;
+      margin: 6px -8px -4px;
+      border-top: 1px solid var(--line-soft);
+    }
+    .buttons button {
+      border: 0;
+      background: transparent;
+      color: #0284c7;
+      font: inherit;
+      font-weight: 600;
+      padding: 9px;
+      cursor: pointer;
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .buttons button:last-child {
+      border-bottom: 0;
+    }
+    .buttons button:hover {
+      background: rgba(2, 132, 199, 0.06);
+    }
+    .brain.theirs {
+      align-self: flex-start;
+    }
+    .brain {
+      align-self: flex-end;
+      font-size: 11px;
+      color: #64748b;
+      background: rgba(255, 255, 255, 0.7);
+      border-radius: 6px;
+      padding: 2px 8px;
+      margin: 0 0 6px;
+      max-width: 72%;
+      font-family: ui-monospace, monospace;
+    }
   `,
 })
 export class Bubble {

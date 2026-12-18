@@ -21,9 +21,36 @@ import { MaterialFlow } from './material.flow';
 import { PendingIntent, Turn } from './turn';
 
 /** In a group, these are acted on even without "@octo": they are the site's bookkeeping. */
-const GROUP_ENTRY_INTENTS: Intent[] = ['EXPENSE', 'UPI_PAYMENT', 'MATERIAL_RECEIPT', 'PROGRESS_UPDATE', 'IMPREST_CREDIT', 'UNDO', 'CORRECTION', 'ATTENDANCE', 'INDENT', 'TRANSFER', 'RENTAL_START', 'RENTAL_RETURN'];
+const GROUP_ENTRY_INTENTS: Intent[] = [
+  'EXPENSE',
+  'UPI_PAYMENT',
+  'MATERIAL_RECEIPT',
+  'PROGRESS_UPDATE',
+  'IMPREST_CREDIT',
+  'UNDO',
+  'CORRECTION',
+  'ATTENDANCE',
+  'INDENT',
+  'TRANSFER',
+  'RENTAL_START',
+  'RENTAL_RETURN',
+];
 /** Answered in the sender's private chat when asked in a group (cash positions, admin). */
-const PRIVATE_INTENTS: Intent[] = ['BALANCE', 'REPORT', 'PENDING_TAGS', 'LIST_SITES', 'ADD_SITE', 'ADD_SUPERVISOR', 'ADD_DEALER', 'SWITCH_SITE', 'DEALER_KHATA', 'HAFTA', 'ADD_WORKER', 'RA_BILL', 'DASHBOARD'];
+const PRIVATE_INTENTS: Intent[] = [
+  'BALANCE',
+  'REPORT',
+  'PENDING_TAGS',
+  'LIST_SITES',
+  'ADD_SITE',
+  'ADD_SUPERVISOR',
+  'ADD_DEALER',
+  'SWITCH_SITE',
+  'DEALER_KHATA',
+  'HAFTA',
+  'ADD_WORKER',
+  'RA_BILL',
+  'DASHBOARD',
+];
 const MENTION_RE = /@\s?octo\b/i;
 
 type Extras = { transcriptHint?: string };
@@ -74,7 +101,11 @@ export class RouterService {
 
     let group: Group | null = null;
     if (msg.group) {
-      group = msg.group.id ? await this.groups.byKey(`g:${msg.group.id}`) : msg.group.externalId ? await this.groups.byExternal(msg.channel, msg.group.externalId) : null;
+      group = msg.group.id
+        ? await this.groups.byKey(`g:${msg.group.id}`)
+        : msg.group.externalId
+          ? await this.groups.byExternal(msg.channel, msg.group.externalId)
+          : null;
       if (!group) {
         this.log.warn(`message for unknown group ${JSON.stringify(msg.group)} dropped`);
         return null;
@@ -83,7 +114,9 @@ export class RouterService {
     const conv = group ? groupKey(group) : msg.from;
 
     const actor = await this.dir.resolve(msg.from);
-    const companyId = group?.companyId ?? (actor.kind === 'user' ? actor.company._id : actor.kind === 'dealer' ? actor.dealers[0].companyId : actor.kind === 'trade' ? actor.company._id : null);
+    const companyId =
+      group?.companyId ??
+      (actor.kind === 'user' ? actor.company._id : actor.kind === 'dealer' ? actor.dealers[0].companyId : actor.kind === 'trade' ? actor.company._id : null);
     const media = msg.media
       ? await this.media.save({ buffer: msg.media.buffer, mimeType: msg.media.mimeType, filename: msg.media.filename, phone: msg.from, companyId })
       : null;
@@ -98,13 +131,24 @@ export class RouterService {
         type: msg.interactive ? 'interactive' : msg.type,
         text: msg.interactive ? msg.interactive.title : (msg.text ?? null),
         mediaId: media?._id ?? null,
-        payload: msg.interactive ? { interactive: msg.interactive } : msg.contacts ? { contacts: msg.contacts } : msg.location ? { location: msg.location } : null,
+        payload: msg.interactive
+          ? { interactive: msg.interactive }
+          : msg.contacts
+            ? { contacts: msg.contacts }
+            : msg.location
+              ? { location: msg.location }
+              : null,
         status: 'received',
         meta: {
           profileName: msg.profileName,
           forwarded: msg.forwarded,
           transcriptHint: extras.transcriptHint ?? null,
-          ...(group ? { from: msg.from, senderName: actor.kind === 'user' ? actor.user.name : actor.kind === 'dealer' ? actor.dealers[0].name : (msg.profileName ?? `+${msg.from}`) } : {}),
+          ...(group
+            ? {
+                from: msg.from,
+                senderName: actor.kind === 'user' ? actor.user.name : actor.kind === 'dealer' ? actor.dealers[0].name : (msg.profileName ?? `+${msg.from}`),
+              }
+            : {}),
         },
       });
     } catch (e) {
@@ -151,7 +195,10 @@ export class RouterService {
     const sender = msg.from;
     const rawText = msg.text ?? '';
     const mentioned = !!msg.mentionsBot || MENTION_RE.test(rawText);
-    const text = rawText.replace(/@\s?octo\b[:,]?/gi, ' ').replace(/\s+/g, ' ').trim();
+    const text = rawText
+      .replace(/@\s?octo\b[:,]?/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
     msg = { ...msg, text: text || undefined };
     const say = (t: string) => this.messaging.send(conv, { kind: 'text', text: t });
 
@@ -237,14 +284,19 @@ export class RouterService {
   private looksLikeMoney(text: string, interp: Interpretation) {
     const t = text.toLowerCase();
     const known = interp.expense?.items.some((i) => i.category !== 'OTHER');
-    return !!known || /₹|\brs\.?\b|rupa?y|rupees?|\/-|\b\d+\s*(k|hazar|hazaar)\b|\b(diye|diya|dia|bheje|bheja|paid|kharch|kharcha|bill|payment)\b|\d+\s*(ka|ki|ke)\b/.test(t);
+    return (
+      !!known ||
+      /₹|\brs\.?\b|rupa?y|rupees?|\/-|\b\d+\s*(k|hazar|hazaar)\b|\b(diye|diya|dia|bheje|bheja|paid|kharch|kharcha|bill|payment)\b|\d+\s*(ka|ki|ke)\b/.test(t)
+    );
   }
 
   /** Group chatter guard: "kal slab casting hai" is a plan, not work done. */
   private looksLikeProgress(text: string, interp: Interpretation) {
     const p = interp.progress;
     if (p?.mistriCount || p?.beldarCount || p?.otherLabourCount) return true;
-    return /\b(complete|completed|ho gaya|ho gayi|ho gaye|hogaya|hogyi|ho gya|ho gyi|hua|hui|hue|done|finish|finished|khatam|poora|pura|lag gaya|lag gayi|ban gaya|ban gayi|dal gaya|dal gayi)\b/i.test(text);
+    return /\b(complete|completed|ho gaya|ho gayi|ho gaye|hogaya|hogyi|ho gya|ho gyi|hua|hui|hue|done|finish|finished|khatam|poora|pura|lag gaya|lag gayi|ban gaya|ban gayi|dal gaya|dal gayi)\b/i.test(
+      text,
+    );
   }
 
   private async dispatch(msg: InboundMessage, log: MessageLog, media: Media | null, extras: Extras) {
@@ -273,7 +325,13 @@ export class RouterService {
       if (awaiting?.type === 'DISPUTE_NOTE') {
         let note = text;
         if (!note && media?.mimeType.startsWith('audio/')) {
-          const i = await this.ai.interpret({ audio: { buffer: await this.media.read(media), mimeType: media.mimeType }, transcriptHint: extras.transcriptHint }, { ...this.dealerCtx(), audit: { companyId: actor.dealers?.[0]?.companyId, phone, channel: msg.channel, mediaId: media._id, purpose: 'dealer_note' } });
+          const i = await this.ai.interpret(
+            { audio: { buffer: await this.media.read(media), mimeType: media.mimeType }, transcriptHint: extras.transcriptHint },
+            {
+              ...this.dealerCtx(),
+              audit: { companyId: actor.dealers?.[0]?.companyId, phone, channel: msg.channel, mediaId: media._id, purpose: 'dealer_note' },
+            },
+          );
           note = i.transcript ?? extras.transcriptHint ?? '(voice note)';
         }
         return this.material.dealerNote(phone, awaiting.data.receiptId, note || '(photo)');
@@ -346,7 +404,9 @@ export class RouterService {
     const dealers = (await this.dir.companyDealers(turn.company._id)).map((d) => d.name);
     const active = turn.sites.find((s) => String(s._id) === String(turn.state.activeSiteId));
     const mine = new Set(turn.sites.map((s) => String(s._id)));
-    const otherSites = (await this.dir.sites.find({ companyId: turn.company._id, active: true }, { name: 1 }).lean()).filter((s) => !mine.has(String(s._id))).map((s) => s.name);
+    const otherSites = (await this.dir.sites.find({ companyId: turn.company._id, active: true }, { name: 1 }).lean())
+      .filter((s) => !mine.has(String(s._id)))
+      .map((s) => s.name);
     const progressAwait = turn.state.awaiting?.type === 'PROGRESS';
     return this.ai.interpret(
       {
@@ -396,7 +456,15 @@ export class RouterService {
     return rows.reverse().map((r) => {
       const who = r.direction === 'in' ? 'User' : 'OCTO';
       const what =
-        r.type === 'image' ? '[photo]' : r.type === 'audio' ? '[voice note]' : r.type === 'document' ? '[PDF document]' : r.type === 'location' ? '[location]' : '';
+        r.type === 'image'
+          ? '[photo]'
+          : r.type === 'audio'
+            ? '[voice note]'
+            : r.type === 'document'
+              ? '[PDF document]'
+              : r.type === 'location'
+                ? '[location]'
+                : '';
       const text = (r.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
       return `${who}: ${[what, text].filter(Boolean).join(' ') || '[message]'}`;
     });
@@ -412,7 +480,12 @@ export class RouterService {
     }
 
     // Image with no understood intent: progress window → site photo; else ask.
-    if (isImage && (turn.state.awaiting?.type === 'HAAZRI' || interp.intent === 'ATTENDANCE') && interp.intent !== 'UPI_PAYMENT' && interp.intent !== 'MATERIAL_RECEIPT') {
+    if (
+      isImage &&
+      (turn.state.awaiting?.type === 'HAAZRI' || interp.intent === 'ATTENDANCE') &&
+      interp.intent !== 'UPI_PAYMENT' &&
+      interp.intent !== 'MATERIAL_RECEIPT'
+    ) {
       return this.runIntent(turn, { ...interp, intent: 'ATTENDANCE', attendance: interp.attendance ?? { headCount: headsOf(interp) } }, forcedSiteId);
     }
     if (isImage && interp.intent === 'UNKNOWN') {
@@ -421,7 +494,8 @@ export class RouterService {
       }
       // A photo the model couldn't look at says nothing about what it is: ask, don't call it a blurry parchi.
       const unseen = !this.ai.readsImages && !turn.msg.text?.trim();
-      if (!unseen && (interp.imageKind === 'PARCHI' || (interp.ocrConfidence ?? 1) < 0.75)) return this.runIntent(turn, { ...interp, intent: 'EXPENSE' }, forcedSiteId);
+      if (!unseen && (interp.imageKind === 'PARCHI' || (interp.ocrConfidence ?? 1) < 0.75))
+        return this.runIntent(turn, { ...interp, intent: 'EXPENSE' }, forcedSiteId);
       return turn.reply({
         kind: 'buttons',
         text: this.ai.readsImages ? '📷 Photo mili. Ye kya hai?' : '📷 Photo mili. Photo abhi khud padh nahi sakte. Ye kya hai?',

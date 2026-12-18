@@ -10,10 +10,16 @@ import { AiContext, AiEngine, AiInput } from './ai.types';
 
 const CATEGORY_WORDS: [ExpenseCategory, RegExp][] = [
   ['FUEL', /\b(diesel|petrol|fuel|tel|cng)\b/],
-  ['LABOUR', /\b(beldar|beldaar|mistri|mistry|labour|labor|mazdoor|majdoor|karigar|helper|mason|hafta|kharchi|dihadi|dihari|carpenter|painter|plumber|electrician|welder|tiler|chowkidar|guard)\b/],
+  [
+    'LABOUR',
+    /\b(beldar|beldaar|mistri|mistry|labour|labor|mazdoor|majdoor|karigar|helper|mason|hafta|kharchi|dihadi|dihari|carpenter|painter|plumber|electrician|welder|tiler|chowkidar|guard)\b/,
+  ],
   ['EQUIPMENT', /\b(jcb|mixer|machine|kiraya|rent|shuttering|vibrator|crane|hydra|tractor|generator|dg set|pump)\b/],
   ['TRANSPORT', /\b(tempo|truck|bhada|bhaada|freight|transport|auto|rickshaw|loading|unloading|gaadi|gadi|cartage)\b/],
-  ['MATERIAL', /\b(cement|bori|bag|bags|sariya|saria|sarya|tmt|steel|rod|sand|ret|reti|badarpur|rodi|gitti|aggregate|bricks?|eent|int|ient|tiles?|pipe|wire|paint|putty|pvc|nails?|kil|binding|marble|stone|pathar|patthar|plywood|ply|hardware|fittings?|material)\b/],
+  [
+    'MATERIAL',
+    /\b(cement|bori|bag|bags|sariya|saria|sarya|tmt|steel|rod|sand|ret|reti|badarpur|rodi|gitti|aggregate|bricks?|eent|int|ient|tiles?|pipe|wire|paint|putty|pvc|nails?|kil|binding|marble|stone|pathar|patthar|plywood|ply|hardware|fittings?|material)\b/,
+  ],
   ['FOOD', /\b(chai|tea|nashta|khana|food|paani|water|samosa|lunch)\b/],
   ['PETTY', /\b(misc|petty|stationery|xerox|recharge|courier|parking|toll)\b/],
   ['PERSONAL', /\b(personal|ghar|home|family)\b/],
@@ -99,7 +105,8 @@ function parseExpense(t: string): Interpretation['expense'] {
   return { items, total: items.reduce((a, b) => a + b.amount, 0) };
 }
 
-const DEALER_STOP = /^(\d.*|bori|boriyan|boriya|bags?|ton|tons|tonne|mt|kg|quintal|qtl|trolley|trolly|truck|cft|brass|pcs|nos|pieces?|ft|feet|bundles?|coil|ltr|leke|lekar|aaj|kal|ka|ki|ke|maal|mal|saman|samaan)$/;
+const DEALER_STOP =
+  /^(\d.*|bori|boriyan|boriya|bags?|ton|tons|tonne|mt|kg|quintal|qtl|trolley|trolly|truck|cft|brass|pcs|nos|pieces?|ft|feet|bundles?|coil|ltr|leke|lekar|aaj|kal|ka|ki|ke|maal|mal|saman|samaan)$/;
 
 /** The dealer in "<qty> <unit> <material> <dealer>" (or just "<dealer>"): trailing words, up to 4. */
 function dealerWordsBefore(prefix: string): string | null {
@@ -137,11 +144,16 @@ function parseMaterial(t: string, dealers: string[]): Interpretation['material']
   const vehicle = t.match(/\b([a-z]{2}\s?\d{1,2}\s?[a-z]{1,3}\s?\d{3,4})\b/);
   const items: MaterialItem[] = [];
   for (const clause of splitClauses(body)) {
-    const q = clause.match(/(\d+(?:\.\d+)?)\s*(bags?|bori|boriyan|boriya|ton|tons|tonne|mt|kg|quintal|qtl|trolley|trolly|truck|cft|brass|pcs|nos|pieces?|ft|feet|bundles?|coil|ltr)?\b/);
+    const q = clause.match(
+      /(\d+(?:\.\d+)?)\s*(bags?|bori|boriyan|boriya|ton|tons|tonne|mt|kg|quintal|qtl|trolley|trolly|truck|cft|brass|pcs|nos|pieces?|ft|feet|bundles?|coil|ltr)?\b/,
+    );
     if (!q) continue;
     const material = clause
       .replace(q[0], ' ')
-      .replace(/\b(aaya|aya|aatya|aayi|aai|aa|gaya|gayi|received|delivered|aaye|hai|se|say|from|challan|site|par|pe|me|mein|aaj|leke|lekar|le|ke|kar|ko|liya|laya|layi|lekr)\b/g, ' ')
+      .replace(
+        /\b(aaya|aya|aatya|aayi|aai|aa|gaya|gayi|received|delivered|aaye|hai|se|say|from|challan|site|par|pe|me|mein|aaj|leke|lekar|le|ke|kar|ko|liya|laya|layi|lekr)\b/g,
+        ' ',
+      )
       .replace(/[^a-z\s]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -158,7 +170,10 @@ function parseProgress(t: string): Interpretation['progress'] {
   const other = t.match(/(\d+)\s*(?:carpenter|painter|plumber|electrician|welder|other)/);
   const work = splitClauses(
     t
-      .replace(/(\d+)\s*(?:mistri|mistry|mason|karigar|raj ?mistri|beldar|beldaar|helper|mazdoor|majdoor|labour|labor|carpenter|painter|plumber|electrician|welder)/g, ' ')
+      .replace(
+        /(\d+)\s*(?:mistri|mistry|mason|karigar|raj ?mistri|beldar|beldaar|helper|mazdoor|majdoor|labour|labor|carpenter|painter|plumber|electrician|welder)/g,
+        ' ',
+      )
       .replace(/\btotal\b|\blabour count\b|\baaj\b|\baaj ka kaam\b/g, ' '),
   )
     .map((s) => s.replace(/\s+/g, ' ').trim())
@@ -187,7 +202,9 @@ function parseUpi(raw: string, t: string): Interpretation['upi'] {
 }
 
 const NOT_A_NAME = new Set(
-  'ab tak tk abhi aaj kal total kul is iss pichle pichhle last this mahine mahina month hafte hafta week ne maine humne hamne log sab sabko kis kisko kisne usko unko isko mujhe hume kitna kitne kitni how much paid sent to the mein me main par pe site engineer engineers supervisor supervisors sab'.split(' '),
+  'ab tak tk abhi aaj kal total kul is iss pichle pichhle last this mahine mahina month hafte hafta week ne maine humne hamne log sab sabko kis kisko kisne usko unko isko mujhe hume kitna kitne kitni how much paid sent to the mein me main par pe site engineer engineers supervisor supervisors sab'.split(
+    ' ',
+  ),
 );
 
 const MATERIAL_WORDS: [string, RegExp][] = [
@@ -204,14 +221,20 @@ function parseMaterialQuery(t: string): Interpretation['query'] {
   const asks = /\b(kitna|kitne|kitni|kya kya|how much|total|kul)\b/.test(t) || /\?/.test(t);
   const material = MATERIAL_WORDS.find(([, re]) => re.test(t))?.[0] ?? null;
   const goods = material || /\b(maal|mal|saman|samaan|material|goods)\b/.test(t);
-  const came = /\b(aaya|aaye|aayi|aya|aye|liya|liye|li|le chuke|le chuka|le liya|mangaya|mangwaya|mila|mile|received|delivery|deliver|laga|lagi|lage|lag gaya|lag gayi|lagaya|use|used|khapat|kharch)\b/.test(t);
+  const came =
+    /\b(aaya|aaye|aayi|aya|aye|liya|liye|li|le chuke|le chuka|le liya|mangaya|mangwaya|mila|mile|received|delivery|deliver|laga|lagi|lage|lag gaya|lag gayi|lagaya|use|used|khapat|kharch)\b/.test(
+      t,
+    );
   if (!asks || !goods || !came) return null;
   const dealerRaw = t.match(/([a-z][a-z .&]{1,40}?)\s+se\b/)?.[1];
-  const words = (dealerRaw ?? '').split(/\s+/).filter((w) => w && !NOT_A_NAME.has(w) && !MATERIAL_WORDS.some(([, re]) => re.test(w)) && !/^(maal|mal|saman|samaan|material)$/.test(w));
+  const words = (dealerRaw ?? '')
+    .split(/\s+/)
+    .filter((w) => w && !NOT_A_NAME.has(w) && !MATERIAL_WORDS.some(([, re]) => re.test(w)) && !/^(maal|mal|saman|samaan|material)$/.test(w));
   return { name: words.length ? titleCase(words.slice(-3).join(' ')) : null, material, period: periodOf(t) };
 }
 
-const WANT_RE = /\b(chahiye|chaiye|chahie|chaahiye|mangwana|mangana|mangwa do|mangwao|mangwa lo|bhejo|bhej do|bhijwa do|bhijwao|order karo|order kar do|order dena|khatam|hai|ho gaya|ho gayi|kal tak|jaldi|urgent)\b/g;
+const WANT_RE =
+  /\b(chahiye|chaiye|chahie|chaahiye|mangwana|mangana|mangwa do|mangwao|mangwa lo|bhejo|bhej do|bhijwa do|bhijwao|order karo|order kar do|order dena|khatam|hai|ho gaya|ho gayi|kal tak|jaldi|urgent)\b/g;
 
 /** "50 bori cement chahiye Rakesh Traders se" / "ret khatam, 3 trolley bhejo" → items + dealer. */
 function parseIndent(t: string, dealers: string[]): Interpretation['material'] {
@@ -221,7 +244,8 @@ function parseIndent(t: string, dealers: string[]): Interpretation['material'] {
   // Dealer: the last few words before "se" that are not quantity, unit, material or a want-verb.
   const seAt = t.search(/\s+se\b/);
   if (seAt > 0) {
-    const stop = /^(\d.*|bori|bags?|ton|tons|kg|trolley|trolly|truck|cft|brass|pcs|nos|chahiye|chaiye|chahie|mangwana|mangana|bhejo|hai|tak|kal|aaj|jaldi|urgent|order|khatam|do|karo|ka|ki|ke)$/;
+    const stop =
+      /^(\d.*|bori|bags?|ton|tons|kg|trolley|trolly|truck|cft|brass|pcs|nos|chahiye|chaiye|chahie|mangwana|mangana|bhejo|hai|tak|kal|aaj|jaldi|urgent|order|khatam|do|karo|ka|ki|ke)$/;
     const words = t.slice(0, seAt).trim().split(/\s+/);
     const picked: string[] = [];
     for (let k = words.length - 1; k >= 0 && picked.length < 3; k--) {
@@ -237,7 +261,9 @@ function parseIndent(t: string, dealers: string[]): Interpretation['material'] {
   const parsed = parseMaterial(body.replace(WANT_RE, ' '), []);
   const anyMaterial = MATERIAL_WORDS.find(([, re]) => re.test(t))?.[0];
   if (!parsed) return anyMaterial ? { dealerName, items: [{ material: anyMaterial, qty: null, unit: null }] } : null;
-  parsed.items = parsed.items.map((i) => (MATERIAL_WORDS.some(([, re]) => re.test(i.material.toLowerCase())) || !anyMaterial ? i : { ...i, material: anyMaterial }));
+  parsed.items = parsed.items.map((i) =>
+    MATERIAL_WORDS.some(([, re]) => re.test(i.material.toLowerCase())) || !anyMaterial ? i : { ...i, material: anyMaterial },
+  );
   return { ...parsed, dealerName };
 }
 
@@ -258,28 +284,47 @@ function phaseBIntent(q: string, raw: string, ctx: AiContext): Partial<Interpret
   if (khata) return { intent: 'DEALER_KHATA', query: { name: titleCase(khata[1]), period: 'ALL' } };
 
   // "Raju mistri 900 roz" → worker with a daily rate.
-  const wk = q.match(/^\s*(?:add\s+(?:worker|labour)\s+)?([a-z]+(?: [a-z]+)?)\s+(mistri|mistry|beldar|beldaar|helper|labour|majdoor|mazdoor|carpenter|painter|welder|karigar)\s+(\d{3,5})\s*(?:rs|rupaye|rupay|₹)?\s*(?:roz|rozana|per day|\/day|daily|dihadi|dihaadi|din|pratidin)\b/);
+  const wk = q.match(
+    /^\s*(?:add\s+(?:worker|labour)\s+)?([a-z]+(?: [a-z]+)?)\s+(mistri|mistry|beldar|beldaar|helper|labour|majdoor|mazdoor|carpenter|painter|welder|karigar)\s+(\d{3,5})\s*(?:rs|rupaye|rupay|₹)?\s*(?:roz|rozana|per day|\/day|daily|dihadi|dihaadi|din|pratidin)\b/,
+  );
   if (wk) return { intent: 'ADD_WORKER', worker: { name: titleCase(wk[1]), kind: titleCase(wk[2]), dailyRate: +wk[3] } };
 
   // "Raju mistri hafta" / "Shyam ka hafta kitna bana" (not "Ramu ko 2000 diye hafta").
   if (/\b(hafta|hafte|weekly)\b/.test(q) && !/\d/.test(q) && !/\b(diya|diye|de diya|bheja|bheje)\b/.test(q)) {
     const name = q
       .replace(/\b(pichle|pichhle|last|is|iss|this)\s+(hafte|hafta|week)\b/g, ' ')
-      .replace(/\b(hafta|hafte|weekly|ka|ki|ke|kitna|kitne|bana|banta|hai|hisaab|hisab|batao|btao|bata|do|mistri|mistry|beldar|helper|labour|ko|wage|payment|\?)\b/g, ' ')
+      .replace(
+        /\b(hafta|hafte|weekly|ka|ki|ke|kitna|kitne|bana|banta|hai|hisaab|hisab|batao|btao|bata|do|mistri|mistry|beldar|helper|labour|ko|wage|payment|\?)\b/g,
+        ' ',
+      )
       .replace(/[^a-z ]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
     // "hafta sheet" / "sabka hafta" / "Jhatikara hafta": the whole site's sheet (name null).
-    const rest = name.replace(/\b(sheet|sab|sabka|sabki|sabhi|saare|sare|list|site|all|puri|poori|nikalo|dikhao|bhejo|show)\b/g, ' ').replace(/\s+/g, ' ').trim();
-    const letters = (x: string) => x.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+    const rest = name
+      .replace(/\b(sheet|sab|sabka|sabki|sabhi|saare|sare|list|site|all|puri|poori|nikalo|dikhao|bhejo|show)\b/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const letters = (x: string) =>
+      x
+        .toLowerCase()
+        .replace(/[^a-z ]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
     const site = rest ? (ctx.sites ?? []).find((s) => letters(s) === rest) : undefined;
-    if (/\b(hafta|weekly|sheet)\b/.test(q) && (!rest || site)) return { intent: 'HAFTA', ...(site ? { siteName: site } : {}), query: { name: null, period: periodOf(q) === 'LAST_WEEK' ? 'LAST_WEEK' : 'WEEK' } };
+    if (/\b(hafta|weekly|sheet)\b/.test(q) && (!rest || site))
+      return { intent: 'HAFTA', ...(site ? { siteName: site } : {}), query: { name: null, period: periodOf(q) === 'LAST_WEEK' ? 'LAST_WEEK' : 'WEEK' } };
     // "pichle hafte kitna kharcha hua" is a spend question: "Kharcha Hua" is not a worker.
-    if (name && name.split(' ').length <= 3 && !/\b(kharcha|kharche|kharch|kharchaa|spend|spent|expenses?)\b/.test(name)) return { intent: 'HAFTA', query: { name: titleCase(name), period: periodOf(q) === 'ALL' ? 'WEEK' : periodOf(q) } };
+    if (name && name.split(' ').length <= 3 && !/\b(kharcha|kharche|kharch|kharchaa|spend|spent|expenses?)\b/.test(name))
+      return { intent: 'HAFTA', query: { name: titleCase(name), period: periodOf(q) === 'ALL' ? 'WEEK' : periodOf(q) } };
   }
 
   // Haazri as text: "haazri: Raju, Shyam" / "aaj 8 log aaye" / "sab aaye".
-  if (/\b(haazri|hazri|haziri|hajri|attendance)\b/.test(q) || /^\s*sab aaye\s*$/.test(q) || /^\s*aaj\s+\d+\s+(log|labour|mazdoor|majdoor|aadmi|bande)\s+(aaye|aye|hai|hain)\s*$/.test(q)) {
+  if (
+    /\b(haazri|hazri|haziri|hajri|attendance)\b/.test(q) ||
+    /^\s*sab aaye\s*$/.test(q) ||
+    /^\s*aaj\s+\d+\s+(log|labour|mazdoor|majdoor|aadmi|bande)\s+(aaye|aye|hai|hain)\s*$/.test(q)
+  ) {
     return { intent: 'ATTENDANCE', attendance: parseAttendance(q) };
   }
   return null;
@@ -318,7 +363,17 @@ function tradeIntent(t: string): Partial<Interpretation> {
   if (/\b(mera|meri|mere)\s+(hisaab|hisab|khata|payment)\b|^\s*(hisaab|hisab|khata|balance)\s*\??\s*$/.test(t)) return { intent: 'BALANCE' };
   const amt = amountsIn(t)[0];
   if (amt && /\b(payment|paisa|paise|paisaa|bill|chahiye|chaiye|de do|dedo|advance|bhejo|bhej do|pay)\b/.test(t)) {
-    return { intent: 'PAYOUT_REQUEST', trade: { amount: amt, work: t.replace(/\d[\d,]*/g, ' ').replace(/\s+/g, ' ').trim() || null } };
+    return {
+      intent: 'PAYOUT_REQUEST',
+      trade: {
+        amount: amt,
+        work:
+          t
+            .replace(/\d[\d,]*/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim() || null,
+      },
+    };
   }
   const m = t.match(/(\d+(?:\.\d+)?)\s*(sqft|sq ft|sft|rft|running feet|feet|ft|point|points|nos|no|pcs|meter|mtr|m2|sqm|bathroom|room|floor)\b/);
   return { intent: 'TRADE_UPDATE', trade: { work: t.trim() || null, qty: m ? +m[1] : null, unit: m ? m[2] : null } };
@@ -327,12 +382,16 @@ function tradeIntent(t: string): Partial<Interpretation> {
 /** "ab tak Ramu ko kitne bheje?" / "how much paid to Ramu this month" → { name, period }. */
 function parsePayeeQuery(t: string): Interpretation['query'] {
   const asks = /\b(kitna|kitne|kitni|kitnaa|how much|total|kul)\b/.test(t) || /\b(ka|ki|ke) (hisaab|hisab|total)\b/.test(t);
-  const paidVerb = /\b(diya|diye|di|dia|de|chuka|chuke|chuki|bheja|bheje|bheji|bhej|bheje|paid|pay|payment|gaya|gaye|gya|gye|gyi|sent|mila|mile|hisaab|hisab|total)\b/.test(t);
+  const paidVerb =
+    /\b(diya|diye|di|dia|de|chuka|chuke|chuki|bheja|bheje|bheji|bhej|bheje|paid|pay|payment|gaya|gaye|gya|gye|gyi|sent|mila|mile|hisaab|hisab|total)\b/.test(t);
   if (!asks || !paidVerb) return null;
   // "kis kis ko kitna diya" / "sabko kitna diya": everyone, payee by payee.
   if (/\b(kis kis|kis-kis|kisko|kisku|kis ko|sabko|sab ko|sabka|who all|everyone|payee wise|naam wise)\b/.test(t)) return { name: null, period: periodOf(t) };
   const clean = (raw?: string) => {
-    const words = (raw ?? '').replace(/[^a-z .&]/g, ' ').split(/\s+/).filter((w) => w && !NOT_A_NAME.has(w));
+    const words = (raw ?? '')
+      .replace(/[^a-z .&]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w && !NOT_A_NAME.has(w));
     return words.length ? titleCase(words.slice(-3).join(' ')) : null;
   };
   const name =
@@ -384,7 +443,7 @@ export class HeuristicEngine implements AiEngine {
   async interpret(input: AiInput, ctx: AiContext): Promise<Interpretation> {
     const raw = (input.text || input.transcriptHint || '').trim();
     const hasImage = !!input.images?.length;
-    const base: Interpretation = { intent: 'UNKNOWN', confidence: 0.5, engine: this.name, transcript: input.audio ? input.transcriptHint ?? null : null };
+    const base: Interpretation = { intent: 'UNKNOWN', confidence: 0.5, engine: this.name, transcript: input.audio ? (input.transcriptHint ?? null) : null };
 
     if (!raw) {
       if (input.audio) return { ...base, reply: 'NO_TRANSCRIPT' };
@@ -411,7 +470,10 @@ export class HeuristicEngine implements AiEngine {
       // "Raju ke paas kitna cash bacha hai (aur aaj total kharcha)?"
       const holder = q.match(/\b([a-z]+(?: [a-z]+)?)\s+(?:ke paas|ke pass|ke pas|pe|par)\s+(?:abhi\s+)?(?:kitna|kitne|kitni)\b/);
       if (holder && /\b(cash|paisa|paise|imprest|bacha|bache|bachi|baaki|baki|left)\b/.test(q)) {
-        const name = holder[1].split(' ').filter((w) => !NOT_A_NAME.has(w)).join(' ');
+        const name = holder[1]
+          .split(' ')
+          .filter((w) => !NOT_A_NAME.has(w))
+          .join(' ');
         return out({ intent: 'BALANCE', query: { name: name ? titleCase(name) : null, period: 'ALL' } });
       }
       if (/\b(engineers?|supervisors?|sab|kis kis|kiske)\b.*\b(paas|pass)\b.*\b(cash|paisa|bacha)\b/.test(q)) return out({ intent: 'BALANCE' });
@@ -438,7 +500,6 @@ export class HeuristicEngine implements AiEngine {
     if (/^\s*(pending|untagged|tag|pending tag)\s*$/.test(t)) return out({ intent: 'PENDING_TAGS' });
     if (/^\s*(help|madad|menu|\?|hi|hello|hey|namaste|namaskar|start)\s*!?\s*$/.test(t)) return out({ intent: 'HELP' });
 
-
     const corr = t.match(/(\d+(?:\.\d+)?)\s*(?:nahi|nhi|nahin|not|no)\s*,?\s*(\d+(?:\.\d+)?)\s*(?:tha|thi|the|hai|was|hona chahiye|kar do|kardo)?/);
     if (corr) return out({ intent: 'CORRECTION', correction: { oldAmount: +corr[1], newAmount: +corr[2] } });
     const corr2 = t.match(/(?:galti|galat|wrong|sahi)\b.*?(\d+(?:\.\d+)?)\s*(?:tha|thi|hai|was)/);
@@ -452,7 +513,11 @@ export class HeuristicEngine implements AiEngine {
 
     const addSup = raw.match(/^\s*add\s+(?:supervisor|engineer|site engineer|munshi|manager)\s+(.+?)\s+(\+?[\d\s-]{10,15})\s*(.*)$/i);
     if (addSup)
-      return out({ intent: 'ADD_SUPERVISOR', person: { name: addSup[1].trim(), phone: addSup[2].replace(/\D/g, '') }, siteName: addSup[3]?.trim() || siteName });
+      return out({
+        intent: 'ADD_SUPERVISOR',
+        person: { name: addSup[1].trim(), phone: addSup[2].replace(/\D/g, '') },
+        siteName: addSup[3]?.trim() || siteName,
+      });
 
     const addDealer = raw.match(/^\s*add\s+(?:dealer|supplier|vendor)\s+(.+?)\s+(\+?[\d\s-]{10,15})\s*$/i);
     if (addDealer) return out({ intent: 'ADD_DEALER', person: { name: addDealer[1].trim(), phone: addDealer[2].replace(/\D/g, '') } });
@@ -475,7 +540,8 @@ export class HeuristicEngine implements AiEngine {
     }
 
     // ── Haazri caption on a labour photo ──
-    if (hasImage && /\b(haazri|hazri|haziri|hajri|attendance|labour photo)\b/.test(t)) return out({ intent: 'ATTENDANCE', imageKind: 'SITE_PHOTO', attendance: parseAttendance(t) });
+    if (hasImage && /\b(haazri|hazri|haziri|hajri|attendance|labour photo)\b/.test(t))
+      return out({ intent: 'ATTENDANCE', imageKind: 'SITE_PHOTO', attendance: parseAttendance(t) });
 
     // ── Inter-site transfer: "40 bori cement Jhatikara se Sector 57 bheja" ──
     const sitesIn = [...ctx.sites, ...(ctx.otherSites ?? [])].filter((s) => new RegExp(`\\b${s.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\b`).test(t));
@@ -500,13 +566,22 @@ export class HeuristicEngine implements AiEngine {
       const rate = t.match(/(\d+(?:\.\d+)?)\s*(?:rs|rupaye|rupay|₹)?\s*(?:roz|rozana|per day|\/day|din|daily|pratidin)/)?.[1];
       // Vendor: the words just before the last "se", after the rate ("… 5 rupaye roz Sharma Shuttering se").
       const vendorRaw = t.match(/(?:roz|rozana|per day|din|daily|aayi|aaya|aaye|liya|li|pe|par)\s+([a-z][a-z ]{1,30}?)\s+se\b/)?.[1];
-      const vendor = vendorRaw?.split(' ').filter((w) => w && !/^(kiraye|kiraya|pe|par|aayi|aaya|aaye|roz|rupaye|rs)$/.test(w)).join(' ');
+      const vendor = vendorRaw
+        ?.split(' ')
+        .filter((w) => w && !/^(kiraye|kiraya|pe|par|aayi|aaya|aaye|roz|rupaye|rs)$/.test(w))
+        .join(' ');
       const item = /\b(plate|plates)\b/.test(t) ? 'Shuttering plate' : titleCase(t.match(rentItem)![1]);
-      return out({ intent: 'RENTAL_START', rental: { item, qty: qty ? +qty : 1, unit: 'pcs', ratePerDay: rate ? +rate : null, vendor: vendor ? titleCase(vendor) : null } });
+      return out({
+        intent: 'RENTAL_START',
+        rental: { item, qty: qty ? +qty : 1, unit: 'pcs', ratePerDay: rate ? +rate : null, vendor: vendor ? titleCase(vendor) : null },
+      });
     }
 
     // ── Indent: material requested, not arrived ──
-    const wantVerb = /\b(chahiye|chaiye|chahie|chaahiye|mangwana|mangana|mangwa do|mangwao|mangwa lo|bhejo|bhej do|bhijwa do|bhijwao|order karo|order kar do|order dena|khatam)\b/.test(t);
+    const wantVerb =
+      /\b(chahiye|chaiye|chahie|chaahiye|mangwana|mangana|mangwa do|mangwao|mangwa lo|bhejo|bhej do|bhijwa do|bhijwao|order karo|order kar do|order dena|khatam)\b/.test(
+        t,
+      );
     const matWord = CATEGORY_WORDS.find(([c]) => c === 'MATERIAL')![1].test(t);
     if (wantVerb && matWord && !/\b(kitna|kitne|kya)\b/.test(t)) {
       const material = parseIndent(siteName ? t.replace(new RegExp(`\\b${siteName.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\b`), ' ') : t, ctx.dealers);
@@ -514,7 +589,10 @@ export class HeuristicEngine implements AiEngine {
     }
 
     // ── Material receipt ──
-    const deliveryVerb = /\b(aaya|aya|aatya|aaye|aayi|aai|aa gaya|aa gayi|aagya|aagyi|leke|le aaya|le aaye|lekar|mangaya|mangwaya|received|delivered|delivery|unload|utra|utri|gaadi aayi)\b/.test(t);
+    const deliveryVerb =
+      /\b(aaya|aya|aatya|aaye|aayi|aai|aa gaya|aa gayi|aagya|aagyi|leke|le aaya|le aaye|lekar|mangaya|mangwaya|received|delivered|delivery|unload|utra|utri|gaadi aayi)\b/.test(
+        t,
+      );
     const hasMaterialWord = CATEGORY_WORDS.find(([c]) => c === 'MATERIAL')![1].test(t);
     // Word-bounded: "Rakesh Traders" ends in "rs" but is not rupees.
     const hasMoney = amountsIn(t).length > 0 && /\b(rs|rupaye|rupay|rupees|ka|ki|ke)(?=\b|\d)|\/-|₹/.test(t);
@@ -527,7 +605,10 @@ export class HeuristicEngine implements AiEngine {
     }
 
     // ── Progress / labour count ──
-    const progressWords = /\b(kaam|work|complete|completed|ho gaya|ho gayi|hua|plaster|slab|shuttering|brickwork|brick work|chinai|casting|sqft|sq ft|rft|progress|khudai|excavation|pcc|rcc|column|beam|flooring|tiling|labour count)\b/.test(t);
+    const progressWords =
+      /\b(kaam|work|complete|completed|ho gaya|ho gayi|hua|plaster|slab|shuttering|brickwork|brick work|chinai|casting|sqft|sq ft|rft|progress|khudai|excavation|pcc|rcc|column|beam|flooring|tiling|labour count)\b/.test(
+        t,
+      );
     const headcount = /(\d+)\s*(mistri|mistry|mason|beldar|beldaar|helper|mazdoor|majdoor|karigar)/.test(t);
     if ((progressWords || (headcount && !hasMoney)) && !hasMoney) {
       return out({ intent: 'PROGRESS_UPDATE', imageKind: hasImage ? 'SITE_PHOTO' : null, progress: parseProgress(t) });

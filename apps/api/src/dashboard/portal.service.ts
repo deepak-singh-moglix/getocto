@@ -111,7 +111,12 @@ export class PortalService {
       ]),
       this.entries.aggregate([
         { $match: { companyId: cid, siteId: { $in: siteIds }, kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' }, occurredAt: inRange } },
-        { $group: { _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$occurredAt', timezone: 'Asia/Kolkata' } }, siteId: '$siteId' }, amount: { $sum: '$amount' } } },
+        {
+          $group: {
+            _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$occurredAt', timezone: 'Asia/Kolkata' } }, siteId: '$siteId' },
+            amount: { $sum: '$amount' },
+          },
+        },
       ]),
       this.entries.aggregate([
         { $match: { companyId: cid, siteId: { $in: siteIds }, kind: 'IMPREST', status: 'ACTIVE', occurredAt: inRange } },
@@ -119,8 +124,13 @@ export class PortalService {
       ]),
       this.ledger.wallets(cid),
       this.receipts.find({ companyId: cid, siteId: { $in: siteIds }, createdAt: inRange }, { siteId: 1, status: 1, amount: 1 }).lean(),
-      this.attendance.find({ companyId: cid, siteId: { $in: siteIds }, dateKey: { $gte: r.from, $lte: r.to } }, { siteId: 1, dateKey: 1, headCount: 1, present: 1 }).lean(),
-      this.progress.find({ companyId: cid, siteId: { $in: siteIds } }, { siteId: 1, dateKey: 1, work: 1, photoIds: 1 }).sort({ dateKey: -1 }).lean(),
+      this.attendance
+        .find({ companyId: cid, siteId: { $in: siteIds }, dateKey: { $gte: r.from, $lte: r.to } }, { siteId: 1, dateKey: 1, headCount: 1, present: 1 })
+        .lean(),
+      this.progress
+        .find({ companyId: cid, siteId: { $in: siteIds } }, { siteId: 1, dateKey: 1, work: 1, photoIds: 1 })
+        .sort({ dateKey: -1 })
+        .lean(),
       owner ? this.payments.countDocuments({ companyId: cid, status: 'PENDING_TAG' }) : 0,
       owner ? this.alerts.find({ companyId: cid, status: 'OPEN' }).sort({ createdAt: -1 }).limit(5).lean() : [],
       this.tradeJobs.countDocuments({ companyId: cid, siteId: { $in: siteIds }, status: 'PENDING_VERIFY' }),
@@ -179,13 +189,19 @@ export class PortalService {
       for (const l of v?.lines ?? []) {
         if (l.pct < 80) continue;
         const head = l.key === 'TOTAL' ? 'budget' : `${l.label} budget`;
-        const text = l.left < 0 ? `${sites[i].name}: over the ${head} by ${inrPlain(-l.left)}` : `${sites[i].name}: ${l.pct}% of the ${head} used, ${inrPlain(l.left)} left`;
+        const text =
+          l.left < 0
+            ? `${sites[i].name}: over the ${head} by ${inrPlain(-l.left)}`
+            : `${sites[i].name}: ${l.pct}% of the ${head} used, ${inrPlain(l.left)} left`;
         attention.push({ kind: 'budget', text, link: `/dash/site/${idStr(sites[i]._id)}` });
       }
     });
-    if (pendingUpi) attention.push({ kind: 'upi', text: `${pendingUpi} UPI payment${pendingUpi === 1 ? '' : 's'} waiting for a site/head`, link: '/dash/money' });
-    if (toVerify) attention.push({ kind: 'trade', text: `${toVerify} subcontractor job${toVerify === 1 ? '' : 's'} waiting for site verification`, link: '/dash/labour' });
-    if (toApprove) attention.push({ kind: 'indent', text: `${toApprove} material indent${toApprove === 1 ? '' : 's'} waiting for your approval`, link: '/dash/materials' });
+    if (pendingUpi)
+      attention.push({ kind: 'upi', text: `${pendingUpi} UPI payment${pendingUpi === 1 ? '' : 's'} waiting for a site/head`, link: '/dash/money' });
+    if (toVerify)
+      attention.push({ kind: 'trade', text: `${toVerify} subcontractor job${toVerify === 1 ? '' : 's'} waiting for site verification`, link: '/dash/labour' });
+    if (toApprove)
+      attention.push({ kind: 'indent', text: `${toApprove} material indent${toApprove === 1 ? '' : 's'} waiting for your approval`, link: '/dash/materials' });
     for (const a of alerts) attention.push({ kind: 'alert', text: a.message.replace(/\*/g, '').split('\n')[0], link: '/dash/alerts' });
 
     const total = (k: keyof (typeof siteRows)[number]) => siteRows.reduce((x, s) => x + (s[k] as number), 0);
@@ -227,19 +243,34 @@ export class PortalService {
     const [people, entries, wallets, receipts, att, workers, prog, jobs, trades, indents, transfers, rentals, bills] = await Promise.all([
       this.dir.users.find({ companyId: cid }, { name: 1, phone: 1, role: 1, siteIds: 1 }).lean(),
       this.entries
-        .find({ companyId: cid, siteId: sid, status: 'ACTIVE', occurredAt: inRange, ...(owner ? {} : { $or: [{ createdBy: user._id }, { holderId: user._id }] }) })
+        .find({
+          companyId: cid,
+          siteId: sid,
+          status: 'ACTIVE',
+          occurredAt: inRange,
+          ...(owner ? {} : { $or: [{ createdBy: user._id }, { holderId: user._id }] }),
+        })
         .sort({ occurredAt: -1 })
         .limit(1000)
         .lean(),
       this.ledger.wallets(cid),
       this.receipts.find({ companyId: cid, siteId: sid, createdAt: inRange }).sort({ createdAt: -1 }).lean(),
-      this.attendance.find({ companyId: cid, siteId: sid, dateKey: { $gte: r.from, $lte: r.to } }).sort({ dateKey: -1 }).lean(),
+      this.attendance
+        .find({ companyId: cid, siteId: sid, dateKey: { $gte: r.from, $lte: r.to } })
+        .sort({ dateKey: -1 })
+        .lean(),
       this.workers.find({ companyId: cid, active: true, $or: [{ siteId: sid }, { siteId: null }] }).lean(),
-      this.progress.find({ companyId: cid, siteId: sid, dateKey: { $gte: r.from, $lte: r.to } }).sort({ dateKey: -1 }).lean(),
+      this.progress
+        .find({ companyId: cid, siteId: sid, dateKey: { $gte: r.from, $lte: r.to } })
+        .sort({ dateKey: -1 })
+        .lean(),
       this.tradeJobs.find({ companyId: cid, siteId: sid, createdAt: inRange }).sort({ createdAt: -1 }).lean(),
       this.dir.companyTrades(cid),
       this.indents.find({ companyId: cid, siteId: sid, createdAt: inRange }).sort({ createdAt: -1 }).lean(),
-      this.siteOps.transfers.find({ companyId: cid, $or: [{ fromSiteId: sid }, { toSiteId: sid }], createdAt: inRange }).sort({ createdAt: -1 }).lean(),
+      this.siteOps.transfers
+        .find({ companyId: cid, $or: [{ fromSiteId: sid }, { toSiteId: sid }], createdAt: inRange })
+        .sort({ createdAt: -1 })
+        .lean(),
       this.siteOps.rentals.find({ companyId: cid, siteId: sid, $or: [{ returnedAt: null }, { returnedAt: { $gte: r.start } }] }).lean(),
       this.raBills.find({ companyId: cid, siteId: sid }).sort({ number: -1 }).lean(),
     ]);
@@ -265,7 +296,11 @@ export class PortalService {
 
     return {
       range: { from: r.from, to: r.to, days: r.days.length },
-      site: { id: siteId, name: site.name, supervisors: people.filter((p) => p.role === 'SUPERVISOR' && p.siteIds.some((x) => idStr(x) === siteId)).map((p) => ({ name: p.name, phone: p.phone })) },
+      site: {
+        id: siteId,
+        name: site.name,
+        supervisors: people.filter((p) => p.role === 'SUPERVISOR' && p.siteIds.some((x) => idStr(x) === siteId)).map((p) => ({ name: p.name, phone: p.phone })),
+      },
       budget: owner ? await this.budgets.view(site) : null,
       kpis: {
         spend: sum(exp),
@@ -311,13 +346,47 @@ export class PortalService {
           by: who(x.loggedBy),
           mediaId: x.mediaIds[0] ? idStr(x.mediaIds[0]) : null,
         })),
-        indents: indents.map((i) => ({ number: i.number, at: i.createdAt, items: itemsText(i), dealer: i.dealerName, status: i.status, by: who(i.requestedBy) })),
-        transfers: transfers.map((t) => ({ at: t.createdAt, items: itemsText(t), from: siteName(t.fromSiteId), to: siteName(t.toSiteId), status: t.status, direction: idStr(t.toSiteId) === siteId ? ('in' as const) : ('out' as const) })),
-        rentals: rentals.map((x) => ({ item: x.item, qty: x.qty, vendor: x.vendor, perDay: x.qty * x.ratePerDay, days: rentDays(x), accrued: rentAccrued(x), returned: !!x.returnedAt })),
+        indents: indents.map((i) => ({
+          number: i.number,
+          at: i.createdAt,
+          items: itemsText(i),
+          dealer: i.dealerName,
+          status: i.status,
+          by: who(i.requestedBy),
+        })),
+        transfers: transfers.map((t) => ({
+          at: t.createdAt,
+          items: itemsText(t),
+          from: siteName(t.fromSiteId),
+          to: siteName(t.toSiteId),
+          status: t.status,
+          direction: idStr(t.toSiteId) === siteId ? ('in' as const) : ('out' as const),
+        })),
+        rentals: rentals.map((x) => ({
+          item: x.item,
+          qty: x.qty,
+          vendor: x.vendor,
+          perDay: x.qty * x.ratePerDay,
+          days: rentDays(x),
+          accrued: rentAccrued(x),
+          returned: !!x.returnedAt,
+        })),
       },
       labour: {
-        days: att.map((a) => ({ date: a.dateKey, heads: heads(a), present: a.present.map((p) => workers.find((w) => idStr(w._id) === idStr(p))?.name).filter((n): n is string => !!n), photos: a.mediaIds.map(idStr), by: who(a.reportedBy), located: !!a.location })),
-        workers: workers.map((w) => ({ name: w.name, kind: w.kind, rate: w.dailyRate, days: att.filter((a) => a.present.some((p) => idStr(p) === idStr(w._id))).length })),
+        days: att.map((a) => ({
+          date: a.dateKey,
+          heads: heads(a),
+          present: a.present.map((p) => workers.find((w) => idStr(w._id) === idStr(p))?.name).filter((n): n is string => !!n),
+          photos: a.mediaIds.map(idStr),
+          by: who(a.reportedBy),
+          located: !!a.location,
+        })),
+        workers: workers.map((w) => ({
+          name: w.name,
+          kind: w.kind,
+          rate: w.dailyRate,
+          days: att.filter((a) => a.present.some((p) => idStr(p) === idStr(w._id))).length,
+        })),
         trades: jobs.map((j) => ({
           at: j.createdAt,
           trade: trades.find((t) => idStr(t._id) === idStr(j.tradeId))?.name ?? '—',
@@ -332,8 +401,27 @@ export class PortalService {
           mediaId: j.mediaIds[0] ? idStr(j.mediaIds[0]) : null,
         })),
       },
-      progress: prog.map((p) => ({ date: p.dateKey, work: p.work, notes: p.notes, mistri: p.mistriCount, beldar: p.beldarCount, other: p.otherLabourCount, photos: p.photoIds.map(idStr), by: p.reportedBy.map(who) })),
-      raBills: owner ? bills.map((b) => ({ number: b.number, from: b.from, to: b.to, claim: b.currentClaim, previous: b.previousClaim, mediaId: b.mediaId ? idStr(b.mediaId) : null, at: b.createdAt })) : [],
+      progress: prog.map((p) => ({
+        date: p.dateKey,
+        work: p.work,
+        notes: p.notes,
+        mistri: p.mistriCount,
+        beldar: p.beldarCount,
+        other: p.otherLabourCount,
+        photos: p.photoIds.map(idStr),
+        by: p.reportedBy.map(who),
+      })),
+      raBills: owner
+        ? bills.map((b) => ({
+            number: b.number,
+            from: b.from,
+            to: b.to,
+            claim: b.currentClaim,
+            previous: b.previousClaim,
+            mediaId: b.mediaId ? idStr(b.mediaId) : null,
+            at: b.createdAt,
+          }))
+        : [],
     };
   }
 
@@ -344,7 +432,10 @@ export class PortalService {
     if (siteId && !ids.length) throw new NotFoundException('Site not found');
     const q: any = { companyId: company._id, siteId: { $in: ids }, status: 'ACTIVE', occurredAt: { $gte: r.start, $lt: r.end } };
     if (user.role !== 'OWNER') q.$or = [{ createdBy: user._id }, { holderId: user._id }];
-    const [rows, people] = await Promise.all([this.entries.find(q).sort({ occurredAt: -1 }).limit(5000).lean(), this.dir.users.find({ companyId: company._id }, { name: 1 }).lean()]);
+    const [rows, people] = await Promise.all([
+      this.entries.find(q).sort({ occurredAt: -1 }).limit(5000).lean(),
+      this.dir.users.find({ companyId: company._id }, { name: 1 }).lean(),
+    ]);
     const who = (id: unknown) => people.find((p) => idStr(p._id) === idStr(id))?.name ?? '';
     const siteName = (id: unknown) => sites.find((s) => idStr(s._id) === idStr(id))?.name ?? '';
     return rows.map((e) => ({
@@ -400,15 +491,39 @@ export class PortalService {
     const ids = sites.map((s) => s._id);
     const [att, jobs, trades] = await Promise.all([
       this.attendance.find({ companyId: company._id, siteId: { $in: ids }, dateKey: { $gte: r.from, $lte: r.to } }).lean(),
-      this.tradeJobs.find({ companyId: company._id, siteId: { $in: ids }, createdAt: { $gte: r.start, $lt: r.end } }).sort({ createdAt: -1 }).lean(),
+      this.tradeJobs
+        .find({ companyId: company._id, siteId: { $in: ids }, createdAt: { $gte: r.start, $lt: r.end } })
+        .sort({ createdAt: -1 })
+        .lean(),
       this.dir.companyTrades(company._id),
     ]);
     const tradeOf = (id: unknown) => trades.find((t) => idStr(t._id) === idStr(id));
     return {
       range: { from: r.from, to: r.to },
       sites: sites.map((s) => ({ id: idStr(s._id), name: s.name })),
-      grid: r.days.map((d) => ({ day: d, bySite: Object.fromEntries(sites.map((s) => [idStr(s._id), (() => { const a = att.find((x) => x.dateKey === d && idStr(x.siteId) === idStr(s._id)); return a ? (a.headCount ?? a.present.length) : null; })()])) })),
-      trades: jobs.map((j) => ({ at: j.createdAt, site: sites.find((s) => idStr(s._id) === idStr(j.siteId))?.name ?? '—', trade: tradeOf(j.tradeId)?.name ?? '—', type: tradeOf(j.tradeId)?.trade ?? '', kind: j.kind, work: j.work, amount: j.amount, paid: j.paidAmount, status: j.status })),
+      grid: r.days.map((d) => ({
+        day: d,
+        bySite: Object.fromEntries(
+          sites.map((s) => [
+            idStr(s._id),
+            (() => {
+              const a = att.find((x) => x.dateKey === d && idStr(x.siteId) === idStr(s._id));
+              return a ? (a.headCount ?? a.present.length) : null;
+            })(),
+          ]),
+        ),
+      })),
+      trades: jobs.map((j) => ({
+        at: j.createdAt,
+        site: sites.find((s) => idStr(s._id) === idStr(j.siteId))?.name ?? '—',
+        trade: tradeOf(j.tradeId)?.name ?? '—',
+        type: tradeOf(j.tradeId)?.trade ?? '',
+        kind: j.kind,
+        work: j.work,
+        amount: j.amount,
+        paid: j.paidAmount,
+        status: j.status,
+      })),
     };
   }
 
@@ -429,4 +544,3 @@ export class PortalService {
     return r.days.filter((d) => d <= today).length || 1;
   }
 }
-

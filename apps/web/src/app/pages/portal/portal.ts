@@ -159,7 +159,9 @@ export const INDENT: Record<string, { label: string; tone: string }> = {
         <div class="tcol" [title]="b.title"><span [style.height.%]="b.pct" [class.zero]="!b.value"></span></div>
       }
     </div>
-    <div class="taxis"><span>{{ first() }}</span><span>{{ last() }}</span></div>
+    <div class="taxis">
+      <span>{{ first() }}</span><span>{{ last() }}</span>
+    </div>
   `,
 })
 export class Trend {
@@ -236,7 +238,12 @@ export class RangePicker {
       } @else {
         <div class="pt">
           <header class="pt-top">
-            <a routerLink="/dash" class="pt-brand"><img src="/favicon.svg" alt="" width="30" height="30" /><span><b>{{ me.company }}</b><small class="wide">OCTO owner portal</small><small class="narrow">{{ p.rangeLabel() }}</small></span></a>
+            <a routerLink="/dash" class="pt-brand"
+              ><img src="/favicon.svg" alt="" width="30" height="30" /><span
+                ><b>{{ me.company }}</b
+                ><small class="wide">OCTO owner portal</small><small class="narrow">{{ p.rangeLabel() }}</small></span
+              ></a
+            >
             <pt-range />
             <button class="pt-out" (click)="logout()">Log out</button>
           </header>
@@ -259,7 +266,9 @@ export class RangePicker {
             <a routerLink="/dash/money" routerLinkActive="on"><octo-icon name="wallet" size="22px" /><span>Money</span></a>
             <a routerLink="/dash/materials" routerLinkActive="on"><octo-icon name="package" size="22px" /><span>Material</span></a>
             <a routerLink="/dash/labour" routerLinkActive="on"><octo-icon name="helmet" size="22px" /><span>Labour</span></a>
-            <button type="button" [class.on]="more() || inMore()" (click)="more.set(!more())" [attr.aria-expanded]="more()"><octo-icon name="grid" size="22px" /><span>More</span></button>
+            <button type="button" [class.on]="more() || inMore()" (click)="more.set(!more())" [attr.aria-expanded]="more()">
+              <octo-icon name="grid" size="22px" /><span>More</span>
+            </button>
           </nav>
 
           @if (more()) {
@@ -269,19 +278,29 @@ export class RangePicker {
               @if (me.sites.length) {
                 <p class="sh">Sites</p>
                 @for (s of me.sites; track s.id) {
-                  <a [routerLink]="['/dash/site', s.id]" routerLinkActive="on"><octo-icon name="site" size="20px" /><span>{{ s.name }}</span><octo-icon name="chevron" size="16px" /></a>
+                  <a [routerLink]="['/dash/site', s.id]" routerLinkActive="on"
+                    ><octo-icon name="site" size="20px" /><span>{{ s.name }}</span
+                    ><octo-icon name="chevron" size="16px"
+                  /></a>
                 }
               }
               <p class="sh">More</p>
-              <a routerLink="/dash/alerts" routerLinkActive="on"><octo-icon name="alert" size="20px" /><span>Alerts</span><octo-icon name="chevron" size="16px" /></a>
-              <a routerLink="/dash/reports" routerLinkActive="on"><octo-icon name="file" size="20px" /><span>Reports</span><octo-icon name="chevron" size="16px" /></a>
+              <a routerLink="/dash/alerts" routerLinkActive="on"
+                ><octo-icon name="alert" size="20px" /><span>Alerts</span><octo-icon name="chevron" size="16px"
+              /></a>
+              <a routerLink="/dash/reports" routerLinkActive="on"
+                ><octo-icon name="file" size="20px" /><span>Reports</span><octo-icon name="chevron" size="16px"
+              /></a>
               <button type="button" class="out" (click)="logout()"><octo-icon name="logout" size="20px" /><span>Log out</span></button>
             </div>
           }
         </div>
       }
     } @else if (error()) {
-      <div class="pt-center"><p>{{ error() }}</p><button (click)="logout()">Log in again</button></div>
+      <div class="pt-center">
+        <p>{{ error() }}</p>
+        <button (click)="logout()">Log in again</button>
+      </div>
     } @else {
       <div class="pt-center"><p>Loading…</p></div>
     }

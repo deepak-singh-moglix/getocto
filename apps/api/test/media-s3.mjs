@@ -24,7 +24,10 @@ const BUCKET = 'octo-test-bucket';
 let failures = 0;
 const expect = (cond, label) => {
   if (cond) console.log(`   ✔ ${label}`);
-  else { failures++; console.log(`   ✘ FAIL: ${label}`); }
+  else {
+    failures++;
+    console.log(`   ✘ FAIL: ${label}`);
+  }
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -36,7 +39,10 @@ const fake = createServer((req, res) => {
   req.on('end', () => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const key = path.startsWith(`/${BUCKET}/`) ? path.slice(BUCKET.length + 2) : null;
-    if (!key) { res.writeHead(400); return res.end(); }
+    if (!key) {
+      res.writeHead(400);
+      return res.end();
+    }
     if (req.method === 'PUT') {
       objects.set(key, { body: Buffer.concat(chunks), type: req.headers['content-type'] ?? 'application/octet-stream' });
       res.writeHead(200, { ETag: '"x"' });
@@ -98,7 +104,13 @@ server.stderr.on('data', (d) => (serverLog += d));
 try {
   for (let i = 0; i < 60; i++) {
     await sleep(500);
-    if (await fetch(`${API}/auth/me`).then(() => true, () => false)) break;
+    if (
+      await fetch(`${API}/auth/me`).then(
+        () => true,
+        () => false,
+      )
+    )
+      break;
   }
   expect(serverLog.includes(`Media storage: s3://${BUCKET}/media/`), 'server reports S3 storage at start');
   const j = async (path, init = {}, token) => {
@@ -118,7 +130,9 @@ try {
   };
 
   console.log('Owner sends a photo and a voice note');
-  const photo = await sharp({ create: { width: 320, height: 200, channels: 3, background: '#3366aa' } }).png().toBuffer();
+  const photo = await sharp({ create: { width: 320, height: 200, channels: 3, background: '#3366aa' } })
+    .png()
+    .toBuffer();
   const voice = Buffer.from('RIFF....WAVEfmt fake voice note bytes');
   await say({ text: 'site photo', file: new Blob([photo], { type: 'image/png' }) });
   await say({ transcriptHint: 'aaj kaam chalu hai', file: new Blob([voice], { type: 'audio/wav' }) });
@@ -137,7 +151,8 @@ try {
   const pic = docs.find((d) => d.mimeType === 'image/png');
   const r = await fetch(`${API}/media/${pic._id}`, { headers: { authorization: `Bearer ${owner}` } });
   const got = Buffer.from(await r.arrayBuffer());
-  if (r.status !== 200 || Buffer.compare(got, photo)) console.log(`     got ${r.status} ${r.headers.get('content-type')} ${got.length}B: ${got.subarray(0, 200).toString()}`);
+  if (r.status !== 200 || Buffer.compare(got, photo))
+    console.log(`     got ${r.status} ${r.headers.get('content-type')} ${got.length}B: ${got.subarray(0, 200).toString()}`);
   expect(r.status === 200 && r.headers.get('content-type') === 'image/png' && Buffer.compare(got, photo) === 0, 'photo served from S3 (same bytes, image/png)');
   expect(Number(r.headers.get('content-length')) === photo.length, 'content-length set');
   const stranger = (await j('/auth/phone/login', post({ phone: '919999000006' }))).token;
@@ -145,13 +160,27 @@ try {
 
   console.log('File saved on disk before the switch');
   const legacyKey = `${new mongoose.Types.ObjectId().toHexString()}.jpg`;
-  const legacyBytes = await sharp({ create: { width: 50, height: 50, channels: 3, background: '#aa3333' } }).jpeg().toBuffer();
+  const legacyBytes = await sharp({ create: { width: 50, height: 50, channels: 3, background: '#aa3333' } })
+    .jpeg()
+    .toBuffer();
   writeFileSync(join(mediaDir, legacyKey), legacyBytes);
   const legacyId = new mongoose.Types.ObjectId();
-  await media.insertOne({ _id: legacyId, phone: OWNER, companyId: pic.companyId, mimeType: 'image/jpeg', size: legacyBytes.length, storageKey: legacyKey, sha256: 'x', createdAt: new Date() });
+  await media.insertOne({
+    _id: legacyId,
+    phone: OWNER,
+    companyId: pic.companyId,
+    mimeType: 'image/jpeg',
+    size: legacyBytes.length,
+    storageKey: legacyKey,
+    sha256: 'x',
+    createdAt: new Date(),
+  });
   const lr = await fetch(`${API}/media/${legacyId}`, { headers: { authorization: `Bearer ${owner}` } });
   expect(lr.status === 200 && Buffer.compare(Buffer.from(await lr.arrayBuffer()), legacyBytes) === 0, 'old disk file still served while not yet in S3');
-  expect((await fetch(`${API}/media/${new mongoose.Types.ObjectId()}`, { headers: { authorization: `Bearer ${owner}` } })).status === 404, 'unknown media → 404');
+  expect(
+    (await fetch(`${API}/media/${new mongoose.Types.ObjectId()}`, { headers: { authorization: `Bearer ${owner}` } })).status === 404,
+    'unknown media → 404',
+  );
 
   console.log('Copy script');
   // Async: the fake S3 lives in this process, so a blocking spawn would deadlock.
@@ -166,13 +195,28 @@ try {
   const dryRun = await run(['--dry-run']);
   expect(dryRun.status === 0 && /Would copy 1 /.test(dryRun.stdout) && !objects.has(`media/${legacyKey}`), 'dry run copies nothing');
   const first = await run();
-  expect(first.status === 0 && /Copied 1 /.test(first.stdout) && Buffer.compare(objects.get(`media/${legacyKey}`)?.body ?? Buffer.alloc(0), legacyBytes) === 0, 'old file copied to S3 with the same bytes');
+  expect(
+    first.status === 0 && /Copied 1 /.test(first.stdout) && Buffer.compare(objects.get(`media/${legacyKey}`)?.body ?? Buffer.alloc(0), legacyBytes) === 0,
+    'old file copied to S3 with the same bytes',
+  );
   expect(objects.get(`media/${legacyKey}`)?.type === 'image/jpeg', 'content type set from the extension');
   const again = await run();
   expect(again.status === 0 && /Copied 0 .*already there 1/.test(again.stdout), 'second run skips files already copied');
   const goneId = new mongoose.Types.ObjectId();
-  await media.insertOne({ _id: goneId, phone: OWNER, companyId: pic.companyId, mimeType: 'image/png', size: 1, storageKey: `${goneId}.png`, sha256: 'y', createdAt: new Date() });
-  expect((await fetch(`${API}/media/${goneId}`, { headers: { authorization: `Bearer ${owner}` } })).status === 404, 'record whose file is nowhere → 404, not a server error');
+  await media.insertOne({
+    _id: goneId,
+    phone: OWNER,
+    companyId: pic.companyId,
+    mimeType: 'image/png',
+    size: 1,
+    storageKey: `${goneId}.png`,
+    sha256: 'y',
+    createdAt: new Date(),
+  });
+  expect(
+    (await fetch(`${API}/media/${goneId}`, { headers: { authorization: `Bearer ${owner}` } })).status === 404,
+    'record whose file is nowhere → 404, not a server error',
+  );
   rmSync(join(mediaDir, legacyKey));
   const lr2 = await fetch(`${API}/media/${legacyId}`, { headers: { authorization: `Bearer ${owner}` } });
   expect(lr2.status === 200 && Buffer.compare(Buffer.from(await lr2.arrayBuffer()), legacyBytes) === 0, 'after deleting the disk copy it is served from S3');

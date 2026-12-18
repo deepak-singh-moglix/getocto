@@ -27,13 +27,17 @@ import { initials } from '../../wa-format';
 
       <div class="o-grid kpi">
         @for (r of roleCounts(); track r.role) {
-          <div class="o-card o-kpi"><span class="label"><span class="swatch" [attr.data-role]="r.role"></span>{{ r.label }}</span><span class="value">{{ r.count }}</span></div>
+          <div class="o-card o-kpi">
+            <span class="label"><span class="swatch" [attr.data-role]="r.role"></span>{{ r.label }}</span
+            ><span class="value">{{ r.count }}</span>
+          </div>
         }
       </div>
 
       <section class="o-card">
         <div class="o-card-head">
-          <octo-icon name="users" [size]="17" /><h3>Directory</h3>
+          <octo-icon name="users" [size]="17" />
+          <h3>Directory</h3>
           <div class="o-right">
             <div class="o-seg">
               <button [class.on]="role() === ''" (click)="role.set('')">All</button>
@@ -45,14 +49,31 @@ import { initials } from '../../wa-format';
         </div>
         <div class="o-table-wrap">
           <table class="o-table">
-            <thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Company</th><th>Sites</th><th>WhatsApp window</th><th></th></tr></thead>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Role</th>
+                <th>Phone</th>
+                <th>Company</th>
+                <th>Sites</th>
+                <th>WhatsApp window</th>
+                <th></th>
+              </tr>
+            </thead>
             <tbody>
               @for (p of filtered(); track p.phone) {
                 <tr>
                   <td>
-                    <span class="person"><span class="avatar" [attr.data-role]="p.role">{{ initials(p.name) }}</span><b>{{ p.name }}</b></span>
+                    <span class="person"
+                      ><span class="avatar" [attr.data-role]="p.role">{{ initials(p.name) }}</span
+                      ><b>{{ p.name }}</b></span
+                    >
                   </td>
-                  <td><span class="o-badge" [class.primary]="p.role === 'OWNER'" [class.info]="p.role === 'SUPERVISOR'" [class.warn]="p.role === 'DEALER'">{{ roleLabel[p.role] }}</span></td>
+                  <td>
+                    <span class="o-badge" [class.primary]="p.role === 'OWNER'" [class.info]="p.role === 'SUPERVISOR'" [class.warn]="p.role === 'DEALER'">{{
+                      roleLabel[p.role]
+                    }}</span>
+                  </td>
                   <td class="mono">+{{ p.phone }}</td>
                   <td>{{ p.company || '–' }}</td>
                   <td class="muted">{{ p.sites.join(', ') || '–' }}</td>
@@ -65,11 +86,20 @@ import { initials } from '../../wa-format';
                   </td>
                   <td class="num actions">
                     <button class="o-btn sm ghost" (click)="view(p.phone)" title="View conversation"><octo-icon name="chat" [size]="15" /> View</button>
-                    <button class="o-btn sm ghost" (click)="store.openAs(p.phone)" title="Open the user chat as this person"><octo-icon name="external" [size]="15" /> Chat as</button>
+                    <button class="o-btn sm ghost" (click)="store.openAs(p.phone)" title="Open the user chat as this person">
+                      <octo-icon name="external" [size]="15" /> Chat as
+                    </button>
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="7"><div class="o-empty"><octo-icon name="users" [size]="26" /><b>No people found</b><p>Load the demo company from Operations, or onboard an owner at <code>/login</code>.</p></div></td></tr>
+                <tr>
+                  <td colspan="7">
+                    <div class="o-empty">
+                      <octo-icon name="users" [size]="26" /><b>No people found</b>
+                      <p>Load the demo company from Operations, or onboard an owner at <code>/login</code>.</p>
+                    </div>
+                  </td>
+                </tr>
               }
             </tbody>
           </table>
@@ -78,14 +108,42 @@ import { initials } from '../../wa-format';
     </div>
   `,
   styles: `
-    .person { display: inline-flex; align-items: center; gap: 10px; }
-    .avatar, .swatch { border-radius: 50%; background: #94a3b8; flex: none; }
-    .avatar { width: 30px; height: 30px; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 700; }
-    .swatch { width: 9px; height: 9px; }
-    [data-role='OWNER'] { background: #0f766e; }
-    [data-role='SUPERVISOR'] { background: #2563eb; }
-    [data-role='DEALER'] { background: #b45309; }
-    .actions { white-space: nowrap; }
+    .person {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .avatar,
+    .swatch {
+      border-radius: 50%;
+      background: #94a3b8;
+      flex: none;
+    }
+    .avatar {
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .swatch {
+      width: 9px;
+      height: 9px;
+    }
+    [data-role='OWNER'] {
+      background: #0f766e;
+    }
+    [data-role='SUPERVISOR'] {
+      background: #2563eb;
+    }
+    [data-role='DEALER'] {
+      background: #b45309;
+    }
+    .actions {
+      white-space: nowrap;
+    }
   `,
 })
 export class PeoplePage {
@@ -99,9 +157,14 @@ export class PeoplePage {
 
   readonly filtered = computed(() => {
     const q = this.q().trim().toLowerCase();
-    return this.store.people().filter(
-      (p) => p.role !== 'GROUP' && (!this.role() || p.role === this.role()) && (!q || `${p.name} ${p.phone} ${p.company} ${p.sites.join(' ')}`.toLowerCase().includes(q)),
-    );
+    return this.store
+      .people()
+      .filter(
+        (p) =>
+          p.role !== 'GROUP' &&
+          (!this.role() || p.role === this.role()) &&
+          (!q || `${p.name} ${p.phone} ${p.company} ${p.sites.join(' ')}`.toLowerCase().includes(q)),
+      );
   });
   readonly roleCounts = computed(() =>
     this.roles.map((role) => ({ role, label: ROLE_LABEL[role], count: this.store.people().filter((p) => p.role === role).length })),

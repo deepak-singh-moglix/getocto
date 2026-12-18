@@ -14,7 +14,9 @@ type KindFilter = 'all' | 'IMPREST' | 'CASH' | 'UPI';
       <div class="o-page-head">
         <div>
           <h1>Cash ledger</h1>
-          <p>Append-only record of imprest given to engineers and every expense logged on WhatsApp. Corrections reverse and re-issue; nothing is overwritten.</p>
+          <p>
+            Append-only record of imprest given to engineers and every expense logged on WhatsApp. Corrections reverse and re-issue; nothing is overwritten.
+          </p>
         </div>
         <div class="o-actions">
           <button class="o-btn" (click)="exportCsv()" [disabled]="!filtered().length"><octo-icon name="download" [size]="16" /> Export CSV</button>
@@ -25,21 +27,41 @@ type KindFilter = 'all' | 'IMPREST' | 'CASH' | 'UPI';
         <octo-empty-company />
       } @else if (d(); as d) {
         <section class="o-card">
-          <div class="o-card-head"><octo-icon name="wallet" [size]="17" /><h3>Imprest wallets</h3><span class="o-sub">Given − spent in cash, per engineer and site</span></div>
+          <div class="o-card-head">
+            <octo-icon name="wallet" [size]="17" />
+            <h3>Imprest wallets</h3>
+            <span class="o-sub">Given − spent in cash, per engineer and site</span>
+          </div>
           <div class="o-table-wrap">
             <table class="o-table">
-              <thead><tr><th>Engineer</th><th>Site</th><th class="num">Given</th><th class="num">Spent</th><th class="num">Balance</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Engineer</th>
+                  <th>Site</th>
+                  <th class="num">Given</th>
+                  <th class="num">Spent</th>
+                  <th class="num">Balance</th>
+                </tr>
+              </thead>
               <tbody>
                 @for (w of d.wallets; track w.holderId + w.siteId) {
                   <tr>
-                    <td><b>{{ w.engineer }}</b></td>
+                    <td>
+                      <b>{{ w.engineer }}</b>
+                    </td>
                     <td class="muted">{{ w.site }}</td>
                     <td class="num">{{ inr(w.given) }}</td>
                     <td class="num">{{ inr(w.spent) }}</td>
-                    <td class="num"><b [class.neg]="w.balance < 0">{{ inr(w.balance) }}</b></td>
+                    <td class="num">
+                      <b [class.neg]="w.balance < 0">{{ inr(w.balance) }}</b>
+                    </td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="5"><div class="o-empty"><p>No imprest issued yet. The owner says e.g. "Sunil ko 20000 diye".</p></div></td></tr>
+                  <tr>
+                    <td colspan="5">
+                      <div class="o-empty"><p>No imprest issued yet. The owner says e.g. "Sunil ko 20000 diye".</p></div>
+                    </td>
+                  </tr>
                 }
               </tbody>
             </table>
@@ -71,7 +93,17 @@ type KindFilter = 'all' | 'IMPREST' | 'CASH' | 'UPI';
           </div>
           <div class="o-table-wrap">
             <table class="o-table">
-              <thead><tr><th>When</th><th>Type</th><th>Site</th><th>Description</th><th>Logged by</th><th>Status</th><th class="num">Amount</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Type</th>
+                  <th>Site</th>
+                  <th>Description</th>
+                  <th>Logged by</th>
+                  <th>Status</th>
+                  <th class="num">Amount</th>
+                </tr>
+              </thead>
               <tbody>
                 @for (e of filtered(); track e._id) {
                   <tr [class.struck]="e.status === 'REVERSED'">
@@ -87,7 +119,12 @@ type KindFilter = 'all' | 'IMPREST' | 'CASH' | 'UPI';
                     <td>
                       {{ e.kind === 'IMPREST' ? 'Cash to ' + e.holder : e.item }}
                       @if (e.category || e.qty) {
-                        <span class="sub">{{ e.category }}@if (e.qty) { · {{ e.qty }} {{ e.unit }} }</span>
+                        <span class="sub"
+                          >{{ e.category }}
+                          @if (e.qty) {
+                            · {{ e.qty }} {{ e.unit }}
+                          }
+                        </span>
                       }
                     </td>
                     <td class="muted">{{ e.by ?? '–' }}</td>
@@ -98,10 +135,19 @@ type KindFilter = 'all' | 'IMPREST' | 'CASH' | 'UPI';
                         <span class="o-badge success">Active</span>
                       }
                     </td>
-                    <td class="num"><span class="amt">{{ inr(e.amount) }}</span></td>
+                    <td class="num">
+                      <span class="amt">{{ inr(e.amount) }}</span>
+                    </td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="7"><div class="o-empty"><octo-icon name="filter" [size]="24" /><b>No matching entries</b><p>Try a different filter.</p></div></td></tr>
+                  <tr>
+                    <td colspan="7">
+                      <div class="o-empty">
+                        <octo-icon name="filter" [size]="24" /><b>No matching entries</b>
+                        <p>Try a different filter.</p>
+                      </div>
+                    </td>
+                  </tr>
                 }
               </tbody>
             </table>
@@ -113,10 +159,18 @@ type KindFilter = 'all' | 'IMPREST' | 'CASH' | 'UPI';
     </div>
   `,
   styles: `
-    .wrap { flex-wrap: wrap; }
-    .o-right { flex-wrap: wrap; }
-    .nowrap { white-space: nowrap; }
-    .o-search .o-input { width: 200px; }
+    .wrap {
+      flex-wrap: wrap;
+    }
+    .o-right {
+      flex-wrap: wrap;
+    }
+    .nowrap {
+      white-space: nowrap;
+    }
+    .o-search .o-input {
+      width: 200px;
+    }
   `,
 })
 export class LedgerPage {
@@ -153,7 +207,20 @@ export class LedgerPage {
     downloadCsv(
       `octo-ledger-${new Date().toISOString().slice(0, 10)}.csv`,
       ['Time', 'Kind', 'Mode', 'Site', 'Item', 'Category', 'Qty', 'Unit', 'Holder', 'Logged by', 'Status', 'Amount'],
-      this.filtered().map((e: any) => [new Date(e.createdAt).toISOString(), e.kind, e.mode, e.site, e.item, e.category, e.qty, e.unit, e.holder, e.by, e.status, e.amount]),
+      this.filtered().map((e: any) => [
+        new Date(e.createdAt).toISOString(),
+        e.kind,
+        e.mode,
+        e.site,
+        e.item,
+        e.category,
+        e.qty,
+        e.unit,
+        e.holder,
+        e.by,
+        e.status,
+        e.amount,
+      ]),
     );
   }
 }

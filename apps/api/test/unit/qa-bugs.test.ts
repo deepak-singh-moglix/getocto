@@ -11,7 +11,19 @@ import { shortLabel } from '../../src/flows/turn';
 describe('1-2. a free-text answer is saved as a name only when it is one', () => {
   for (const t of ['Rakesh Traders', 'Sariya Dealer', 'Harsh Yadav', 'Labour Thekedar', 'Shiv Shakti Building Material', 'Sharma Hardware'])
     test(`name: "${t}"`, () => assert.equal(looksLikeName(t), true));
-  for (const t of ['Payment upi se hua tha', 'Payment Upi Hua Tha', 'manoj ke kitne labour aate hi site pe', 'kitna diya?', 'Hi', 'hello ji', 'Hisaab', 'Undo', 'pending', 'ye mera ques tha', 'abhi bhejta hu'])
+  for (const t of [
+    'Payment upi se hua tha',
+    'Payment Upi Hua Tha',
+    'manoj ke kitne labour aate hi site pe',
+    'kitna diya?',
+    'Hi',
+    'hello ji',
+    'Hisaab',
+    'Undo',
+    'pending',
+    'ye mera ques tha',
+    'abhi bhejta hu',
+  ])
     test(`not a name: "${t}"`, () => assert.equal(looksLikeName(t), false));
 });
 
@@ -23,7 +35,15 @@ describe('3. only a real ask opens the pending UPI list', () => {
 });
 
 describe('4. the owner can be their own supervisor', () => {
-  for (const t of ['I am the supervisor', 'i am supervisor', 'Mai hu bhaii supervisor hi', 'mai hi hu', 'main hi supervisor hu', 'site main khud dekhta hu', 'koi supervisor nahi hai'])
+  for (const t of [
+    'I am the supervisor',
+    'i am supervisor',
+    'Mai hu bhaii supervisor hi',
+    'mai hi hu',
+    'main hi supervisor hu',
+    'site main khud dekhta hu',
+    'koi supervisor nahi hai',
+  ])
     test(`self: "${t}"`, () => assert.equal(isSelfSupervisor(t), true));
   for (const t of ['add supervisor Sunil 9876543210 Jhatikara', 'Sunil supervisor hai 9876543210', 'supervisor kaun hai?', 'Ramu ko 2000 diye'])
     test(`not self: "${t}"`, () => assert.equal(isSelfSupervisor(t), false));
@@ -38,12 +58,15 @@ describe('6. DPR crews keep the contractor and trade', () => {
   test('head count is the crews total', () => assert.equal(headsOf({ crews, mistriCount: null, beldarCount: null, otherLabourCount: null }), 16));
   test('labour line names Manoj, not "16 other"', () =>
     assert.equal(labourText({ crews, mistriCount: null, beldarCount: null, otherLabourCount: null }), '16 — Manoj (Steel Fixing): 7 Block C, 9 Block B2'));
-  test('plain counts still read as before', () => assert.equal(labourText({ crews: [], mistriCount: 8, beldarCount: 12, otherLabourCount: null }), '8 mistri, 12 beldar'));
+  test('plain counts still read as before', () =>
+    assert.equal(labourText({ crews: [], mistriCount: 8, beldarCount: 12, otherLabourCount: null }), '8 mistri, 12 beldar'));
 });
 
 describe('8. placeholder progress text is dropped', () => {
   test('keeps real work only', () =>
-    assert.deepEqual(realWork(['site work', 'Photo captured', 'Slab reinforcement mesh tying', 'work in progress', 'Site photo.']), ['Slab reinforcement mesh tying']));
+    assert.deepEqual(realWork(['site work', 'Photo captured', 'Slab reinforcement mesh tying', 'work in progress', 'Site photo.']), [
+      'Slab reinforcement mesh tying',
+    ]));
   test('greeting is never a company name', () => {
     assert.equal(isGreeting('Hi'), true);
     assert.equal(isGreeting('hello ji'), true);
@@ -55,7 +78,11 @@ describe('9. a short or misspelt site name still finds the site', () => {
   const sites = [{ name: 'Powergrid Substation Jhatikara' }, { name: 'Sector 57' }];
   for (const t of ['Jhatikara', 'jhatikara', 'Jhatikra', 'jhatikaraa', 'powergrid'])
     test(`"${t}"`, () => assert.equal(fuzzyPick(t, sites, (s) => [s.name])?.name, 'Powergrid Substation Jhatikara'));
-  test('an unrelated word matches nothing', () => assert.equal(fuzzyPick('Dwarka', sites, (s) => [s.name]), undefined));
+  test('an unrelated word matches nothing', () =>
+    assert.equal(
+      fuzzyPick('Dwarka', sites, (s) => [s.name]),
+      undefined,
+    ));
 });
 
 describe('photo album that WhatsApp did not deliver', () => {

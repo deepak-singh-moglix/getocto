@@ -46,7 +46,18 @@ export interface OverviewSite {
 /** GET /dash/overview */
 export interface Overview {
   range: DateRange;
-  kpis: { spend: number; cash: number; upi: number; imprest: number; cashWithEngineers: number; deliveries: number; disputed: number; manDays: number; progressDays: number; avgPerDay: number };
+  kpis: {
+    spend: number;
+    cash: number;
+    upi: number;
+    imprest: number;
+    cashWithEngineers: number;
+    deliveries: number;
+    disputed: number;
+    manDays: number;
+    progressDays: number;
+    avgPerDay: number;
+  };
   sites: OverviewSite[];
   categories: Amount[];
   trend: { day: string; total: number; bySite: Record<string, number> }[];
@@ -86,14 +97,50 @@ export interface SiteDetail {
   range: DateRange;
   site: { id: string; name: string; supervisors: { name: string; phone: string }[] };
   budget: BudgetView | null;
-  kpis: { spend: number; cash: number; upi: number; imprest: number; cashWithEngineers: number; deliveries: number; disputed: number; manDays: number; progressDays: number; photos: number };
+  kpis: {
+    spend: number;
+    cash: number;
+    upi: number;
+    imprest: number;
+    cashWithEngineers: number;
+    deliveries: number;
+    disputed: number;
+    manDays: number;
+    progressDays: number;
+    photos: number;
+  };
   categories: Amount[];
   trend: { day: string; total: number }[];
   engineers: { engineer: string; given: number; spent: number; balance: number }[];
-  entries: { id: string; at: string; kind: string; mode: string; category: string; item: string; qty?: number | null; unit?: string | null; amount: number; paidTo?: string | null; by: string; mediaId: string | null; flags: string[] }[];
+  entries: {
+    id: string;
+    at: string;
+    kind: string;
+    mode: string;
+    category: string;
+    item: string;
+    qty?: number | null;
+    unit?: string | null;
+    amount: number;
+    paidTo?: string | null;
+    by: string;
+    mediaId: string | null;
+    flags: string[];
+  }[];
   materials: {
     received: { material: string; unit: string; qty: number; deliveries: number }[];
-    deliveries: { id: string; at: string; dealer: string; items: string; challan?: string | null; amount?: number | null; status: string; dispute?: string | null; by: string; mediaId: string | null }[];
+    deliveries: {
+      id: string;
+      at: string;
+      dealer: string;
+      items: string;
+      challan?: string | null;
+      amount?: number | null;
+      status: string;
+      dispute?: string | null;
+      by: string;
+      mediaId: string | null;
+    }[];
     indents: { number: number; at: string; items: string; dealer?: string | null; status: string; by: string }[];
     transfers: { at: string; items: string; from: string; to: string; status: string; direction: 'in' | 'out' }[];
     rentals: { item: string; qty: number; vendor?: string | null; perDay: number; days: number; accrued: number; returned: boolean }[];
@@ -101,9 +148,30 @@ export interface SiteDetail {
   labour: {
     days: { date: string; heads: number; present: string[]; photos: string[]; by: string; located: boolean }[];
     workers: { name: string; kind: string; rate: number; days: number }[];
-    trades: { at: string; trade: string; type: string; kind: string; work?: string | null; qty?: number | null; unit?: string | null; amount?: number | null; paid?: number | null; status: string; mediaId: string | null }[];
+    trades: {
+      at: string;
+      trade: string;
+      type: string;
+      kind: string;
+      work?: string | null;
+      qty?: number | null;
+      unit?: string | null;
+      amount?: number | null;
+      paid?: number | null;
+      status: string;
+      mediaId: string | null;
+    }[];
   };
-  progress: { date: string; work: string[]; notes: string[]; mistri?: number | null; beldar?: number | null; other?: number | null; photos: string[]; by: string[] }[];
+  progress: {
+    date: string;
+    work: string[];
+    notes: string[];
+    mistri?: number | null;
+    beldar?: number | null;
+    other?: number | null;
+    photos: string[];
+    by: string[];
+  }[];
   raBills: { number: number; from: string; to: string; claim: number; previous: number; mediaId: string | null; at: string }[];
 }
 
@@ -166,7 +234,17 @@ export interface LabourGrid {
   range: { from: string; to: string };
   sites: { id: string; name: string }[];
   grid: { day: string; bySite: Record<string, number | null> }[];
-  trades: { at: string; site: string; trade: string; type: string; kind: string; work?: string | null; amount?: number | null; paid?: number | null; status: string }[];
+  trades: {
+    at: string;
+    site: string;
+    trade: string;
+    type: string;
+    kind: string;
+    work?: string | null;
+    amount?: number | null;
+    paid?: number | null;
+    status: string;
+  }[];
 }
 
 /** GET /dash/alerts — one alert each. */

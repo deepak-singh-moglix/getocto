@@ -89,7 +89,16 @@ const FLOW_HANDLER_CLASSES = [
     ScheduleModule.forRoot(),
     // Single process: the built Angular app is served by Nest; /api stays with the controllers.
   ],
-  controllers: [AuthController, WebChannelController, WhatsAppController, DevController, PublicController, DashboardController, LeadsController, PlatformController],
+  controllers: [
+    AuthController,
+    WebChannelController,
+    WhatsAppController,
+    DevController,
+    PublicController,
+    DashboardController,
+    LeadsController,
+    PlatformController,
+  ],
   providers: [
     PlatformService,
     PortalService,

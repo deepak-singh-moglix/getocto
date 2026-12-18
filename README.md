@@ -42,6 +42,13 @@ Integration suites (each starts its own server against a local MongoDB; AI audit
 isolation, settings check): `npm run test:integration -w @octo/api`. New pure logic gets a unit test
 next to the others; a whole chat flow gets an e2e case.
 
+Before you push, format the code (Prettier, one config for the API, web and shared package in
+`.prettierrc.json`; `npm run format:check` only reports):
+
+```bash
+npm run format
+```
+
 End-to-end check of every flow over HTTP. It **wipes the configured DB** via `/api/dev/seed`, so point it at a test instance:
 
 ```bash

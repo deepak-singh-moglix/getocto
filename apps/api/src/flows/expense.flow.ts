@@ -46,7 +46,8 @@ export class ExpenseFlow implements FlowHandler {
           if (turn.media?.mimeType.startsWith('image/')) return false;
           const interp = await ctx.interpret('total amount and items of a blurry bill (parchi)');
           if (interp.intent === 'UNDO' || interp.intent === 'REPORT') return false;
-          const items = interp.expense?.items ?? (interp.upi ? [{ category: 'OTHER' as const, item: interp.upi.payeeName ?? 'Parchi', amount: interp.upi.amount }] : []);
+          const items =
+            interp.expense?.items ?? (interp.upi ? [{ category: 'OTHER' as const, item: interp.upi.payeeName ?? 'Parchi', amount: interp.upi.amount }] : []);
           if (!items.length) {
             await turn.reply('Amount nahi mila. Jaise: "3800 - beldar 3000, diesel 800" — ya "skip"');
             if (ctx.isSkip) await this.dir.setAwaiting(turn.user.phone, null);
@@ -70,7 +71,11 @@ export class ExpenseFlow implements FlowHandler {
     if (!engineer && person && amount) {
       return this.expense(
         turn,
-        { ...interp, intent: 'EXPENSE', expense: { items: [{ category: 'OTHER', item: person, qty: null, unit: null, amount }], total: amount, paidTo: person } },
+        {
+          ...interp,
+          intent: 'EXPENSE',
+          expense: { items: [{ category: 'OTHER', item: person, qty: null, unit: null, amount }], total: amount, paidTo: person },
+        },
         forcedSiteId,
       );
     }
@@ -246,10 +251,14 @@ export class ExpenseFlow implements FlowHandler {
     const old = interp.correction?.oldAmount;
     const target = (old != null ? active.find((e) => e.amount === old) : undefined) ?? (active.length === 1 ? active[0] : undefined);
     if (!target) {
-      await turn.reply(`Last entry mein ${active.map((e) => `${e.item} ${inr(e.amount)}`).join(', ')} hai. Bataiye kaunsa amount badalna hai: "<purana> nahi <naya> tha"`);
+      await turn.reply(
+        `Last entry mein ${active.map((e) => `${e.item} ${inr(e.amount)}`).join(', ')} hai. Bataiye kaunsa amount badalna hai: "<purana> nahi <naya> tha"`,
+      );
       return;
     }
-    const newGroup = await this.ledger.reissue(turn.company._id, last, 'CORRECTION', (e) => (String(e._id) === String(target._id) ? { amount: newAmount } : {}));
+    const newGroup = await this.ledger.reissue(turn.company._id, last, 'CORRECTION', (e) =>
+      String(e._id) === String(target._id) ? { amount: newAmount } : {},
+    );
     if (!newGroup) return;
     await this.dir.setLastAction(turn.user.phone, 'LEDGER', newGroup);
     let text = `✏️ Theek kar diya: ${target.item ?? 'Entry'} ${inr(target.amount)} → *${inr(newAmount)}*`;

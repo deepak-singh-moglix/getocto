@@ -56,7 +56,11 @@ export class WagesService {
     // A paid sheet whose payment was undone goes back to approved.
     if (saved?.status === 'PAID' && saved.groupId && !(await this.entries.exists({ companyId: site.companyId, groupId: saved.groupId, status: 'ACTIVE' }))) {
       saved = await this.sheets
-        .findOneAndUpdate({ _id: saved._id, companyId: site.companyId, status: 'PAID' }, { $set: { status: 'APPROVED', groupId: null, paidBy: null, paidAt: null } }, { new: true })
+        .findOneAndUpdate(
+          { _id: saved._id, companyId: site.companyId, status: 'PAID' },
+          { $set: { status: 'APPROVED', groupId: null, paidBy: null, paidAt: null } },
+          { new: true },
+        )
         .lean();
     }
     const running = istDateKey() < week.to;
@@ -68,14 +72,20 @@ export class WagesService {
   private async compute(site: SiteRef, week: Week): Promise<WageLine[]> {
     const workers = await this.labour.siteWorkers(site);
     // An advance bigger than last paid week's wages is taken off this week.
-    const last = await this.sheets.findOne({ companyId: site.companyId, siteId: site._id, status: 'PAID', weekTo: { $lt: week.from } }).sort({ weekTo: -1 }).lean();
+    const last = await this.sheets
+      .findOne({ companyId: site.companyId, siteId: site._id, status: 'PAID', weekTo: { $lt: week.from } })
+      .sort({ weekTo: -1 })
+      .lean();
     const carry = (id: Types.ObjectId) => Math.min(0, last?.lines.find((l) => String(l.workerId) === String(id))?.net ?? 0);
     const from = istDayRange(week.from).start;
     const to = istDayRange(week.to).end;
     const lines = await Promise.all(
       workers.map(async (w) => {
         const t = await this.labour.tally(site.companyId, w, from, to);
-        return wageLine({ workerId: w._id, name: w.name, kind: w.kind, rate: w.dailyRate }, { days: t.days, advance: t.kharchi, paid: t.settled, carry: carry(w._id) });
+        return wageLine(
+          { workerId: w._id, name: w.name, kind: w.kind, rate: w.dailyRate },
+          { days: t.days, advance: t.kharchi, paid: t.settled, carry: carry(w._id) },
+        );
       }),
     );
     return lines.filter(active);
@@ -158,7 +168,14 @@ export class WagesService {
     await this.messaging.sendProactive(
       to.phone,
       msg,
-      { kind: 'template', name: 'octo_wage_sheet', language: 'hi', params: [sheet.site.name, weekLabel(sheet.week), note], preview: 'text' in msg ? msg.text : note, ...(buttons ? { buttons } : {}) },
+      {
+        kind: 'template',
+        name: 'octo_wage_sheet',
+        language: 'hi',
+        params: [sheet.site.name, weekLabel(sheet.week), note],
+        preview: 'text' in msg ? msg.text : note,
+        ...(buttons ? { buttons } : {}),
+      },
       { job: 'wage-sheet', siteId: String(sheet.site._id) },
     );
   }
@@ -199,7 +216,17 @@ export class WagesService {
       nextWeek: sheet.week.to < current.to ? addDays(sheet.week.to, 7) : null,
       running: sheet.running,
       status: sheet.status,
-      lines: sheet.lines.map((l) => ({ name: l.name, kind: l.kind, rate: l.rate, days: l.days, gross: l.gross, advance: l.advance, paid: l.paid, carry: l.carry, net: l.net })),
+      lines: sheet.lines.map((l) => ({
+        name: l.name,
+        kind: l.kind,
+        rate: l.rate,
+        days: l.days,
+        gross: l.gross,
+        advance: l.advance,
+        paid: l.paid,
+        carry: l.carry,
+        net: l.net,
+      })),
       total: total(sheet.lines),
       approvedAt: sheet.saved?.approvedAt ?? null,
       paidAt: sheet.saved?.paidAt ?? null,

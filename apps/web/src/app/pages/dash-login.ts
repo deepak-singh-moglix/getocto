@@ -27,7 +27,9 @@ import type { TokenResponse } from '@octo/shared';
           <p class="muted">WhatsApp par OCTO ko "dashboard" likhein — link aa jayega. Ya code se login karein:</p>
           <form (ngSubmit)="request()">
             <label for="ph">Mobile number</label>
-            <div class="phone"><span>+91</span><input id="ph" name="ph" [(ngModel)]="phone" inputmode="numeric" maxlength="10" placeholder="98765 43210" /></div>
+            <div class="phone">
+              <span>+91</span><input id="ph" name="ph" [(ngModel)]="phone" inputmode="numeric" maxlength="10" placeholder="98765 43210" />
+            </div>
             <button [disabled]="busy() || phone.replace(spaces, '').length !== 10">Send code on WhatsApp</button>
           </form>
         } @else {
@@ -46,21 +48,101 @@ import type { TokenResponse } from '@octo/shared';
     </main>
   `,
   styles: `
-    :host { display: block; min-height: 100vh; background: #f6f7f9; color: #1f2a37; font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif; }
-    main { display: grid; place-items: center; min-height: 100vh; padding: 16px; }
-    .card { width: 100%; max-width: 360px; background: #fff; border: 1px solid #e5e7eb; border-radius: 16px; padding: 26px 24px; box-shadow: 0 10px 30px rgba(15, 118, 110, .08); }
-    .brand { color: #0f766e; font-weight: 800; letter-spacing: .1em; font-size: 12px; }
-    h1 { margin: 4px 0 6px; font-size: 22px; }
-    .muted { color: #6b7280; margin: 0 0 16px; }
-    label { display: block; font-size: 12px; color: #6b7280; margin: 0 0 6px; }
-    input { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1px solid #d1d5db; border-radius: 10px; font: inherit; font-size: 16px; }
-    input:focus { outline: none; border-color: #0f766e; box-shadow: 0 0 0 3px rgba(15, 118, 110, .15); }
-    .phone { display: flex; align-items: center; gap: 8px; }
-    .phone span { color: #6b7280; }
-    button { width: 100%; margin-top: 14px; padding: 11px; border: 0; border-radius: 10px; background: #0f766e; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
-    button:disabled { opacity: .5; cursor: default; }
-    a { display: block; margin-top: 12px; text-align: center; color: #0f766e; cursor: pointer; }
-    .err { margin-top: 12px; color: #b91c1c; }
+    :host {
+      display: block;
+      min-height: 100vh;
+      background: #f6f7f9;
+      color: #1f2a37;
+      font:
+        14px/1.45 system-ui,
+        -apple-system,
+        'Segoe UI',
+        sans-serif;
+    }
+    main {
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      padding: 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 360px;
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 16px;
+      padding: 26px 24px;
+      box-shadow: 0 10px 30px rgba(15, 118, 110, 0.08);
+    }
+    .brand {
+      color: #0f766e;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      font-size: 12px;
+    }
+    h1 {
+      margin: 4px 0 6px;
+      font-size: 22px;
+    }
+    .muted {
+      color: #6b7280;
+      margin: 0 0 16px;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      color: #6b7280;
+      margin: 0 0 6px;
+    }
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 11px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      font: inherit;
+      font-size: 16px;
+    }
+    input:focus {
+      outline: none;
+      border-color: #0f766e;
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.15);
+    }
+    .phone {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .phone span {
+      color: #6b7280;
+    }
+    button {
+      width: 100%;
+      margin-top: 14px;
+      padding: 11px;
+      border: 0;
+      border-radius: 10px;
+      background: #0f766e;
+      color: #fff;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    a {
+      display: block;
+      margin-top: 12px;
+      text-align: center;
+      color: #0f766e;
+      cursor: pointer;
+    }
+    .err {
+      margin-top: 12px;
+      color: #b91c1c;
+    }
   `,
 })
 export class DashLogin implements OnInit {

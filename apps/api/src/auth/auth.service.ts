@@ -72,10 +72,7 @@ export class AuthService {
   }
 
   adminLogin(username: string, password: string) {
-    const ok =
-      !!this.adminPass &&
-      this.safeEq(username ?? '', this.adminUser) &&
-      this.safeEq(password ?? '', this.adminPass);
+    const ok = !!this.adminPass && this.safeEq(username ?? '', this.adminUser) && this.safeEq(password ?? '', this.adminPass);
     if (!ok) throw new UnauthorizedException('Invalid username or password');
     return { token: this.sign({ kind: 'admin', sub: username }, 12), username };
   }

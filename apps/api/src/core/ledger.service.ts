@@ -27,14 +27,7 @@ export class LedgerService {
     if (unique.length) this.events.spend.next({ companyId, siteIds: unique });
   }
 
-  async creditImprest(p: {
-    companyId: Oid;
-    siteId: Oid;
-    holderId: Oid;
-    amount: number;
-    createdBy: Oid;
-    sourceMessageId?: Oid | null;
-  }) {
+  async creditImprest(p: { companyId: Oid; siteId: Oid; holderId: Oid; amount: number; createdBy: Oid; sourceMessageId?: Oid | null }) {
     const groupId = randomUUID();
     await this.entries.create({
       companyId: p.companyId,
@@ -120,7 +113,10 @@ export class LedgerService {
         return { ...rest, ...change(e), groupId: newGroup, replacesGroupId: groupId };
       }),
     );
-    this.changed(companyId, old.flatMap((e) => [e.siteId, change(e).siteId ?? e.siteId]));
+    this.changed(
+      companyId,
+      old.flatMap((e) => [e.siteId, change(e).siteId ?? e.siteId]),
+    );
     return newGroup;
   }
 

@@ -9,15 +9,33 @@ import { createRequire } from 'module';
 
 const envFile = join(dirname(fileURLToPath(import.meta.url)), '../../../.env');
 const dotenv = existsSync(envFile)
-  ? Object.fromEntries(readFileSync(envFile, 'utf8').split('\n').filter((l) => /^\w+=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]))
+  ? Object.fromEntries(
+      readFileSync(envFile, 'utf8')
+        .split('\n')
+        .filter((l) => /^\w+=/.test(l))
+        .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]),
+    )
   : {};
 const ADMIN_USER = process.env.ADMIN_USERNAME || dotenv.ADMIN_USERNAME || 'admin';
 const ADMIN_PASS = process.env.ADMIN_PASSWORD || dotenv.ADMIN_PASSWORD;
 
 const API = (process.env.API || 'http://localhost:3000') + '/api';
-const OWNER = '919999000001', SUNIL = '919999000002', VIKAS = '919999000003', RAKESH = '919999000004', GUPTA = '919999000006';
-const RAJU = '919999000011', MOHIT = '919999000012';
-const NAMES = { [OWNER]: 'Harshit (Owner)', [SUNIL]: 'Sunil (Sup)', [VIKAS]: 'Vikas (Sup)', [RAKESH]: 'Rakesh Traders', [GUPTA]: 'Gupta Hardware', [RAJU]: 'Raju (Plumber)', [MOHIT]: 'Mohit (Sup)' };
+const OWNER = '919999000001',
+  SUNIL = '919999000002',
+  VIKAS = '919999000003',
+  RAKESH = '919999000004',
+  GUPTA = '919999000006';
+const RAJU = '919999000011',
+  MOHIT = '919999000012';
+const NAMES = {
+  [OWNER]: 'Harshit (Owner)',
+  [SUNIL]: 'Sunil (Sup)',
+  [VIKAS]: 'Vikas (Sup)',
+  [RAKESH]: 'Rakesh Traders',
+  [GUPTA]: 'Gupta Hardware',
+  [RAJU]: 'Raju (Plumber)',
+  [MOHIT]: 'Mohit (Sup)',
+};
 let failures = 0;
 const seen = new Map();
 
@@ -56,9 +74,11 @@ async function settle() {
 
 function show(m) {
   const who = m.direction === 'in' ? '  ▶' : '  ◀ OCTO';
-  const extra =
-    m.payload?.buttons ? `  [${m.payload.buttons.map((b) => b.title).join(' | ')}]` :
-    m.payload?.sections ? `  [${m.payload.sections.flatMap((s) => s.rows.map((r) => r.title)).join(' | ')}]` : '';
+  const extra = m.payload?.buttons
+    ? `  [${m.payload.buttons.map((b) => b.title).join(' | ')}]`
+    : m.payload?.sections
+      ? `  [${m.payload.sections.flatMap((s) => s.rows.map((r) => r.title)).join(' | ')}]`
+      : '';
   const tpl = m.type === 'template' ? ` (TEMPLATE ${m.payload.name})` : '';
   const doc = m.type === 'document' ? ` 📎 ${m.payload.filename}` : '';
   console.log(`${who}${tpl}${doc}: ${(m.text ?? '').replace(/\n/g, '\n        ')}${extra}`);
@@ -76,14 +96,25 @@ async function flush() {
 
 async function send(phone, { text, interactive, file, transcriptHint, group, contact, location } = {}) {
   const fd = new FormData();
-  if (contact) { fd.set('contactName', contact.name); fd.set('contactPhone', contact.phone); }
-  if (location) { fd.set('latitude', String(location.latitude)); fd.set('longitude', String(location.longitude)); }
+  if (contact) {
+    fd.set('contactName', contact.name);
+    fd.set('contactPhone', contact.phone);
+  }
+  if (location) {
+    fd.set('latitude', String(location.latitude));
+    fd.set('longitude', String(location.longitude));
+  }
   if (group) fd.set('groupId', group.slice(2));
   if (text) fd.set('text', text);
   if (transcriptHint) fd.set('transcriptHint', transcriptHint);
-  if (interactive) { fd.set('interactiveId', interactive.id); fd.set('interactiveTitle', interactive.title); }
+  if (interactive) {
+    fd.set('interactiveId', interactive.id);
+    fd.set('interactiveTitle', interactive.title);
+  }
   if (file) fd.set('file', new Blob([file.buf], { type: file.type }), file.name);
-  console.log(`\n${group ? '[group] ' : ''}${NAMES[phone] ?? phone} ▶ ${interactive ? `[tap: ${interactive.title}]` : ''}${file ? `[${file.type}] ` : ''}${contact ? `[contact card: ${contact.name} ${contact.phone}] ` : ''}${text ?? transcriptHint ?? ''}`);
+  console.log(
+    `\n${group ? '[group] ' : ''}${NAMES[phone] ?? phone} ▶ ${interactive ? `[tap: ${interactive.title}]` : ''}${file ? `[${file.type}] ` : ''}${contact ? `[contact card: ${contact.name} ${contact.phone}] ` : ''}${text ?? transcriptHint ?? ''}`,
+  );
   await j('/web/messages', { method: 'POST', body: fd }, await userToken(phone));
   await flush();
 }
@@ -95,7 +126,10 @@ async function lastOut(phone) {
 
 function expect(cond, label) {
   if (cond) console.log(`   ✔ ${label}`);
-  else { failures++; console.log(`   ✘ FAIL: ${label}`); }
+  else {
+    failures++;
+    console.log(`   ✘ FAIL: ${label}`);
+  }
 }
 
 async function png(label, seed) {
@@ -135,7 +169,10 @@ async function dashboard(companyId) {
   await send(SUNIL, { text: 'undo' });
   expect((await lastOut(SUNIL)).text.includes('20,000'), 'undo → balance back to 20,000');
 
-  await send(SUNIL, { transcriptHint: 'Aaj 5 beldar aaye 3000 rupaye aur 800 ka JCB diesel laga', file: { buf: Buffer.from('RIFF....WAVEfmt '), type: 'audio/wav', name: 'voice.wav' } });
+  await send(SUNIL, {
+    transcriptHint: 'Aaj 5 beldar aaye 3000 rupaye aur 800 ka JCB diesel laga',
+    file: { buf: Buffer.from('RIFF....WAVEfmt '), type: 'audio/wav', name: 'voice.wav' },
+  });
   expect((await lastOut(SUNIL)).text.includes('16,200'), 'voice note (browser transcript) saved');
 
   console.log('\n── Multi-site supervisor without active site ──');
@@ -146,7 +183,10 @@ async function dashboard(companyId) {
   expect((await lastOut(VIKAS)).text.includes('Sector 57'), 'saved to Sector 57 after pick');
   await send(VIKAS, { text: '1200 ka tempo bhada' });
   r = await lastOut(VIKAS);
-  expect(r.payload?.buttons?.some((b) => b.title === 'Switch Site'), 'defaulted to active site with Switch Site button');
+  expect(
+    r.payload?.buttons?.some((b) => b.title === 'Switch Site'),
+    'defaulted to active site with Switch Site button',
+  );
   await send(VIKAS, { interactive: r.payload.buttons.find((b) => b.title === 'Switch Site') });
   r = await lastOut(VIKAS);
   await send(VIKAS, { interactive: r.payload.buttons.find((b) => b.title === 'Jhatikara') });
@@ -162,9 +202,15 @@ async function dashboard(companyId) {
   const upiImg = await png('GPay 4500', 'c7f0d8');
   await send(OWNER, { file: { buf: upiImg, type: 'image/png', name: 'gpay.png' }, text: 'GPay paid to Ramesh Kumar ramesh.k@okaxis Rs 4500 UTR 434112345678' });
   expect((await lastOut(OWNER)).text.includes('Naya payee'), 'unknown payee parked as PENDING_TAG');
-  await send(SUNIL, { file: { buf: upiImg, type: 'image/png', name: 'gpay-fwd.png' }, text: 'GPay paid to Ramesh Kumar ramesh.k@okaxis Rs 4500 UTR 434112345678' });
+  await send(SUNIL, {
+    file: { buf: upiImg, type: 'image/png', name: 'gpay-fwd.png' },
+    text: 'GPay paid to Ramesh Kumar ramesh.k@okaxis Rs 4500 UTR 434112345678',
+  });
   expect((await lastOut(SUNIL)).text.includes('pehle hi record'), 'duplicate UTR rejected');
-  expect((await history(OWNER)).some((m) => m.text?.includes('Same UTR dobara')), 'owner privately alerted of duplicate UTR');
+  expect(
+    (await history(OWNER)).some((m) => m.text?.includes('Same UTR dobara')),
+    'owner privately alerted of duplicate UTR',
+  );
 
   console.log('\n── 7 PM unknown-payee prompt (owner window open) ──');
   await j('/admin/run/pending-upi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
@@ -181,7 +227,10 @@ async function dashboard(companyId) {
 
   console.log('\n═══ FLOW B: material + dealer verification ═══');
   await j(`/admin/expire-window/${RAKESH}`, { method: 'POST' });
-  await send(SUNIL, { file: { buf: await png('challan 200 bags', 'dde7f7'), type: 'image/png', name: 'challan.png' }, text: '200 bags UltraTech cement aaya Rakesh Traders se' });
+  await send(SUNIL, {
+    file: { buf: await png('challan 200 bags', 'dde7f7'), type: 'image/png', name: 'challan.png' },
+    text: '200 bags UltraTech cement aaya Rakesh Traders se',
+  });
   r = await lastOut(RAKESH);
   expect(r?.type === 'template' && r.payload.buttons.length === 2, 'dealer got template with Confirm/Dispute (window closed)');
   await send(RAKESH, { interactive: r.payload.buttons[0] });
@@ -194,7 +243,10 @@ async function dashboard(companyId) {
   expect(!!r, 'new dealer pinged');
   await send(GUPTA, { interactive: r.payload.buttons[1] });
   await send(GUPTA, { text: 'sirf 45 bori aaye, 5 kam' });
-  expect((await history(OWNER)).some((m) => m.text?.includes('sirf 45 bori')), 'owner got dispute note');
+  expect(
+    (await history(OWNER)).some((m) => m.text?.includes('sirf 45 bori')),
+    'owner got dispute note',
+  );
 
   console.log('\n═══ FLOW C: 6 PM progress ═══');
   await j('/admin/run/progress-prompt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
@@ -213,11 +265,25 @@ async function dashboard(companyId) {
   NAMES[GK] = 'Jhatikara Team (group)';
   seen.set(GK, 0);
   await flush();
-  expect((await history(GK)).some((m) => m.text?.includes('@octo')), 'group created with OCTO intro');
-  expect((await j('/web/chats', {}, await userToken(OWNER))).chats.some((c) => c.key === GK), 'owner sees the group in chat list');
-  expect((await fetch(`${API}/web/messages?conv=${GK}`, { headers: { authorization: `Bearer ${await userToken(RAKESH)}` } })).status === 403, 'non-member cannot read group');
-  const fdX = new FormData(); fdX.set('text', 'hi'); fdX.set('groupId', GK.slice(2));
-  expect((await fetch(`${API}/web/messages`, { method: 'POST', body: fdX, headers: { authorization: `Bearer ${await userToken(RAKESH)}` } })).status === 403, 'non-member cannot post to group');
+  expect(
+    (await history(GK)).some((m) => m.text?.includes('@octo')),
+    'group created with OCTO intro',
+  );
+  expect(
+    (await j('/web/chats', {}, await userToken(OWNER))).chats.some((c) => c.key === GK),
+    'owner sees the group in chat list',
+  );
+  expect(
+    (await fetch(`${API}/web/messages?conv=${GK}`, { headers: { authorization: `Bearer ${await userToken(RAKESH)}` } })).status === 403,
+    'non-member cannot read group',
+  );
+  const fdX = new FormData();
+  fdX.set('text', 'hi');
+  fdX.set('groupId', GK.slice(2));
+  expect(
+    (await fetch(`${API}/web/messages`, { method: 'POST', body: fdX, headers: { authorization: `Bearer ${await userToken(RAKESH)}` } })).status === 403,
+    'non-member cannot post to group',
+  );
 
   await send(SUNIL, { group: GK, text: 'Ramu ko 2000 diye hafta' });
   r = await lastOut(GK);
@@ -226,7 +292,10 @@ async function dashboard(companyId) {
   let before = (await history(GK)).length;
   await send(OWNER, { group: GK, text: 'Kal subah 8 baje slab casting hai, sab time pe aana' });
   await send(VIKAS, { group: GK, text: 'kal 100 log aayenge' });
-  expect((await history(GK)).slice(before).every((m) => m.direction === 'in'), 'OCTO stays quiet on group chatter');
+  expect(
+    (await history(GK)).slice(before).every((m) => m.direction === 'in'),
+    'OCTO stays quiet on group chatter',
+  );
   await send(OWNER, { group: GK, text: '@octo ab tk ramu ko kitne bhej diye?' });
   r = await lastOut(GK);
   expect(r.text.includes('Ramu') && r.text.includes('2,000'), 'group @octo payee total = 2000');
@@ -242,10 +311,18 @@ async function dashboard(companyId) {
   expect(r.text.includes('Saved') && r.text.includes('1,500'), 'money "sent" to a non-engineer is saved as an expense');
   await send(OWNER, { text: 'kis kis ko kitna diya aur kab diya' });
   r = await lastOut(OWNER);
-  expect(r.text.includes('Kisko kitna diya') && r.text.includes('Ramu') && r.text.includes('Shyam') && r.text.includes('Sunil'), 'everyone breakdown lists each payee');
+  expect(
+    r.text.includes('Kisko kitna diya') && r.text.includes('Ramu') && r.text.includes('Shyam') && r.text.includes('Sunil'),
+    'everyone breakdown lists each payee',
+  );
   await send(OWNER, { text: 'Raj 9876501234' });
   r = await lastOut(OWNER);
-  expect(r.type === 'buttons' && r.text.includes('kaun hain') && r.payload.buttons.map((b) => b.title).join('|') === '👷 Supervisor|🔧 Trade/Subcon|🚚 Material Dealer', 'bare name + number asks Supervisor / Trade / Dealer');
+  expect(
+    r.type === 'buttons' &&
+      r.text.includes('kaun hain') &&
+      r.payload.buttons.map((b) => b.title).join('|') === '👷 Supervisor|🔧 Trade/Subcon|🚚 Material Dealer',
+    'bare name + number asks Supervisor / Trade / Dealer',
+  );
   await send(OWNER, { interactive: r.payload.buttons.find((b) => b.title.includes('Dealer')) });
   expect((await lastOut(OWNER)).text.includes('Dealer Raj'), 'tapping Dealer adds Raj as a dealer');
   await send(OWNER, { text: 'add dealer Mohan Traders 9876501235' });
@@ -257,7 +334,10 @@ async function dashboard(companyId) {
   expect((await lastOut(OWNER)).text.includes('Dealer ka naam'), 'material without dealer asks for the dealer');
   await send(OWNER, { text: 'gupta se kitna maal aaya?' });
   r = await lastOut(OWNER);
-  expect(r.text.includes('📦') && r.text.includes('Gupta') && !r.text.includes('confirm ke liye bheja'), 'a question while OCTO waits for a dealer name is answered, not taken as the name');
+  expect(
+    r.text.includes('📦') && r.text.includes('Gupta') && !r.text.includes('confirm ke liye bheja'),
+    'a question while OCTO waits for a dealer name is answered, not taken as the name',
+  );
   await send(OWNER, { text: 'Bajrang Ret contact number 9876501237' });
   r = await lastOut(OWNER);
   expect(r.text.includes('2 trolley Ret → *Bajrang Ret*') && r.text.includes('confirm ke liye bheja'), 'dealer name + number attaches the waiting delivery');
@@ -272,7 +352,10 @@ async function dashboard(companyId) {
   expect(pdf.ok && pdf.headers.get('content-type') === 'application/pdf', 'owner can download own PDF');
   expect((await fetch(`${API}/media/${r.payload.mediaId}?token=${await userToken(SUNIL)}`)).status === 404, "supervisor cannot fetch owner's PDF");
   const sunilView = await j(`/web/messages?phone=${OWNER}`, {}, await userToken(SUNIL));
-  expect(sunilView.every((m) => m.phone === SUNIL), "user history is scoped to own phone (phone param ignored)");
+  expect(
+    sunilView.every((m) => m.phone === SUNIL),
+    'user history is scoped to own phone (phone param ignored)',
+  );
   await j(`/admin/expire-window/${OWNER}`, { method: 'POST' });
   await j('/admin/run/daily-summary', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
   await flush();
@@ -302,13 +385,19 @@ async function phaseA() {
   console.log('\n═══ FLOW 1: contact card → 1-tap role ═══');
   await send(OWNER, { contact: { name: 'Raju Plumber', phone: '9999000011' } });
   let r = await lastOut(OWNER);
-  expect(r.type === 'buttons' && r.payload.buttons.length === 3 && r.text.includes('Raju Plumber'), 'contact card → [Supervisor] [Trade/Subcon] [Material Dealer]');
+  expect(
+    r.type === 'buttons' && r.payload.buttons.length === 3 && r.text.includes('Raju Plumber'),
+    'contact card → [Supervisor] [Trade/Subcon] [Material Dealer]',
+  );
   await send(OWNER, { interactive: r.payload.buttons.find((b) => b.title.includes('Trade')) });
   r = await lastOut(OWNER);
   expect(r.type === 'list' && r.payload.sections[0].rows.some((x) => x.title === 'Plumber'), 'Trade → trade type list');
   await send(OWNER, { interactive: r.payload.sections[0].rows.find((x) => x.title === 'Plumber') });
   r = await lastOut(OWNER);
-  expect(r.type === 'buttons' && r.payload.buttons.some((b) => b.title === 'Jhatikara') && r.payload.buttons.some((b) => b.title === 'Sab sites'), 'asks which site');
+  expect(
+    r.type === 'buttons' && r.payload.buttons.some((b) => b.title === 'Jhatikara') && r.payload.buttons.some((b) => b.title === 'Sab sites'),
+    'asks which site',
+  );
   await send(OWNER, { interactive: r.payload.buttons.find((b) => b.title === 'Jhatikara') });
   expect((await lastOut(OWNER)).text.includes('Raju Plumber (Plumber) add ho gaye → Jhatikara'), 'trade added to Jhatikara');
   expect((await lastOut(RAJU))?.text?.includes('Plumber ke roop mein'), 'trade got the welcome note');
@@ -329,7 +418,10 @@ async function phaseA() {
   expect((await lastOut(SUNIL)).text.includes('900'), 'first parchi saved');
   await send(SUNIL, { file: { buf: bill, type: 'image/png', name: 'bill2.png' }, text: 'Cement 2 bori 900' });
   r = await lastOut(OWNER);
-  expect(r.text.includes('Duplicate parchi') && r.payload.buttons.some((b) => b.title.includes('View Both')), 'owner alert has [View Both Photos] [Approve Anyway] [Entry Hatao]');
+  expect(
+    r.text.includes('Duplicate parchi') && r.payload.buttons.some((b) => b.title.includes('View Both')),
+    'owner alert has [View Both Photos] [Approve Anyway] [Entry Hatao]',
+  );
   const alertMsg = r;
   await send(OWNER, { interactive: alertMsg.payload.buttons.find((b) => b.title.includes('View Both')) });
   const imgs = (await history(OWNER)).filter((m) => m.type === 'image').slice(-2);
@@ -358,7 +450,10 @@ async function phaseB() {
   expect((await lastOut(OWNER)).text.includes('40,000'), 'payment to dealer saved');
   await send(OWNER, { text: 'Rakesh Traders hisaab' });
   let r = await lastOut(OWNER);
-  expect(r.text.includes('khata') && r.text.includes('Balance Due: Rs. 36,000') && r.payload.buttons?.[0]?.title.includes('Share'), 'khata: bill − paid = balance due, with share button');
+  expect(
+    r.text.includes('khata') && r.text.includes('Balance Due: Rs. 36,000') && r.payload.buttons?.[0]?.title.includes('Share'),
+    'khata: bill − paid = balance due, with share button',
+  );
   await send(OWNER, { interactive: r.payload.buttons[0] });
   r = await lastOut(OWNER);
   const token = r.text.match(/\/k\/([A-Za-z0-9_.-]+)/)?.[1];
@@ -400,12 +495,24 @@ async function phaseB() {
   await j('/admin/run/wage-sheet', json({}));
   await flush();
   r = await lastOut(OWNER);
-  expect(r.text.startsWith('👷 *Hafta sheet* · Jhatikara') && r.payload?.buttons?.map((b) => b.title).join('|') === '✅ Approve|💸 Maine de diya', 'pay-day job sends the owner the sheet with Approve / Paid');
+  expect(
+    r.text.startsWith('👷 *Hafta sheet* · Jhatikara') && r.payload?.buttons?.map((b) => b.title).join('|') === '✅ Approve|💸 Maine de diya',
+    'pay-day job sends the owner the sheet with Approve / Paid',
+  );
   await send(SUNIL, { text: 'hafta sheet' });
   r = await lastOut(SUNIL);
-  expect(r.text.includes('Raju (Mistri): 1 din × Rs. 900 = Rs. 900 − advance Rs. 500 − pehle diya Rs. 400 = kuch baaki nahi'), 'sheet: Raju already settled one by one');
-  expect(r.text.includes('Shyam (Beldar): 1 din × Rs. 600 = Rs. 600 − advance Rs. 1,500 = Rs. 900 advance agle hafte katega'), 'sheet: an advance bigger than the wages carries to next week');
-  expect(r.text.includes('Mohan (Beldar): 1 din × Rs. 700 = Rs. 700 = *Rs. 700*') && r.text.includes('*Kul dena: Rs. 700* (1 worker)'), 'sheet: Mohan owed Rs. 700, total');
+  expect(
+    r.text.includes('Raju (Mistri): 1 din × Rs. 900 = Rs. 900 − advance Rs. 500 − pehle diya Rs. 400 = kuch baaki nahi'),
+    'sheet: Raju already settled one by one',
+  );
+  expect(
+    r.text.includes('Shyam (Beldar): 1 din × Rs. 600 = Rs. 600 − advance Rs. 1,500 = Rs. 900 advance agle hafte katega'),
+    'sheet: an advance bigger than the wages carries to next week',
+  );
+  expect(
+    r.text.includes('Mohan (Beldar): 1 din × Rs. 700 = Rs. 700 = *Rs. 700*') && r.text.includes('*Kul dena: Rs. 700* (1 worker)'),
+    'sheet: Mohan owed Rs. 700, total',
+  );
   const wid = r.payload?.buttons?.[0]?.id ?? '';
   expect(wid.startsWith('wage_ask:'), 'supervisor can send it to the owner for approval');
   await send(SUNIL, { interactive: { id: wid.replace('wage_ask', 'wage_pay'), title: '💸 Sab ko diye' } });
@@ -415,12 +522,24 @@ async function phaseB() {
   r = await lastOut(OWNER);
   expect(r.text.includes('Hafta sheet') && r.payload?.buttons?.[0]?.id === wid.replace('wage_ask', 'wage_ok'), 'owner receives it with Approve');
   await send(OWNER, { interactive: r.payload.buttons[0] });
-  expect((await lastOut(OWNER)).text.includes('ka hafta approve: Rs. 700') && (await lastOut(OWNER)).text.includes('Sunil'), 'owner approves; told who will pay');
+  expect(
+    (await lastOut(OWNER)).text.includes('ka hafta approve: Rs. 700') && (await lastOut(OWNER)).text.includes('Sunil'),
+    'owner approves; told who will pay',
+  );
   r = await lastOut(SUNIL);
-  expect(r.text.includes('✅ Malik ne approve kiya') && r.payload?.buttons?.[0]?.title === '💸 Sab ko diye', 'supervisor gets the approved sheet with one pay button');
+  expect(
+    r.text.includes('✅ Malik ne approve kiya') && r.payload?.buttons?.[0]?.title === '💸 Sab ko diye',
+    'supervisor gets the approved sheet with one pay button',
+  );
   await send(SUNIL, { interactive: r.payload.buttons[0] });
   r = await lastOut(SUNIL);
-  expect(r.text.includes('hafta Rs. 700 aapke site cash se diya') && r.text.includes('Mohan Rs. 700') && !r.text.includes('Shyam') && r.payload?.buttons?.[0]?.title === 'Undo', 'supervisor pays everyone in one tap, from site cash, with Undo');
+  expect(
+    r.text.includes('hafta Rs. 700 aapke site cash se diya') &&
+      r.text.includes('Mohan Rs. 700') &&
+      !r.text.includes('Shyam') &&
+      r.payload?.buttons?.[0]?.title === 'Undo',
+    'supervisor pays everyone in one tap, from site cash, with Undo',
+  );
   expect((await lastOut(OWNER)).text.includes('Sunil') && (await lastOut(OWNER)).text.includes('💸 Paid'), 'owner told it was paid');
   await send(SUNIL, { interactive: { id: wid.replace('wage_ask', 'wage_pay'), title: '💸 Sab ko diye' } });
   expect((await lastOut(SUNIL)).text.includes('pehle hi de diya'), 'a second tap does not pay twice');
@@ -429,13 +548,19 @@ async function phaseB() {
   await send(SUNIL, { text: 'undo' });
   await send(SUNIL, { text: 'hafta sheet' });
   r = await lastOut(SUNIL);
-  expect(r.text.includes('✅ Malik ne approve kiya') && r.payload?.buttons?.[0]?.title === '💸 Sab ko diye', 'undo puts the sheet back to approved, payable again');
+  expect(
+    r.text.includes('✅ Malik ne approve kiya') && r.payload?.buttons?.[0]?.title === '💸 Sab ko diye',
+    'undo puts the sheet back to approved, payable again',
+  );
 
   console.log('\n═══ FLOW 12: material indent ═══');
   await send(SUNIL, { text: '50 bori cement chahiye Rakesh Traders se' });
   expect((await lastOut(SUNIL)).text.includes('Indent #1'), 'supervisor indent logged');
   r = await lastOut(OWNER);
-  expect(r.text.includes('Indent #1') && r.payload.buttons.map((b) => b.title).join('|') === '✅ Approve & Send|✏️ Edit Qty|⏸️ Hold', 'owner gets [Approve & Send] [Edit Qty] [Hold]');
+  expect(
+    r.text.includes('Indent #1') && r.payload.buttons.map((b) => b.title).join('|') === '✅ Approve & Send|✏️ Edit Qty|⏸️ Hold',
+    'owner gets [Approve & Send] [Edit Qty] [Hold]',
+  );
   await send(OWNER, { interactive: r.payload.buttons[1] });
   await send(OWNER, { text: '40' });
   r = await lastOut(OWNER);
@@ -444,7 +569,10 @@ async function phaseB() {
   expect((await lastOut(RAKESH)).text.includes('Order') && (await lastOut(RAKESH)).text.includes('40 bori Cement'), 'order sent to the dealer');
   expect((await lastOut(SUNIL)).text.includes('approve ho gaya'), 'supervisor told the indent is approved');
   await send(SUNIL, { text: '40 bori cement aaya Rakesh Traders se' });
-  expect((await history(SUNIL)).some((m) => m.text?.includes('Indent #1 ka maal')), 'delivery linked to the indent');
+  expect(
+    (await history(SUNIL)).some((m) => m.text?.includes('Indent #1 ka maal')),
+    'delivery linked to the indent',
+  );
   await send(SUNIL, { text: '3 trolley ret bhejo' });
   r = await lastOut(OWNER);
   await send(OWNER, { interactive: r.payload.buttons.find((b) => b.title.includes('Hold')) });
@@ -501,7 +629,10 @@ async function phaseC() {
   expect((await lastOut(SUNIL)).text.includes('Dealer ka naam'), 'delivery without dealer asks for the name');
   await send(SUNIL, { text: 'rakesh se ab kitna maal le chuke?' });
   r = await lastOut(SUNIL);
-  expect(r.text.includes('📦') && r.text.includes('Rakesh') && !r.text.includes('confirm ke liye'), 'question is answered with the material total, not taken as the dealer name');
+  expect(
+    r.text.includes('📦') && r.text.includes('Rakesh') && !r.text.includes('confirm ke liye'),
+    'question is answered with the material total, not taken as the dealer name',
+  );
   await send(SUNIL, { text: 'rakesh se ab tk kitna saman le chuke?' });
   r = await lastOut(SUNIL);
   expect(!/payment nahi mila/.test(r.text) && r.text.includes('Rakesh'), 'saman question is not a payment question');
@@ -517,7 +648,10 @@ async function phaseC() {
   const firstClaim = Number(r.text.match(/Is baar: \*Rs\. ([\d,]+)\*/)?.[1].replace(/,/g, ''));
   await send(OWNER, { text: 'Jhatikara client bill 250000' });
   r = await lastOut(OWNER);
-  expect(r.text.includes('RA Bill #2') && r.text.includes(`Pichhla claim: Rs. ${firstClaim.toLocaleString('en-IN')}`) && r.text.includes('Is baar: *Rs. 2,50,000*'), 'second RA bill: previous vs current claim');
+  expect(
+    r.text.includes('RA Bill #2') && r.text.includes(`Pichhla claim: Rs. ${firstClaim.toLocaleString('en-IN')}`) && r.text.includes('Is baar: *Rs. 2,50,000*'),
+    'second RA bill: previous vs current claim',
+  );
 
   console.log('\n═══ FLOW 7: web dashboard ═══');
   await send(OWNER, { text: 'dashboard' });
@@ -527,12 +661,22 @@ async function phaseC() {
   const sess = await j('/dash/magic', json({ token: magic }), '');
   expect(sess.role === 'OWNER' && !!sess.token, 'magic link logs the owner in');
   const sum = await j('/dash/summary', {}, sess.token);
-  expect(sum.sites.length === 2 && sum.categories.length > 0 && sum.dealers.some((x) => x.name === 'Rakesh Traders'), 'owner: spend by site, categories, dealer balances');
-  expect(sum.gallery.length > 0 && (await fetch(`${API}/media/${sum.gallery.find((g) => g.kind === 'Bill')?.mediaId ?? sum.gallery[0].mediaId}?token=${sess.token}`)).ok, "owner gallery can open supervisors' photos");
+  expect(
+    sum.sites.length === 2 && sum.categories.length > 0 && sum.dealers.some((x) => x.name === 'Rakesh Traders'),
+    'owner: spend by site, categories, dealer balances',
+  );
+  expect(
+    sum.gallery.length > 0 &&
+      (await fetch(`${API}/media/${sum.gallery.find((g) => g.kind === 'Bill')?.mediaId ?? sum.gallery[0].mediaId}?token=${sess.token}`)).ok,
+    "owner gallery can open supervisors' photos",
+  );
   const csv = await fetch(`${API}/dash/export.csv?token=${sess.token}`);
   const csvText = await csv.text();
   expect(csv.ok && csv.headers.get('content-type').startsWith('text/csv') && csvText.includes('Date,Site,Type') && csvText.includes('Jhatikara'), 'CSV export');
-  expect((await fetch(`${API}/dash/summary`, { headers: { authorization: `Bearer ${await userToken(OWNER)}` } })).status === 403, 'simulator phone login cannot open the dashboard');
+  expect(
+    (await fetch(`${API}/dash/summary`, { headers: { authorization: `Bearer ${await userToken(OWNER)}` } })).status === 403,
+    'simulator phone login cannot open the dashboard',
+  );
   expect((await fetch(`${API}/dash/magic`, json({ token: magic + 'x' }))).status === 401, 'tampered magic link rejected');
   await j('/dash/otp/request', json({ phone: '9999000002' }), '');
   await flush();
@@ -541,7 +685,10 @@ async function phaseC() {
   expect((await fetch(`${API}/dash/otp/verify`, json({ phone: '9999000002', code: '000000' }))).status === 401, 'wrong OTP rejected');
   const sup = await j('/dash/otp/verify', json({ phone: '9999000002', code }), '');
   const ss = await j('/dash/summary', {}, sup.token);
-  expect(ss.role === 'SUPERVISOR' && ss.sites.length === 1 && ss.sites[0].name === 'Jhatikara' && Array.isArray(ss.passbook) && !ss.dealers, 'supervisor: own site, passbook, no dealer khata');
+  expect(
+    ss.role === 'SUPERVISOR' && ss.sites.length === 1 && ss.sites[0].name === 'Jhatikara' && Array.isArray(ss.passbook) && !ss.dealers,
+    'supervisor: own site, passbook, no dealer khata',
+  );
   expect(ss.passbook[0]?.balance === ss.wallets[0]?.balance, 'passbook balance matches wallet');
   expect((await fetch(`${API}/dash/otp/verify`, json({ phone: '9999000002', code }))).status === 401, 'OTP works only once');
 
@@ -556,10 +703,19 @@ async function wageSheets(owner, sup) {
   const me = await j('/dash/me', {}, owner);
   const jh = me.sites.find((s) => s.name === 'Jhatikara');
   let w = await j(`/dash/wages?site=${jh.id}`, {}, owner);
-  expect(w.status === 'APPROVED' && w.total === 700 && w.lines.some((l) => l.name === 'Mohan' && l.net === 700) && w.lines.some((l) => l.name === 'Shyam' && l.net === -900) && w.running && w.nextWeek === null, 'portal: this week approved, Rs. 700 owed');
+  expect(
+    w.status === 'APPROVED' &&
+      w.total === 700 &&
+      w.lines.some((l) => l.name === 'Mohan' && l.net === 700) &&
+      w.lines.some((l) => l.name === 'Shyam' && l.net === -900) &&
+      w.running &&
+      w.nextWeek === null,
+    'portal: this week approved, Rs. 700 owed',
+  );
   const ws = await j(`/dash/wages?site=${jh.id}`, {}, sup);
   expect(ws.total === 700, 'supervisor can see their site sheet');
-  const post = (path, token, body) => fetch(`${API}/dash${path}`, { ...json(body), headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` } });
+  const post = (path, token, body) =>
+    fetch(`${API}/dash${path}`, { ...json(body), headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` } });
   expect((await post('/wages/pay', sup, { site: jh.id, week: w.week.to })).status === 403, 'supervisor cannot pay from the portal');
   w = await (await post('/wages/pay', owner, { site: jh.id, week: w.week.to })).json();
   expect(w.status === 'PAID' && !!w.paidAt, 'owner marks it paid from the portal');
@@ -568,7 +724,11 @@ async function wageSheets(owner, sup) {
   expect((await post('/settings/wage-day', sup, { day: 0 })).status === 403, 'supervisor cannot change the pay day');
   expect((await (await post('/settings/wage-day', owner, { day: 0 })).json()).day === 'Sunday', 'owner sets pay day to Sunday');
   const sun = await j(`/dash/wages?site=${jh.id}`, {}, owner);
-  expect(sun.wageDay === 0 && sun.week.to === new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10) === (new Date(Date.now() + 5.5 * 3600_000).getUTCDay() === 0), 'week now ends on Sunday');
+  expect(
+    sun.wageDay === 0 &&
+      (sun.week.to === new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)) === (new Date(Date.now() + 5.5 * 3600_000).getUTCDay() === 0),
+    'week now ends on Sunday',
+  );
   await post('/settings/wage-day', owner, { day: 6 });
 }
 
@@ -580,7 +740,10 @@ async function budgets(owner, sup) {
   expect((await lastOut(SUNIL)).text.includes('sirf Malik'), 'supervisor cannot set a budget');
   await send(OWNER, { text: 'Jhatikara ka budget 50 lakh' });
   let r = await lastOut(OWNER);
-  expect(r.text.includes('Jhatikara ka budget Rs. 50,00,000 set') && r.text.includes('💰 *Jhatikara budget*'), 'owner sets a budget on WhatsApp and sees budget vs spend');
+  expect(
+    r.text.includes('Jhatikara ka budget Rs. 50,00,000 set') && r.text.includes('💰 *Jhatikara budget*'),
+    'owner sets a budget on WhatsApp and sees budget vs spend',
+  );
   const me = await j('/dash/me', {}, owner);
   const jh = me.sites.find((s) => s.name === 'Jhatikara');
   let site = await j(`/dash/site/${jh.id}`, {}, owner);
@@ -596,7 +759,10 @@ async function budgets(owner, sup) {
   const e80 = Math.ceil(0.85 * B - spent);
   await send(SUNIL, { text: `${e80} ka diesel` });
   let alerts = await outs(OWNER, /^⚠️ \*Budget \d+%:\* Jhatikara/);
-  expect(alerts.length === 1 && /bacha/.test(alerts[0].text) && alerts[0].payload?.buttons?.[0]?.id === `budget_view:${jh.id}`, 'crossing 80% alerts the owner once, with a Budget dekho button');
+  expect(
+    alerts.length === 1 && /bacha/.test(alerts[0].text) && alerts[0].payload?.buttons?.[0]?.id === `budget_view:${jh.id}`,
+    'crossing 80% alerts the owner once, with a Budget dekho button',
+  );
   await send(SUNIL, { text: '100 ki chai' });
   expect((await outs(OWNER, /^⚠️ \*Budget/)).length === 1, 'more spend under 100% does not alert again');
   const e100 = Math.ceil(1.05 * B - (spent + e80 + 100));
@@ -609,7 +775,10 @@ async function budgets(owner, sup) {
 
   await send(OWNER, { text: 'budget kitna bacha' });
   r = await lastOut(OWNER);
-  expect(r.text.includes('*Site budgets*') && /🚨 Jhatikara: .*\(10\d%\)/.test(r.text) && r.text.includes('Bina budget: Sector 57'), 'owner with two sites gets one line per site');
+  expect(
+    r.text.includes('*Site budgets*') && /🚨 Jhatikara: .*\(10\d%\)/.test(r.text) && r.text.includes('Bina budget: Sector 57'),
+    'owner with two sites gets one line per site',
+  );
   await send(OWNER, { interactive: { id: `budget_view:${jh.id}`, title: '📊 Budget dekho' } });
   r = await lastOut(OWNER);
   expect(r.text.startsWith('💰 *Jhatikara budget*') && r.text.includes('zyada'), 'Budget dekho button shows the site detail');
@@ -620,15 +789,22 @@ async function budgets(owner, sup) {
 
   const ov = await j('/dash/overview', {}, owner);
   const row = ov.sites.find((s) => s.id === jh.id);
-  expect(row.budget?.pct >= 100 && ov.attention.some((a) => a.kind === 'budget' && /Jhatikara: over the budget by ₹/.test(a.text)), 'overview: budget per site and "over budget" in needs attention');
+  expect(
+    row.budget?.pct >= 100 && ov.attention.some((a) => a.kind === 'budget' && /Jhatikara: over the budget by ₹/.test(a.text)),
+    'overview: budget per site and "over budget" in needs attention',
+  );
   const list = await j('/dash/alerts', {}, owner);
   expect(list.filter((a) => a.kind === 'BUDGET' && a.status === 'INFO').length >= 3, 'budget alerts are listed (as info, not open items)');
-  const post = (token, body) => fetch(`${API}/dash/site/${jh.id}/budget`, { ...json(body), headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` } });
+  const post = (token, body) =>
+    fetch(`${API}/dash/site/${jh.id}/budget`, { ...json(body), headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` } });
   expect((await post(sup, { total: 1 })).status === 403, 'supervisor cannot save the budget form');
   expect((await post(owner, { total: 100, categories: [{ category: 'CEMENT', amount: 5 }] })).status === 400, 'unknown head rejected');
   site = await (await post(owner, { total: B * 2, categories: [{ category: 'LABOUR', amount: 1_000_000 }] })).json();
   expect(site.lines.length === 2 && site.lines[1].label === 'Labour' && site.lines[0].pct < 80, 'form saves a total and a head');
-  expect((await (await post(owner, { total: null, categories: [] })).text()) === '' && (await j(`/dash/site/${jh.id}`, {}, owner)).budget === null, 'clearing the form removes the budget');
+  expect(
+    (await (await post(owner, { total: null, categories: [] })).text()) === '' && (await j(`/dash/site/${jh.id}`, {}, owner)).budget === null,
+    'clearing the form removes the budget',
+  );
 }
 
 /* ───────────────────────── Owner portal: overview, site 360°, reports ───────────────────────── */
@@ -641,17 +817,26 @@ async function ownerPortal(owner, sup) {
   const jh = ov.sites.find((x) => x.name === 'Jhatikara');
   expect(ov.kpis.spend > 0 && ov.kpis.spend === ov.sites.reduce((a, x) => a + x.spend, 0), 'overview: total spend = sum of sites');
   expect(jh?.upi === 6500 && jh.disputed === 1, 'overview: Jhatikara UPI and disputed delivery');
-  expect(ov.attention.some((a) => a.link === `/dash/site/${jh.id}`), 'overview: attention links to the site');
+  expect(
+    ov.attention.some((a) => a.link === `/dash/site/${jh.id}`),
+    'overview: attention links to the site',
+  );
   expect(ov.trend.length === ov.range.days, 'overview: one trend point per day');
   const site = await j(`/dash/site/${jh.id}`, {}, owner);
-  expect(site.site.name === 'Jhatikara' && site.entries.length > 0 && site.materials.deliveries.length > 0 && site.progress.length > 0, 'site 360: money, material, progress');
+  expect(
+    site.site.name === 'Jhatikara' && site.entries.length > 0 && site.materials.deliveries.length > 0 && site.progress.length > 0,
+    'site 360: money, material, progress',
+  );
   expect(site.kpis.spend === jh.spend, 'site 360: spend matches overview');
   const ledger = await j(`/dash/ledger?site=${jh.id}`, {}, owner);
   expect(ledger.length > 0 && ledger.every((r) => r.site === 'Jhatikara'), 'ledger: filtered to one site');
   const lab = await j('/dash/labour', {}, owner);
   expect(lab.sites.length === 2 && lab.grid.length > 0, 'labour: day × site grid');
   const dealers = await j('/dash/dealers', {}, owner);
-  expect(dealers.some((d) => d.name === 'Rakesh Traders' && d.rows.length > 0), 'dealers: khata with statement');
+  expect(
+    dealers.some((d) => d.name === 'Rakesh Traders' && d.rows.length > 0),
+    'dealers: khata with statement',
+  );
   expect(Array.isArray(await j('/dash/alerts', {}, owner)), 'alerts: list');
   expect((await at('/overview?from=2026-13-01', owner)).status === 400, 'bad date rejected');
   expect((await at('/overview?from=2026-12-10&to=2026-12-01', owner)).status === 400, 'start after end rejected');
@@ -668,7 +853,7 @@ async function ownerPortal(owner, sup) {
   const sme = await j('/dash/me', {}, sup);
   const other = me.sites.find((x) => x.id !== jh.id);
   expect(sme.role === 'SUPERVISOR' && sme.sites.length === 1, 'supervisor: one site');
-  expect((await at(`/site/${other.id}`, sup)).status === 404, "supervisor cannot open another site");
+  expect((await at(`/site/${other.id}`, sup)).status === 404, 'supervisor cannot open another site');
   expect((await at('/dealers', sup)).status === 403 && (await at('/alerts', sup)).status === 403, 'supervisor: no dealers or alerts');
   expect((await at('/overview', '')).status === 401, 'portal needs login');
 }
@@ -681,7 +866,20 @@ async function website() {
     const r = await fetch(ORIGIN + path, { redirect: 'manual' });
     return { status: r.status, headers: r.headers, html: r.status < 300 || r.status === 404 ? await r.text() : '' };
   };
-  const pages = ['/', '/features', '/how-it-works', '/pricing', '/faq', '/about', '/contact', '/privacy', '/terms', '/blog', '/blog/ra-bill-format-for-contractors', '/for/site-engineers'];
+  const pages = [
+    '/',
+    '/features',
+    '/how-it-works',
+    '/pricing',
+    '/faq',
+    '/about',
+    '/contact',
+    '/privacy',
+    '/terms',
+    '/blog',
+    '/blog/ra-bill-format-for-contractors',
+    '/for/site-engineers',
+  ];
   const titles = new Set();
   for (const path of pages) {
     const { status, html } = await page(path);
@@ -689,7 +887,12 @@ async function website() {
     const canon = html.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
     titles.add(title);
     expect(
-      status === 200 && !!title && /<meta name="description" content="[^"]{50,}"/.test(html) && canon === ORIGIN + path.replace(/^\/$/, '/') && (html.match(/<h1/g) || []).length === 1 && !html.includes('__SITE_'),
+      status === 200 &&
+        !!title &&
+        /<meta name="description" content="[^"]{50,}"/.test(html) &&
+        canon === ORIGIN + path.replace(/^\/$/, '/') &&
+        (html.match(/<h1/g) || []).length === 1 &&
+        !html.includes('__SITE_'),
       `website ${path}: 200, pre-rendered title/description/canonical, one h1`,
     );
   }
@@ -705,15 +908,30 @@ async function website() {
   expect(sm.includes(`<loc>${ORIGIN}/features</loc>`) && !sm.includes('/404') && !sm.includes('/admin'), 'sitemap lists site pages only');
   expect((await page('/robots.txt')).html.includes(`Sitemap: ${ORIGIN}/sitemap.xml`), 'robots.txt points to sitemap');
 
-  const lead = { name: 'E2E Lead', phone: '+91 98765 00001', company: 'Test Infra', city: 'Gurgaon', sites: '3–5', role: 'Contractor', utm: { utm_source: 'e2e' } };
+  const lead = {
+    name: 'E2E Lead',
+    phone: '+91 98765 00001',
+    company: 'Test Infra',
+    city: 'Gurgaon',
+    sites: '3–5',
+    role: 'Contractor',
+    utm: { utm_source: 'e2e' },
+  };
   expect((await fetch(`${API}/leads`, json({ ...lead, phone: '12345' }))).status === 400, 'demo form: bad phone rejected');
   expect((await fetch(`${API}/leads`, json(lead))).status === 201, 'demo form: lead saved');
   expect((await fetch(`${API}/leads`, json({ ...lead, name: 'Bot', website: 'http://spam' }))).status === 201, 'demo form: honeypot accepted silently');
   expect((await fetch(`${API}/admin/leads`)).status === 401, 'leads list needs admin login');
   const leads = await j('/admin/leads');
   const mine = leads.find((l) => l.name === 'E2E Lead');
-  expect(!!mine && mine.phone === '919876500001' && mine.status === 'NEW' && mine.utm?.utm_source === 'e2e' && !leads.some((l) => l.name === 'Bot'), 'admin sees the lead (normalised phone, utm), not the bot');
-  const upd = await j(`/admin/leads/${mine._id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'CONTACTED' }) });
+  expect(
+    !!mine && mine.phone === '919876500001' && mine.status === 'NEW' && mine.utm?.utm_source === 'e2e' && !leads.some((l) => l.name === 'Bot'),
+    'admin sees the lead (normalised phone, utm), not the bot',
+  );
+  const upd = await j(`/admin/leads/${mine._id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ status: 'CONTACTED' }),
+  });
   expect(upd.status === 'CONTACTED', 'lead marked contacted');
   let limited = false;
   for (let i = 0; i < 6 && !limited; i++) limited = (await fetch(`${API}/leads`, json({ ...lead, name: `Flood ${i}` }))).status === 429;
@@ -728,27 +946,73 @@ async function platform() {
   const lead = await j('/admin/leads', json({ name: 'Harshit', phone: '9999000001', company: 'Marbella Infra', source: 'Referral' }));
   expect(lead.status === 'NEW' && lead.activity?.[0]?.kind === 'CREATED' && lead.source === 'Referral', 'team can add a lead (timeline starts)');
   let l = await j(`/admin/leads/${lead._id}/activity`, json({ kind: 'CALL', text: 'Called, demo Monday' }));
-  expect(l.status === 'CONTACTED' && l.activity.some((a) => a.kind === 'CALL') && l.activity.some((a) => a.kind === 'STATUS'), 'logging a call moves a new lead to Contacted');
-  expect((await fetch(`${API}/admin/leads/${lead._id}/activity`, { ...json({ kind: 'NOTE', text: '  ' }), headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken}` } })).status === 400, 'empty note rejected');
+  expect(
+    l.status === 'CONTACTED' && l.activity.some((a) => a.kind === 'CALL') && l.activity.some((a) => a.kind === 'STATUS'),
+    'logging a call moves a new lead to Contacted',
+  );
+  expect(
+    (
+      await fetch(`${API}/admin/leads/${lead._id}/activity`, {
+        ...json({ kind: 'NOTE', text: '  ' }),
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken}` },
+      })
+    ).status === 400,
+    'empty note rejected',
+  );
   l = await patch(`/admin/leads/${lead._id}`, { followUpAt: new Date(Date.now() - 3600_000).toISOString(), status: 'DEMO' });
   expect(l.status === 'DEMO' && !!l.followUpAt && l.activity.some((a) => a.kind === 'FOLLOW_UP'), 'status + follow-up saved on the timeline');
   let stats = await j('/admin/platform/stats');
   expect(stats.leads.due.some((d) => d.id === lead._id) && stats.leads.dueToday >= 1 && stats.leads.byStatus.DEMO >= 1, 'home: follow-up due shows up');
   l = await j(`/admin/leads/${lead._id}/convert`, json({}));
-  expect(l.status === 'WON' && !!l.companyId && !l.followUpAt && l.activity.some((a) => a.kind === 'CONVERTED'), 'convert matches the owner by phone and links the customer');
+  expect(
+    l.status === 'WON' && !!l.companyId && !l.followUpAt && l.activity.some((a) => a.kind === 'CONVERTED'),
+    'convert matches the owner by phone and links the customer',
+  );
   const nobody = await j('/admin/leads', json({ name: 'Nobody', phone: '9811100000' }));
-  expect((await fetch(`${API}/admin/leads/${nobody._id}/convert`, { ...json({}), headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken}` } })).status === 404, 'convert without a matching owner asks to pick one');
+  expect(
+    (
+      await fetch(`${API}/admin/leads/${nobody._id}/convert`, {
+        ...json({}),
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken}` },
+      })
+    ).status === 404,
+    'convert without a matching owner asks to pick one',
+  );
 
   stats = await j('/admin/platform/stats');
-  expect(stats.customers.companies >= 1 && stats.customers.owners >= 1 && stats.customers.sites >= 2 && stats.customers.active7d >= 1, 'home: customers, owners, sites, active');
-  expect(stats.usage.spendMonth > 0 && stats.leads.conversion != null && stats.series.length === 12 && stats.series.at(-1).messages > 0, 'home: money tracked, conversion, weekly series');
+  expect(
+    stats.customers.companies >= 1 && stats.customers.owners >= 1 && stats.customers.sites >= 2 && stats.customers.active7d >= 1,
+    'home: customers, owners, sites, active',
+  );
+  expect(
+    stats.usage.spendMonth > 0 && stats.leads.conversion != null && stats.series.length === 12 && stats.series.at(-1).messages > 0,
+    'home: money tracked, conversion, weekly series',
+  );
   expect(stats.feed.some((f) => f.kind === 'lead:CONVERTED') && stats.feed.some((f) => f.kind === 'signup'), 'home: recent updates feed');
   const customers = await j('/admin/customers');
   const me = customers.find((c) => c.id === l.companyId);
-  expect(!!me && me.owner?.phone === '919999000001' && me.sites === 2 && me.messages7d > 0 && me.spendMonth > 0 && me.fromLead, 'customers list: owner, sites, activity, spend, from lead');
+  expect(
+    !!me && me.owner?.phone === '919999000001' && me.sites === 2 && me.messages7d > 0 && me.spendMonth > 0 && me.fromLead,
+    'customers list: owner, sites, activity, spend, from lead',
+  );
   const c = await j(`/admin/customers/${me.id}`);
   const jh = c.sites.find((s) => s.name === 'Jhatikara');
-  expect(c.lead?.id === lead._id && c.people.some((p) => p.role === 'Owner' && p.messages > 0) && c.people.some((p) => p.role === 'Dealer'), 'customer: lead link and team with activity');
-  expect(!!jh && jh.spendMonth > 0 && jh.deliveries > 0 && jh.disputed >= 1 && jh.supervisors.includes('Sunil') && c.usage.days.length === 14 && c.usage.inbound7d > 0, 'customer: per-site spend, deliveries, disputes, 14-day usage');
-  expect((await fetch(`${API}/admin/customers/${me.id}`)).status === 401 && (await fetch(`${API}/admin/platform/stats`)).status === 401, 'admin portal needs admin login');
+  expect(
+    c.lead?.id === lead._id && c.people.some((p) => p.role === 'Owner' && p.messages > 0) && c.people.some((p) => p.role === 'Dealer'),
+    'customer: lead link and team with activity',
+  );
+  expect(
+    !!jh &&
+      jh.spendMonth > 0 &&
+      jh.deliveries > 0 &&
+      jh.disputed >= 1 &&
+      jh.supervisors.includes('Sunil') &&
+      c.usage.days.length === 14 &&
+      c.usage.inbound7d > 0,
+    'customer: per-site spend, deliveries, disputes, 14-day usage',
+  );
+  expect(
+    (await fetch(`${API}/admin/customers/${me.id}`)).status === 401 && (await fetch(`${API}/admin/platform/stats`)).status === 401,
+    'admin portal needs admin login',
+  );
 }

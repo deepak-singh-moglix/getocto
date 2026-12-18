@@ -14,9 +14,7 @@ interface ConfirmRequest {
 /** Admin-shell UI state: theme, toasts and confirmation dialogs. */
 @Injectable({ providedIn: 'root' })
 export class Ui {
-  readonly theme = signal<Theme>(
-    (localStorage.getItem(THEME_KEY) as Theme | null) ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
-  );
+  readonly theme = signal<Theme>((localStorage.getItem(THEME_KEY) as Theme | null) ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   readonly toast = signal<{ text: string; error: boolean } | null>(null);
   readonly confirmReq = signal<ConfirmRequest | null>(null);
   readonly navCollapsed = signal(localStorage.getItem('octo.admin.nav') === 'collapsed');
@@ -39,9 +37,7 @@ export class Ui {
   }
 
   confirm(opts: { title: string; message: string; confirmLabel?: string; danger?: boolean }): Promise<boolean> {
-    return new Promise((resolve) =>
-      this.confirmReq.set({ confirmLabel: 'Confirm', danger: false, ...opts, resolve }),
-    );
+    return new Promise((resolve) => this.confirmReq.set({ confirmLabel: 'Confirm', danger: false, ...opts, resolve }));
   }
 
   closeConfirm(ok: boolean) {
@@ -64,8 +60,7 @@ export function downloadCsv(filename: string, header: string[], rows: (string | 
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-export const inr = (n: number | null | undefined) =>
-  n == null ? '–' : '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+export const inr = (n: number | null | undefined) => (n == null ? '–' : '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 }));
 
 export function dateTime(iso: string | Date | null | undefined): string {
   if (!iso) return '–';

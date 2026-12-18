@@ -82,7 +82,10 @@ export class KhataFlow implements FlowHandler {
     const company = await this.dir.companies.findById(companyId).lean();
     const sites = await this.dir.sites.find({ companyId }).lean();
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name;
-    const first = normName(dealer.name).split(' ').filter((w) => w.length >= 3)[0] ?? normName(dealer.name);
+    const first =
+      normName(dealer.name)
+        .split(' ')
+        .filter((w) => w.length >= 3)[0] ?? normName(dealer.name);
     const re = new RegExp(`(^|[^a-z])${escapeRe(first)}`, 'i');
 
     const receipts = await this.receipts.find({ companyId, $or: [{ dealerId: dealer._id }, { dealerId: null, dealerName: re }] }).lean();
@@ -116,7 +119,14 @@ export class KhataFlow implements FlowHandler {
         bill: r.amount ?? null,
         paid: 0,
       })),
-      ...[...byGroup.values()].map((p) => ({ at: p.at, kind: 'PAYMENT' as const, what: p.mode === 'UPI' ? 'UPI payment' : 'Cash payment', site: p.site, bill: null, paid: p.amount })),
+      ...[...byGroup.values()].map((p) => ({
+        at: p.at,
+        kind: 'PAYMENT' as const,
+        what: p.mode === 'UPI' ? 'UPI payment' : 'Cash payment',
+        site: p.site,
+        bill: null,
+        paid: p.amount,
+      })),
     ].sort((a, b) => a.at.getTime() - b.at.getTime());
 
     let bal = 0;
@@ -142,11 +152,13 @@ export class KhataFlow implements FlowHandler {
     const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
     const head = forDealer ? `📒 *${k.company}* ke saath aapka khata` : `📒 *${k.dealer.name}* — khata`;
     if (!k.rows.length) return `${head}\nAbhi koi confirmed challan ya payment nahi.${k.pending ? `\n⏳ ${k.pending} delivery confirm baaki.` : ''}`;
-    const lines = k.rows.slice(-12).map((r) =>
-      r.kind === 'BILL'
-        ? `${day(r.at)} · 📦 ${r.what} · Bill ${r.bill != null ? inr(r.bill) : '_amount baaki_'} → Baaki ${inr(r.balance)}`
-        : `${day(r.at)} · 💸 ${r.what} ${inr(r.paid)} → Baaki ${inr(r.balance)}`,
-    );
+    const lines = k.rows
+      .slice(-12)
+      .map((r) =>
+        r.kind === 'BILL'
+          ? `${day(r.at)} · 📦 ${r.what} · Bill ${r.bill != null ? inr(r.bill) : '_amount baaki_'} → Baaki ${inr(r.balance)}`
+          : `${day(r.at)} · 💸 ${r.what} ${inr(r.paid)} → Baaki ${inr(r.balance)}`,
+      );
     const notes = [
       k.unpriced ? `ℹ️ ${k.unpriced} challan ka bill amount nahi likha — bhejein: "${k.dealer.name} bill 45000"` : '',
       k.pending ? `⏳ ${k.pending} delivery dealer confirm baaki (khata mein nahi)` : '',
@@ -208,7 +220,9 @@ export class KhataFlow implements FlowHandler {
   async setBill(turn: Turn, dealerName: string, amount: number) {
     const dealer = await this.findDealer(turn.company._id, dealerName);
     if (!dealer) return false;
-    const r = await this.receipts.findOne({ companyId: turn.company._id, dealerId: dealer._id, amount: null, status: { $in: ['VERIFIED', 'PENDING_DEALER'] } }).sort({ createdAt: -1 });
+    const r = await this.receipts
+      .findOne({ companyId: turn.company._id, dealerId: dealer._id, amount: null, status: { $in: ['VERIFIED', 'PENDING_DEALER'] } })
+      .sort({ createdAt: -1 });
     if (!r) {
       await turn.reply(`${dealer.name} ka koi challan bina amount ke nahi mila.`);
       return true;

@@ -71,7 +71,9 @@ export class SiteOpsFlow implements FlowHandler {
     const from = this.dir.matchSite(interp.transfer?.fromSite ?? interp.siteName, turn.sites) ?? (turn.sites.length === 1 ? turn.sites[0] : undefined);
     const to = this.dir.matchSite(interp.transfer?.toSite, all);
     if (!from || !to || String(from._id) === String(to._id)) {
-      return turn.reply(`Kis site se kis site? Sites: ${all.map((s) => s.name).join(', ')}\nJaise: "40 bori cement ${all[0]?.name ?? 'Jhatikara'} se ${all[1]?.name ?? 'Sector 57'} bheja"`);
+      return turn.reply(
+        `Kis site se kis site? Sites: ${all.map((s) => s.name).join(', ')}\nJaise: "40 bori cement ${all[0]?.name ?? 'Jhatikara'} se ${all[1]?.name ?? 'Sector 57'} bheja"`,
+      );
     }
     const t = await this.transfers.create({
       companyId: turn.company._id,
@@ -82,7 +84,9 @@ export class SiteOpsFlow implements FlowHandler {
       mediaIds: turn.media ? [turn.media._id] : [],
     });
     await turn.reply(`🚚 *Transfer:* ${itemsText(t)} · ${from.name} → ${to.name}\n⏳ ${to.name} se "Received" ka intezaar.`);
-    const sups = (await this.dir.companySupervisors(turn.company._id)).filter((u) => u.siteIds.some((id) => String(id) === String(to._id)) && u.phone !== turn.user.phone);
+    const sups = (await this.dir.companySupervisors(turn.company._id)).filter(
+      (u) => u.siteIds.some((id) => String(id) === String(to._id)) && u.phone !== turn.user.phone,
+    );
     const owner = await this.dir.owner(turn.company._id);
     const to$ = sups.length ? sups : owner && owner.phone !== turn.user.phone ? [owner] : [];
     const text = `🚚 *${from.name} se maal aa raha hai*\n${itemsText(t)} → ${to.name}\nBheja: ${turn.user.name}. Pahunchne par batayein:`;
@@ -94,11 +98,18 @@ export class SiteOpsFlow implements FlowHandler {
       await this.messaging.sendProactive(
         u.phone,
         { kind: 'buttons', text, buttons },
-        { kind: 'template', name: 'octo_transfer_incoming', language: 'hi', params: [from.name, itemsText(t), to.name, turn.user.name], preview: text, buttons },
+        {
+          kind: 'template',
+          name: 'octo_transfer_incoming',
+          language: 'hi',
+          params: [from.name, itemsText(t), to.name, turn.user.name],
+          preview: text,
+          buttons,
+        },
         { transferId: String(t._id) },
       );
     }
-    if (!to$.length) await turn.reply(`ℹ️ ${to.name} par koi supervisor nahi hai — pahunchne par khud "Received" dabayein.`, );
+    if (!to$.length) await turn.reply(`ℹ️ ${to.name} par koi supervisor nahi hai — pahunchne par khud "Received" dabayein.`);
   }
 
   private async load(turn: Turn, id: string) {
@@ -110,8 +121,14 @@ export class SiteOpsFlow implements FlowHandler {
     const t = await this.load(turn, id);
     if (!t) return turn.reply('Transfer nahi mila.');
     if (t.status === 'RECEIVED' && !note) return turn.reply('Ye transfer pehle hi receive ho chuka hai.');
-    await this.transfers.updateOne({ _id: t._id, companyId: t.companyId }, { $set: { status: 'RECEIVED', receivedBy: turn.user._id, receivedAt: new Date(), ...(note ? { note } : {}) } });
-    const [from, to] = await Promise.all([this.dir.sites.findOne({ _id: t.fromSiteId, companyId: t.companyId }).lean(), this.dir.sites.findOne({ _id: t.toSiteId, companyId: t.companyId }).lean()]);
+    await this.transfers.updateOne(
+      { _id: t._id, companyId: t.companyId },
+      { $set: { status: 'RECEIVED', receivedBy: turn.user._id, receivedAt: new Date(), ...(note ? { note } : {}) } },
+    );
+    const [from, to] = await Promise.all([
+      this.dir.sites.findOne({ _id: t.fromSiteId, companyId: t.companyId }).lean(),
+      this.dir.sites.findOne({ _id: t.toSiteId, companyId: t.companyId }).lean(),
+    ]);
     const msg = note
       ? `⚠️ *Transfer mein kami:* ${itemsText(t)} (${from?.name} → ${to?.name})\n${turn.user.name}: "${note}"`
       : `✅ *Received:* ${itemsText(t)} · ${from?.name} → ${to?.name} (${turn.user.name})`;
@@ -120,7 +137,11 @@ export class SiteOpsFlow implements FlowHandler {
     const owner = await this.dir.owner(t.companyId);
     for (const u of [sender, note ? owner : null]) {
       if (!u || u.phone === turn.user.phone) continue;
-      await this.messaging.sendProactive(u.phone, { kind: 'text', text: msg }, { kind: 'template', name: 'octo_transfer_status', language: 'hi', params: [msg], preview: msg });
+      await this.messaging.sendProactive(
+        u.phone,
+        { kind: 'text', text: msg },
+        { kind: 'template', name: 'octo_transfer_status', language: 'hi', params: [msg], preview: msg },
+      );
     }
   }
 
@@ -165,7 +186,9 @@ export class SiteOpsFlow implements FlowHandler {
     const perDay = doc.qty * doc.ratePerDay;
     await turn.reply(
       `⏱️ *Rent clock shuru:* ${doc.qty} ${doc.item}${doc.vendor ? ` (${doc.vendor})` : ''} · ${res.site.name}\n` +
-        (doc.ratePerDay ? `${inr(doc.ratePerDay)}/din × ${doc.qty} = *${inr(perDay)}/din*` : '⚠️ Rate nahi mila — "5 rupaye roz" jaisa bhejein, tab tak ₹0 gin rahe hain.') +
+        (doc.ratePerDay
+          ? `${inr(doc.ratePerDay)}/din × ${doc.qty} = *${inr(perDay)}/din*`
+          : '⚠️ Rate nahi mila — "5 rupaye roz" jaisa bhejein, tab tak ₹0 gin rahe hain.') +
         `\nHar hafte yaad dilayenge. Wapas karne par likhein: "${doc.item.toLowerCase()} wapas kar di".`,
     );
   }
@@ -177,15 +200,23 @@ export class SiteOpsFlow implements FlowHandler {
       const open = await this.rentals.find({ companyId: turn.company._id, returnedAt: null, siteId: { $in: turn.sites.map((s) => s._id) } }).lean();
       const named = this.dir.matchSite(interp.siteName, turn.sites);
       const pool = named ? open.filter((x) => String(x.siteId) === String(named._id)) : open;
-      r = fuzzyPick(interp.rental?.item, pool, (x) => [x.item]) ?? pool.find((x) => normName(x.item).includes(normName(interp.rental?.item ?? '').split(' ')[0] || '~')) ?? (pool.length === 1 ? pool[0] : null);
-      if (!r) return turn.reply(open.length ? `Kaunsa saman wapas hua? Kiraye pe: ${open.map((x) => `${x.qty} ${x.item}`).join(', ')}` : 'Koi saman kiraye pe nahi chal raha.');
+      r =
+        fuzzyPick(interp.rental?.item, pool, (x) => [x.item]) ??
+        pool.find((x) => normName(x.item).includes(normName(interp.rental?.item ?? '').split(' ')[0] || '~')) ??
+        (pool.length === 1 ? pool[0] : null);
+      if (!r)
+        return turn.reply(
+          open.length ? `Kaunsa saman wapas hua? Kiraye pe: ${open.map((x) => `${x.qty} ${x.item}`).join(', ')}` : 'Koi saman kiraye pe nahi chal raha.',
+        );
     }
     const now = new Date();
     await this.rentals.updateOne({ _id: r._id, companyId: r.companyId }, { $set: { returnedAt: now } });
     const days = rentDays({ ...r, returnedAt: now });
     const total = rentAccrued({ ...r, returnedAt: now });
     const site = await this.dir.sites.findOne({ _id: r.siteId, companyId: r.companyId }).lean();
-    await turn.reply(`✅ *Return:* ${r.qty} ${r.item} · ${site?.name}\n${days} din × ${r.qty} × ${inr(r.ratePerDay)} = *${inr(total)}* kiraya bana${r.vendor ? ` (${r.vendor})` : ''}.`);
+    await turn.reply(
+      `✅ *Return:* ${r.qty} ${r.item} · ${site?.name}\n${days} din × ${r.qty} × ${inr(r.ratePerDay)} = *${inr(total)}* kiraya bana${r.vendor ? ` (${r.vendor})` : ''}.`,
+    );
   }
 
   /** Weekly (Monday) nudge to the owner: what each open rental has accrued. */
@@ -202,7 +233,14 @@ export class SiteOpsFlow implements FlowHandler {
       await this.messaging.sendProactive(
         owner.phone,
         { kind: 'buttons', text, buttons },
-        { kind: 'template', name: 'octo_rental_nudge', language: 'hi', params: [`${r.qty} ${r.item}`, String(rentDays(r)), inr(rentAccrued(r)), siteName(r.siteId)], preview: text, buttons },
+        {
+          kind: 'template',
+          name: 'octo_rental_nudge',
+          language: 'hi',
+          params: [`${r.qty} ${r.item}`, String(rentDays(r)), inr(rentAccrued(r)), siteName(r.siteId)],
+          preview: text,
+          buttons,
+        },
         { rentalId: String(r._id) },
       );
       await this.rentals.updateOne({ _id: r._id, companyId: r.companyId }, { $set: { lastNudgedAt: new Date() } });

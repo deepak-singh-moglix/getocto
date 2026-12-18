@@ -31,7 +31,11 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'home' },
       { path: 'home', loadComponent: () => import('./pages/admin/home').then((m) => m.BizHomePage), title: 'Home · OCTO Admin' },
       { path: 'overview', loadComponent: () => import('./pages/admin/overview').then((m) => m.OverviewPage), title: 'Today · OCTO Admin' },
-      { path: 'conversations', loadComponent: () => import('./pages/admin/conversations').then((m) => m.ConversationsPage), title: 'Conversations · OCTO Admin' },
+      {
+        path: 'conversations',
+        loadComponent: () => import('./pages/admin/conversations').then((m) => m.ConversationsPage),
+        title: 'Conversations · OCTO Admin',
+      },
       { path: 'ledger', loadComponent: () => import('./pages/admin/ledger').then((m) => m.LedgerPage), title: 'Cash ledger · OCTO Admin' },
       { path: 'payments', loadComponent: () => import('./pages/admin/payments').then((m) => m.PaymentsPage), title: 'UPI payments · OCTO Admin' },
       { path: 'materials', loadComponent: () => import('./pages/admin/materials').then((m) => m.MaterialsPage), title: 'Materials · OCTO Admin' },

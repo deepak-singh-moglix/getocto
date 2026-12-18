@@ -71,7 +71,9 @@ export class LabourFlow implements FlowHandler {
     } else {
       await this.workers.create({ companyId: turn.company._id, siteId: res.site._id, name: titleCase(w.name), kind, dailyRate: Number(w.dailyRate) });
     }
-    await turn.reply(`👷 ${titleCase(w.name)} (${kind}) · ${inr(Number(w.dailyRate))}/din · ${res.site.name} ${same ? 'update ho gaya' : 'add ho gaya'}.\nHaazri mein naam aayega, hafte par "${titleCase(w.name)} hafta" likhein.`);
+    await turn.reply(
+      `👷 ${titleCase(w.name)} (${kind}) · ${inr(Number(w.dailyRate))}/din · ${res.site.name} ${same ? 'update ho gaya' : 'add ho gaya'}.\nHaazri mein naam aayega, hafte par "${titleCase(w.name)} hafta" likhein.`,
+    );
   }
 
   siteWorkers(site: Pick<Site, '_id' | 'companyId'>) {
@@ -90,7 +92,9 @@ export class LabourFlow implements FlowHandler {
       { job: 'haazri_prompt' },
     );
     await this.dir.setActiveSite(sup.phone, site._id);
-    await this.dir.setState(sup.phone, { awaiting: { type: 'HAAZRI', data: { siteId: String(site._id), dateKey: istDateKey() }, expiresAt: new Date(Date.now() + 4 * 3600_000) } });
+    await this.dir.setState(sup.phone, {
+      awaiting: { type: 'HAAZRI', data: { siteId: String(site._id), dateKey: istDateKey() }, expiresAt: new Date(Date.now() + 4 * 3600_000) },
+    });
   }
 
   async start(turn: Turn, siteId: string) {
@@ -185,7 +189,10 @@ export class LabourFlow implements FlowHandler {
     const when = from || to ? { occurredAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {};
     const all = await this.entries.find({ companyId, kind: 'EXPENSE', status: 'ACTIVE', paidTo: re, ...when }).lean();
     // "Raju Plumber" (a trade) or "Raju Kumar" (another worker) are not this Raju.
-    const others = [...(await this.dir.companyTrades(companyId)).map((t) => t.name), ...(await this.workers.find({ companyId, _id: { $ne: worker._id } }).lean()).map((w) => w.name)]
+    const others = [
+      ...(await this.dir.companyTrades(companyId)).map((t) => t.name),
+      ...(await this.workers.find({ companyId, _id: { $ne: worker._id } }).lean()).map((w) => w.name),
+    ]
       .map(normName)
       .filter((n) => n !== normName(worker.name));
     const paidRows = all.filter((e) => !others.includes(normName(e.paidTo ?? '')) && !/^Trade payout/.test(e.item ?? ''));
@@ -194,7 +201,16 @@ export class LabourFlow implements FlowHandler {
     const gross = days * worker.dailyRate;
     const kharchiSum = kharchi.reduce((a, b) => a + b.amount, 0);
     const settledSum = settled.reduce((a, b) => a + b.amount, 0);
-    return { days, gross, kharchi: kharchiSum, kharchiCount: new Set(kharchi.map((k) => k.groupId)).size, settled: settledSum, net: gross - kharchiSum - settledSum, from, to };
+    return {
+      days,
+      gross,
+      kharchi: kharchiSum,
+      kharchiCount: new Set(kharchi.map((k) => k.groupId)).size,
+      settled: settledSum,
+      net: gross - kharchiSum - settledSum,
+      from,
+      to,
+    };
   }
 
   async hafta(turn: Turn, interp: Interpretation) {
@@ -245,7 +261,11 @@ export class LabourFlow implements FlowHandler {
       sourceMessageId: turn.logId,
     });
     await this.dir.setLastAction(turn.user.phone, 'LEDGER', groupId);
-    return turn.reply({ kind: 'buttons', text: `✅ ${worker.name} ka hafta ${inr(amount)} diya — Labour mein save.`, buttons: [{ id: `undo:${groupId}`, title: 'Undo' }] });
+    return turn.reply({
+      kind: 'buttons',
+      text: `✅ ${worker.name} ka hafta ${inr(amount)} diya — Labour mein save.`,
+      buttons: [{ id: `undo:${groupId}`, title: 'Undo' }],
+    });
   }
 
   /** For the summary/dashboard: today's head count per site. */

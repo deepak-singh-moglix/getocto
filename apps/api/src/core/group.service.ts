@@ -56,7 +56,17 @@ export class GroupService implements OnModuleInit {
     return this.groups.find({ companyId, active: true }).sort({ createdAt: 1 }).lean();
   }
 
-  async create(p: { companyId: Types.ObjectId; name: string; siteId?: Types.ObjectId | null; channel: string; members: string[]; createdBy: Types.ObjectId; externalId?: string | null; requestId?: string | null; inviteLink?: string | null }) {
+  async create(p: {
+    companyId: Types.ObjectId;
+    name: string;
+    siteId?: Types.ObjectId | null;
+    channel: string;
+    members: string[];
+    createdBy: Types.ObjectId;
+    externalId?: string | null;
+    requestId?: string | null;
+    inviteLink?: string | null;
+  }) {
     const members = [...new Set(p.members.map(normalizePhone).filter(Boolean))];
     const g = await this.groups.create({ ...p, name: p.name.trim().slice(0, 60), members });
     const doc = g.toObject();
@@ -67,13 +77,19 @@ export class GroupService implements OnModuleInit {
   // Group changes by id: callers check the phone is a member first (web.controller).
   async addMembers(id: Types.ObjectId, phones: string[]) {
     const clean = phones.map(normalizePhone).filter(Boolean);
-    const g = await this.groups.findOneAndUpdate({ _id: id }, { $addToSet: { members: { $each: clean } } }, { new: true }).setOptions(ANY_COMPANY).lean();
+    const g = await this.groups
+      .findOneAndUpdate({ _id: id }, { $addToSet: { members: { $each: clean } } }, { new: true })
+      .setOptions(ANY_COMPANY)
+      .lean();
     if (g) this.index(g);
     return g;
   }
 
   async removeMember(id: Types.ObjectId, phone: string) {
-    const g = await this.groups.findOneAndUpdate({ _id: id }, { $pull: { members: normalizePhone(phone) } }, { new: true }).setOptions(ANY_COMPANY).lean();
+    const g = await this.groups
+      .findOneAndUpdate({ _id: id }, { $pull: { members: normalizePhone(phone) } }, { new: true })
+      .setOptions(ANY_COMPANY)
+      .lean();
     if (g) this.index(g);
     return g;
   }

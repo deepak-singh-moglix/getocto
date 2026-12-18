@@ -38,7 +38,10 @@ export function weekLabel(week: { from: string; to: string }) {
 }
 
 /** Days × rate − advances − already paid + what was left over last time. Rounded to rupees. */
-export function wageLine(w: { workerId: WageLine['workerId']; name: string; kind: string; rate: number }, f: { days: number; advance: number; paid: number; carry: number }): WageLine {
+export function wageLine(
+  w: { workerId: WageLine['workerId']; name: string; kind: string; rate: number },
+  f: { days: number; advance: number; paid: number; carry: number },
+): WageLine {
   const [gross, advance, paid, carry] = [f.days * w.rate, f.advance, f.paid, f.carry].map(Math.round);
   // The net is worked from the rounded parts, so the line adds up as shown.
   return { ...w, days: f.days, gross, advance, paid, carry, net: gross - advance - paid + carry };

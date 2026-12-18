@@ -7,9 +7,6 @@ import { ChatMessage, LiveEvent, Role } from './models';
 import type { ChatList, ChatMe, ChatMe as Me, ChatSummary, GroupCreated, PhoneLogin, SendResult } from '@octo/shared';
 export type { ChatMe as Me, ChatSummary, GroupMember } from '@octo/shared';
 
-
-
-
 export interface OutgoingMessage {
   text?: string;
   file?: Blob;

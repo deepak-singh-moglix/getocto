@@ -14,22 +14,42 @@ const dir = mkdtempSync(join(tmpdir(), 'octo-config-'));
 let failures = 0;
 const expect = (cond, label) => {
   if (cond) console.log(`   ✔ ${label}`);
-  else { failures++; console.log(`   ✘ FAIL: ${label}`); }
+  else {
+    failures++;
+    console.log(`   ✘ FAIL: ${label}`);
+  }
 };
 
 /** Starts the server with this .env; resolves when it exits or prints that it is running. */
 function start(name, lines) {
   const file = join(dir, name);
   writeFileSync(file, lines.join('\n') + '\n');
-  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PORT|MONGO_URI|MEDIA_|LLM_|GEMINI_|WA_|DEFAULT_CHANNEL|TENANT_GUARD|LOG_|SCHEDULER_|AUTH_|ADMIN_|PUBLIC_URL)/.test(k)));
-  const child = spawn(process.execPath, ['dist/main.js'], { cwd: API_DIR, env: { ...clean, NODE_ENV: 'test', ENV_FILE: file }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const clean = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([k]) => !/^(PORT|MONGO_URI|MEDIA_|LLM_|GEMINI_|WA_|DEFAULT_CHANNEL|TENANT_GUARD|LOG_|SCHEDULER_|AUTH_|ADMIN_|PUBLIC_URL)/.test(k),
+    ),
+  );
+  const child = spawn(process.execPath, ['dist/main.js'], {
+    cwd: API_DIR,
+    env: { ...clean, NODE_ENV: 'test', ENV_FILE: file },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
   let out = '';
   return new Promise((resolve) => {
-    const done = (code) => { clearTimeout(t); resolve({ code, out }); };
-    const t = setTimeout(() => { child.kill(); done('timeout'); }, 40000);
+    const done = (code) => {
+      clearTimeout(t);
+      resolve({ code, out });
+    };
+    const t = setTimeout(() => {
+      child.kill();
+      done('timeout');
+    }, 40000);
     const onData = (d) => {
       out += d;
-      if (/OCTO running on/.test(out)) { child.kill(); done('running'); }
+      if (/OCTO running on/.test(out)) {
+        child.kill();
+        done('running');
+      }
     };
     child.stdout.on('data', onData);
     child.stderr.on('data', onData);
@@ -69,10 +89,19 @@ try {
     'TOTALLY_UNRELATED_THING=1',
   ]);
   expect(typo.code === 'running', `server still starts (${typo.code})`);
-  expect(/LLM_PRICE_GATEWAY_INPUT is not an OCTO setting \(did you mean LLM_PRICE_GATEWAY_INPUT_PER_M\?\)/.test(typo.out), 'LLM_PRICE_GATEWAY_INPUT → did you mean LLM_PRICE_GATEWAY_INPUT_PER_M');
+  expect(
+    /LLM_PRICE_GATEWAY_INPUT is not an OCTO setting \(did you mean LLM_PRICE_GATEWAY_INPUT_PER_M\?\)/.test(typo.out),
+    'LLM_PRICE_GATEWAY_INPUT → did you mean LLM_PRICE_GATEWAY_INPUT_PER_M',
+  );
   expect(/MEDIA_S3_BUKET is not an OCTO setting \(did you mean MEDIA_S3_BUCKET\?\)/.test(typo.out), 'MEDIA_S3_BUKET → did you mean MEDIA_S3_BUCKET');
-  expect(/TOTALLY_UNRELATED_THING is not an OCTO setting\n/.test(typo.out) || /TOTALLY_UNRELATED_THING is not an OCTO setting$/m.test(typo.out), 'an unrelated name is flagged without a guess');
-  expect(/\[Config\] test · port 3104 · AI offline reader only · media disk data\/media · WhatsApp off · scheduler off · company guard strict/.test(typo.out), 'one summary line shows what is on (no secrets)');
+  expect(
+    /TOTALLY_UNRELATED_THING is not an OCTO setting\n/.test(typo.out) || /TOTALLY_UNRELATED_THING is not an OCTO setting$/m.test(typo.out),
+    'an unrelated name is flagged without a guess',
+  );
+  expect(
+    /\[Config\] test · port 3104 · AI offline reader only · media disk data\/media · WhatsApp off · scheduler off · company guard strict/.test(typo.out),
+    'one summary line shows what is on (no secrets)',
+  );
 } catch (e) {
   failures++;
   console.log(`   ✘ ERROR: ${e.stack ?? e}`);

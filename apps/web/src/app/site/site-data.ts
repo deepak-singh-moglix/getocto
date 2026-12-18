@@ -121,9 +121,7 @@ export const FEATURES: Feature[] = [
       'Unusual rates for a material are flagged against your own history.',
       'Approve, view both photos, or reverse the entry from the alert itself.',
     ],
-    chat: [
-      { from: 'octo', text: '🔒 Duplicate parchi? Ye photo 3 Dec wali photo jaisi hai (₹3,800).\n[View both] [Approve] [Entry hatao]' },
-    ],
+    chat: [{ from: 'octo', text: '🔒 Duplicate parchi? Ye photo 3 Dec wali photo jaisi hai (₹3,800).\n[View both] [Approve] [Entry hatao]' }],
   },
   {
     id: 'reports',
@@ -236,15 +234,42 @@ export interface Faq {
 }
 
 export const FAQS: Faq[] = [
-  { q: 'Do my supervisors need to install an app?', a: 'No. OCTO works inside WhatsApp. Your team messages the OCTO number like any other contact; the owner also gets a web dashboard that opens from a WhatsApp link.' },
-  { q: 'Can supervisors send voice notes in Hindi?', a: 'Yes. Voice notes in Hindi, Hinglish and English are understood, along with photos of bills, challans and UPI screenshots.' },
-  { q: 'What happens if a bill photo is sent twice?', a: 'OCTO compares new bill photos with earlier ones and alerts the owner if one looks reused, with both photos and buttons to approve or reverse the entry.' },
-  { q: 'How does dealer confirmation work?', a: 'When a delivery is logged against a dealer, the dealer gets a WhatsApp message to confirm or dispute it. Only confirmed deliveries count in the dealer khata.' },
-  { q: 'Can I see everything on a computer?', a: 'Yes. Type “dashboard” to OCTO and you get a secure link to a web dashboard with spend by site, dealer balances, photos and a CSV export.' },
-  { q: 'Does OCTO handle labour attendance and weekly wages?', a: 'Yes. OCTO asks each site for a morning haazri photo and works out each worker’s weekly hafta from days present, rate and kharchi already given.' },
-  { q: 'Can OCTO make a bill for my client?', a: 'Yes. Ask for a client bill for a site and OCTO creates a Running Account (RA) bill PDF with work done, cost heads, verified material and site photos.' },
-  { q: 'Is my data private?', a: 'Each company’s data is kept separate. Supervisors only see their own sites and wallet; dealers only see their own khata. Read our privacy policy for details.' },
-  { q: 'How long does it take to start?', a: 'Usually one call. You share your sites and team contacts, and your supervisors can start sending entries the same day.' },
+  {
+    q: 'Do my supervisors need to install an app?',
+    a: 'No. OCTO works inside WhatsApp. Your team messages the OCTO number like any other contact; the owner also gets a web dashboard that opens from a WhatsApp link.',
+  },
+  {
+    q: 'Can supervisors send voice notes in Hindi?',
+    a: 'Yes. Voice notes in Hindi, Hinglish and English are understood, along with photos of bills, challans and UPI screenshots.',
+  },
+  {
+    q: 'What happens if a bill photo is sent twice?',
+    a: 'OCTO compares new bill photos with earlier ones and alerts the owner if one looks reused, with both photos and buttons to approve or reverse the entry.',
+  },
+  {
+    q: 'How does dealer confirmation work?',
+    a: 'When a delivery is logged against a dealer, the dealer gets a WhatsApp message to confirm or dispute it. Only confirmed deliveries count in the dealer khata.',
+  },
+  {
+    q: 'Can I see everything on a computer?',
+    a: 'Yes. Type “dashboard” to OCTO and you get a secure link to a web dashboard with spend by site, dealer balances, photos and a CSV export.',
+  },
+  {
+    q: 'Does OCTO handle labour attendance and weekly wages?',
+    a: 'Yes. OCTO asks each site for a morning haazri photo and works out each worker’s weekly hafta from days present, rate and kharchi already given.',
+  },
+  {
+    q: 'Can OCTO make a bill for my client?',
+    a: 'Yes. Ask for a client bill for a site and OCTO creates a Running Account (RA) bill PDF with work done, cost heads, verified material and site photos.',
+  },
+  {
+    q: 'Is my data private?',
+    a: 'Each company’s data is kept separate. Supervisors only see their own sites and wallet; dealers only see their own khata. Read our privacy policy for details.',
+  },
+  {
+    q: 'How long does it take to start?',
+    a: 'Usually one call. You share your sites and team contacts, and your supervisors can start sending entries the same day.',
+  },
 ];
 
 export interface Post {
@@ -375,24 +400,84 @@ export interface Point {
 
 /** Security & data: only what the product does today. */
 export const SECURITY: Point[] = [
-  { icon: 'layers', title: 'Each company’s data kept apart', text: 'Every entry, photo and contact belongs to one company. No other company can see or search it.' },
-  { icon: 'key', title: 'Access by role', text: 'Owners see every site. Supervisors see only their own sites and cash. Dealers and subcontractors see only their own deliveries, work and statements.' },
-  { icon: 'history', title: 'Nothing is quietly edited', text: 'An amount is never changed in place. A correction marks the old entry as reversed, with the time and reason, and writes a new one — so the history is always there.' },
-  { icon: 'shield', title: 'Fraud checks on every entry', text: 'Reused bill photos, duplicate UPI references and unusual rates are flagged to the owner with the evidence, before money is lost.' },
-  { icon: 'lock', title: 'Sign-in without shared passwords', text: 'The owner dashboard opens from a link sent to the owner’s own WhatsApp, and the link expires. All traffic is encrypted over HTTPS.' },
+  {
+    icon: 'layers',
+    title: 'Each company’s data kept apart',
+    text: 'Every entry, photo and contact belongs to one company. No other company can see or search it.',
+  },
+  {
+    icon: 'key',
+    title: 'Access by role',
+    text: 'Owners see every site. Supervisors see only their own sites and cash. Dealers and subcontractors see only their own deliveries, work and statements.',
+  },
+  {
+    icon: 'history',
+    title: 'Nothing is quietly edited',
+    text: 'An amount is never changed in place. A correction marks the old entry as reversed, with the time and reason, and writes a new one — so the history is always there.',
+  },
+  {
+    icon: 'shield',
+    title: 'Fraud checks on every entry',
+    text: 'Reused bill photos, duplicate UPI references and unusual rates are flagged to the owner with the evidence, before money is lost.',
+  },
+  {
+    icon: 'lock',
+    title: 'Sign-in without shared passwords',
+    text: 'The owner dashboard opens from a link sent to the owner’s own WhatsApp, and the link expires. All traffic is encrypted over HTTPS.',
+  },
   { icon: 'server', title: 'Hosted in India', text: 'OCTO’s application servers run on AWS in Mumbai, with a managed cloud database.' },
-  { icon: 'eye', title: 'AI that only reads', text: 'Voice notes and photos are read by AI providers only to turn them into entries. Your data is never used for advertising and never sold.' },
-  { icon: 'file', title: 'Your data, on request', text: 'You can ask to see, correct, export or delete your company’s data, in line with India’s Digital Personal Data Protection Act, 2023.' },
+  {
+    icon: 'eye',
+    title: 'AI that only reads',
+    text: 'Voice notes and photos are read by AI providers only to turn them into entries. Your data is never used for advertising and never sold.',
+  },
+  {
+    icon: 'file',
+    title: 'Your data, on request',
+    text: 'You can ask to see, correct, export or delete your company’s data, in line with India’s Digital Personal Data Protection Act, 2023.',
+  },
 ];
 
 /** Enterprise: controls for contractors running many sites. */
 export const ENTERPRISE: Point[] = [
-  { icon: 'building', title: 'Every site in one view', text: 'Spend, cash with engineers, dealer dues and alerts across all your sites, on WhatsApp and the web dashboard.' },
-  { icon: 'chart', title: 'Budgets per site', text: 'Set a budget for each site and get a WhatsApp alert at 80% and 100%, with budget against spend on the dashboard.' },
-  { icon: 'approve', title: 'Approvals before money moves', text: 'Material indents, weekly wage sheets and subcontractor payouts wait for the owner’s approval. Supervisors pay only what was approved.' },
-  { icon: 'users', title: 'Roles for everyone on site', text: 'Owner, supervisor, dealer and subcontractor each get the view and the actions their role needs — on the same WhatsApp number.' },
-  { icon: 'history', title: 'A full record of changes', text: 'Reversed entries stay in the books with who, when and why. Auditors see what happened, not just the final number.' },
-  { icon: 'download', title: 'Reports and exports', text: 'A daily PDF summary, client RA bills, shareable dealer khata and CSV export from the dashboard for your accountant.' },
-  { icon: 'phone', title: 'Your own WhatsApp number', text: 'Run OCTO on your company’s verified WhatsApp Business number, so your team and dealers see your name.' },
-  { icon: 'headset', title: 'Set up with you', text: 'We add your sites, team and dealers with you, train supervisors on a call in Hindi or English, and stay on hand after launch.' },
+  {
+    icon: 'building',
+    title: 'Every site in one view',
+    text: 'Spend, cash with engineers, dealer dues and alerts across all your sites, on WhatsApp and the web dashboard.',
+  },
+  {
+    icon: 'chart',
+    title: 'Budgets per site',
+    text: 'Set a budget for each site and get a WhatsApp alert at 80% and 100%, with budget against spend on the dashboard.',
+  },
+  {
+    icon: 'approve',
+    title: 'Approvals before money moves',
+    text: 'Material indents, weekly wage sheets and subcontractor payouts wait for the owner’s approval. Supervisors pay only what was approved.',
+  },
+  {
+    icon: 'users',
+    title: 'Roles for everyone on site',
+    text: 'Owner, supervisor, dealer and subcontractor each get the view and the actions their role needs — on the same WhatsApp number.',
+  },
+  {
+    icon: 'history',
+    title: 'A full record of changes',
+    text: 'Reversed entries stay in the books with who, when and why. Auditors see what happened, not just the final number.',
+  },
+  {
+    icon: 'download',
+    title: 'Reports and exports',
+    text: 'A daily PDF summary, client RA bills, shareable dealer khata and CSV export from the dashboard for your accountant.',
+  },
+  {
+    icon: 'phone',
+    title: 'Your own WhatsApp number',
+    text: 'Run OCTO on your company’s verified WhatsApp Business number, so your team and dealers see your name.',
+  },
+  {
+    icon: 'headset',
+    title: 'Set up with you',
+    text: 'We add your sites, team and dealers with you, train supervisors on a call in Hindi or English, and stay on hand after launch.',
+  },
 ];

@@ -122,7 +122,11 @@ export class MaterialFlow implements FlowHandler {
     });
     await this.dir.setLastAction(turn.user.phone, 'MATERIAL', String(receipt._id));
     const indentNo = await this.indents.linkReceipt(receipt.toObject());
-    if (indentNo) await this.receipts.updateOne({ _id: receipt._id, companyId: receipt.companyId }, { $set: { indentId: (await this.indents.indents.findOne({ companyId: turn.company._id, number: indentNo }).lean())?._id } });
+    if (indentNo)
+      await this.receipts.updateOne(
+        { _id: receipt._id, companyId: receipt.companyId },
+        { $set: { indentId: (await this.indents.indents.findOne({ companyId: turn.company._id, number: indentNo }).lean())?._id } },
+      );
     const line = `📦 *Logged:* ${itemsText(receipt)} from ${receipt.dealerName} · ${res.site.name}${indentNo ? `\n🔗 Indent #${indentNo} ka maal — indent DELIVERED` : ''}`;
 
     if (!dealer) {
@@ -172,7 +176,9 @@ export class MaterialFlow implements FlowHandler {
     if (!r) return;
     const phone = normalizePhone(digits);
     if (r.dealerId) await this.dir.dealers.updateOne({ _id: r.dealerId, companyId: r.companyId }, { $set: { phone } });
-    const dealer = r.dealerId ? await this.dir.dealers.findOne({ _id: r.dealerId, companyId: r.companyId }).lean() : (await this.dir.upsertDealer(turn.company._id, r.dealerName, phone)).dealer;
+    const dealer = r.dealerId
+      ? await this.dir.dealers.findOne({ _id: r.dealerId, companyId: r.companyId }).lean()
+      : (await this.dir.upsertDealer(turn.company._id, r.dealerName, phone)).dealer;
     r.status = 'PENDING_DEALER';
     r.dealerId = dealer!._id;
     await r.save();
@@ -235,9 +241,17 @@ export class MaterialFlow implements FlowHandler {
     if (supervisor) {
       // Khata needs the bill value: ask whoever logged it, if the challan didn't say.
       const ask = r.amount == null ? `\n💰 Is challan ka bill amount kitna hai? (${dealer.name} ke khate ke liye — ya "skip")` : '';
-      await this.messaging.sendProactive(supervisor.phone, { kind: 'text', text: msg + ask }, {
-        kind: 'template', name: 'octo_delivery_status', language: 'hi', params: [dealer.name, itemsText(r), 'VERIFIED'], preview: msg,
-      });
+      await this.messaging.sendProactive(
+        supervisor.phone,
+        { kind: 'text', text: msg + ask },
+        {
+          kind: 'template',
+          name: 'octo_delivery_status',
+          language: 'hi',
+          params: [dealer.name, itemsText(r), 'VERIFIED'],
+          preview: msg,
+        },
+      );
       if (ask) await this.dir.setAwaiting(supervisor.phone, 'RECEIPT_AMOUNT', { receiptId: String(r._id) }, 24 * 60);
     }
   }

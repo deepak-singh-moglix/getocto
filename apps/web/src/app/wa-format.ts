@@ -20,7 +20,10 @@ export class WaFormatPipe implements PipeTransform {
 }
 
 export function initials(name: string): string {
-  const parts = name.replace(/[^A-Za-z0-9 ]/g, '').trim().split(/\s+/);
+  const parts = name
+    .replace(/[^A-Za-z0-9 ]/g, '')
+    .trim()
+    .split(/\s+/);
   return ((parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? '')).toUpperCase();
 }
 

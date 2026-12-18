@@ -41,7 +41,11 @@ export class WagesFlow implements FlowHandler {
 
   async hafta(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
     const asked = interp.query?.name ?? interp.worker?.name ?? interp.person?.name ?? null;
-    const words = asked ? normName(asked).split(' ').filter((w) => !SHEET_WORDS.has(w)) : [];
+    const words = asked
+      ? normName(asked)
+          .split(' ')
+          .filter((w) => !SHEET_WORDS.has(w))
+      : [];
     const isSite = !!asked && turn.sites.some((s) => normName(s.name) === normName(asked));
     if (words.length && !isSite) {
       const workers = await this.labour.workers.find({ companyId: turn.company._id, active: true }).lean();
@@ -71,7 +75,10 @@ export class WagesFlow implements FlowHandler {
       if (what === 'approve') {
         const r = await this.wages.approve(turn.user, site, week);
         if (r.status === 'PAID') return turn.reply('Ye hafta pehle hi de diya gaya hai.');
-        const told = 'told' in r && r.told.length ? ` ${r.told.join(', ')} ko bhej diya, wo dekar batayenge.` : ' Is site par koi supervisor nahi, aap khud de kar "Maine de diya" dabayein.';
+        const told =
+          'told' in r && r.told.length
+            ? ` ${r.told.join(', ')} ko bhej diya, wo dekar batayenge.`
+            : ' Is site par koi supervisor nahi, aap khud de kar "Maine de diya" dabayein.';
         return turn.reply(sheetMessage(r, turn.user.role, `✅ ${site.name} ka hafta approve: ${inr(total(r.lines))}.${told}`));
       }
       if (what === 'ask') {
@@ -86,8 +93,15 @@ export class WagesFlow implements FlowHandler {
       if (!r.groupId) return turn.reply('Ye hafta pehle hi de diya gaya hai.');
       await this.dir.setLastAction(turn.user.phone, 'LEDGER', r.groupId);
       const from = turn.user.role === 'SUPERVISOR' ? ' aapke site cash se' : '';
-      const names = r.sheet.lines.filter((l) => l.net > 0).map((l) => `${l.name} ${inr(l.net)}`).join(', ');
-      return turn.reply({ kind: 'buttons', text: `✅ ${site.name} ka hafta ${inr(r.amount)}${from} diya, Labour mein save: ${names}.`, buttons: [{ id: `undo:${r.groupId}`, title: 'Undo' }] });
+      const names = r.sheet.lines
+        .filter((l) => l.net > 0)
+        .map((l) => `${l.name} ${inr(l.net)}`)
+        .join(', ');
+      return turn.reply({
+        kind: 'buttons',
+        text: `✅ ${site.name} ka hafta ${inr(r.amount)}${from} diya, Labour mein save: ${names}.`,
+        buttons: [{ id: `undo:${r.groupId}`, title: 'Undo' }],
+      });
     } catch (e) {
       if (e instanceof HttpException) return turn.reply(`⚠️ ${e.message}`);
       throw e;

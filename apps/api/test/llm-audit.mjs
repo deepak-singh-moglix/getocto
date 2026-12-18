@@ -22,7 +22,10 @@ const OWNER = '919999000001';
 let failures = 0;
 const expect = (cond, label) => {
   if (cond) console.log(`   ✔ ${label}`);
-  else { failures++; console.log(`   ✘ FAIL: ${label}`); }
+  else {
+    failures++;
+    console.log(`   ✘ FAIL: ${label}`);
+  }
 };
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,7 +37,10 @@ const mock = createServer((req, res) => {
   let body = '';
   req.on('data', (c) => (body += c));
   req.on('end', () => {
-    const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+    const send = (code, obj) => {
+      res.writeHead(code, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(obj));
+    };
     if (req.url.startsWith('/v1/chat/completions')) {
       seen.gateway++;
       if (body.includes('FAILME')) return send(500, { error: { message: 'gateway exploded' } });
@@ -52,7 +58,10 @@ const mock = createServer((req, res) => {
           candidatesTokenCount: 186,
           thoughtsTokenCount: 512,
           totalTokenCount: 4816,
-          promptTokensDetails: [{ modality: 'TEXT', tokenCount: 3350 }, { modality: 'AUDIO', tokenCount: 768 }],
+          promptTokensDetails: [
+            { modality: 'TEXT', tokenCount: 3350 },
+            { modality: 'AUDIO', tokenCount: 768 },
+          ],
         },
       });
     }
@@ -114,7 +123,13 @@ const done = async (code) => {
 try {
   for (let i = 0; i < 60; i++) {
     await sleep(500);
-    if (await fetch(`${API}/auth/me`).then(() => true, () => false)) break;
+    if (
+      await fetch(`${API}/auth/me`).then(
+        () => true,
+        () => false,
+      )
+    )
+      break;
   }
   const j = async (path, init = {}, token) => {
     const r = await fetch(API + path, { ...init, headers: { ...(init.headers ?? {}), ...(token ? { authorization: `Bearer ${token}` } : {}) } });
@@ -148,18 +163,27 @@ try {
   expect(text?.provider === 'gateway' && text.model === 'fake-qwen' && text.inputKind === 'text' && text.status === 'ok', 'provider, model, kind, status');
   expect(text?.usage?.inputTokens === 3200 && text.usage.outputTokens === 150 && text.usage.totalTokens === 3350, 'tokens 3200 in / 150 out / 3350 total');
   expect(near(text?.cost?.total, (3200 * 0.1 + 150 * 0.4) / 1e6), `cost $${text?.cost?.total} = 3200×0.1 + 150×0.4 per M`);
-  expect(String(text?.who?.companyId) === String(companyId) && text.who.phone === OWNER && text.who.role === 'OWNER' && !!text.who.messageLogId && !!text.who.userId, 'who: company, phone, role, user, message');
+  expect(
+    String(text?.who?.companyId) === String(companyId) && text.who.phone === OWNER && text.who.role === 'OWNER' && !!text.who.messageLogId && !!text.who.userId,
+    'who: company, phone, role, user, message',
+  );
   expect(text?.company && text.company.length > 0, `company name shown (${text?.company})`);
 
   console.log('Voice note → Gemini');
   expect(voice?.provider === 'gemini' && voice.inputKind === 'voice' && voice.status === 'ok', 'gemini, voice, ok');
-  expect(voice?.usage?.inputByType?.audio === 768 && voice.usage.inputByType.text === 3350 && voice.usage.thinkingTokens === 512, 'audio 768, text 3350, thinking 512');
+  expect(
+    voice?.usage?.inputByType?.audio === 768 && voice.usage.inputByType.text === 3350 && voice.usage.thinkingTokens === 512,
+    'audio 768, text 3350, thinking 512',
+  );
   expect(near(voice?.cost?.total, 0.003518), `cost $${voice?.cost?.total} (expected 0.003518)`);
   expect(near(voice?.cost?.totalInr, 0.299, 0.0001), `cost ₹${voice?.cost?.totalInr} (expected 0.299)`);
   expect(voice?.input?.media?.[0]?.kind === 'audio' && !!voice.input.media[0].mediaId, 'voice note media id kept');
 
   console.log('Gateway failure → fallback to Gemini');
-  expect(failed?.status === 'error' && failed.provider === 'gateway' && failed.attempt === 1 && failed.httpStatus === 500 && /exploded/.test(failed.error), 'failed call saved with error and HTTP 500');
+  expect(
+    failed?.status === 'error' && failed.provider === 'gateway' && failed.attempt === 1 && failed.httpStatus === 500 && /exploded/.test(failed.error),
+    'failed call saved with error and HTTP 500',
+  );
   expect(fallback?.provider === 'gemini' && fallback.attempt === 2 && fallback.status === 'ok', 'fallback call saved as attempt 2');
 
   console.log('Detail and storage size');
@@ -168,7 +192,10 @@ try {
   expect(d.input?.userPrompt?.includes('voice note'), 'user prompt stored');
   expect(JSON.parse(d.output?.text ?? '{}').intent === 'HELP' && d.output.parsed?.intent === 'HELP', 'output text and parsed answer stored');
   const rawSize = JSON.stringify(d.raw).length;
-  expect(rawSize < 6000 && JSON.stringify(d.raw).includes('base64 omitted') && JSON.stringify(d.raw).includes('see llm_prompts'), `raw request has no media or system prompt (${rawSize} bytes)`);
+  expect(
+    rawSize < 6000 && JSON.stringify(d.raw).includes('base64 omitted') && JSON.stringify(d.raw).includes('see llm_prompts'),
+    `raw request has no media or system prompt (${rawSize} bytes)`,
+  );
   expect(d.raw?.response?.usageMetadata?.totalTokenCount === 4816, 'raw response kept');
 
   console.log('Summary');

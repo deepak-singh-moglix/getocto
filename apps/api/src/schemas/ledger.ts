@@ -129,7 +129,4 @@ export const UpiPaymentSchema = new Schema<UpiPayment>(
   },
   ts,
 );
-UpiPaymentSchema.index(
-  { companyId: 1, utr: 1 },
-  { unique: true, partialFilterExpression: { utr: { $type: 'string' }, status: { $ne: 'DUPLICATE' } } },
-);
+UpiPaymentSchema.index({ companyId: 1, utr: 1 }, { unique: true, partialFilterExpression: { utr: { $type: 'string' }, status: { $ne: 'DUPLICATE' } } });

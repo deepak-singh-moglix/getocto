@@ -58,14 +58,18 @@ export class ReportService {
     const users = await this.dir.users.find({ companyId }).lean();
     const uname = (id: any) => users.find((u) => String(u._id) === String(id))?.name ?? '—';
 
-    const entries: LedgerEntry[] = await this.ledger.entries
-      .find({ companyId, status: 'ACTIVE', occurredAt: { $gte: start, $lt: end } })
-      .lean();
+    const entries: LedgerEntry[] = await this.ledger.entries.find({ companyId, status: 'ACTIVE', occurredAt: { $gte: start, $lt: end } }).lean();
     const wallets = await this.ledger.wallets(companyId);
-    const receipts = await this.receipts.find({ companyId, createdAt: { $gte: start, $lt: end } }).sort({ createdAt: 1 }).lean();
+    const receipts = await this.receipts
+      .find({ companyId, createdAt: { $gte: start, $lt: end } })
+      .sort({ createdAt: 1 })
+      .lean();
     const progress = await this.progress.find({ companyId, dateKey }).lean();
     const pending = await this.payments.find({ companyId, status: 'PENDING_TAG' }).sort({ paidAt: 1 }).lean();
-    const alerts = await this.alerts.find({ companyId, createdAt: { $gte: start, $lt: end } }).sort({ createdAt: 1 }).lean();
+    const alerts = await this.alerts
+      .find({ companyId, createdAt: { $gte: start, $lt: end } })
+      .sort({ createdAt: 1 })
+      .lean();
 
     const siteSummaries: SiteSummary[] = sites.map((s) => {
       const sid = String(s._id);
@@ -126,7 +130,8 @@ export class ReportService {
     L.push(`💸 Aaj ka kharcha: *${inr(s.totals.all)}* (Cash ${inr(s.totals.cash)} · UPI ${inr(s.totals.upi)})`);
     for (const site of s.sites) {
       L.push('', `📍 *${site.name}* — ${inr(site.cash + site.upi)}`);
-      if (site.byCategory.length) L.push('   ' + site.byCategory.map((c) => `${CATEGORY_LABEL[c.category as ExpenseCategory] ?? c.category} ${inr(c.amount)}`).join(' · '));
+      if (site.byCategory.length)
+        L.push('   ' + site.byCategory.map((c) => `${CATEGORY_LABEL[c.category as ExpenseCategory] ?? c.category} ${inr(c.amount)}`).join(' · '));
       for (const w of site.wallets) L.push(`   👷 ${w.engineer}: cash bacha *${inr(w.balance)}*`);
       for (const m of site.materials) L.push(`   📦 ${m.text} (${m.dealer}) — ${statusLabel(m.status)}`);
       for (const m of site.materialPaid) L.push(`   📦 Material payment ${inr(m.amount)}${m.to ? ` → ${m.to}` : ''} — delivery entry nahi`);
@@ -136,7 +141,8 @@ export class ReportService {
       } else L.push('   🏗️ Progress update nahi aaya');
     }
     L.push('', `📦 Material: ✅ ${s.materialCounts.VERIFIED} confirmed · ⏳ ${s.materialCounts.PENDING} pending · ⚠️ ${s.materialCounts.DISPUTED} disputed`);
-    if (s.pendingUpi.length) L.push(`🧾 ${s.pendingUpi.length} UPI payment tag baaki (${inr(s.pendingUpi.reduce((a, b) => a + b.amount, 0))}) — "pending" likhein`);
+    if (s.pendingUpi.length)
+      L.push(`🧾 ${s.pendingUpi.length} UPI payment tag baaki (${inr(s.pendingUpi.reduce((a, b) => a + b.amount, 0))}) — "pending" likhein`);
     if (s.alerts.length) L.push(`🕵️ ${s.alerts.length} alert aaj`);
     return L.join('\n');
   }
@@ -176,8 +182,14 @@ function renderPdf(s: DailySummary): Promise<Buffer> {
     doc.rect(0, 0, doc.page.width, 70).fill(brand);
     doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(20).text('OCTO', 36, 22);
     doc.font('Helvetica').fontSize(10).text('Malik Summary', 36, 46);
-    doc.font('Helvetica-Bold').fontSize(13).text(s.companyName, 200, 22, { width: W - 164, align: 'right' });
-    doc.font('Helvetica').fontSize(10).text(`${s.dateLabel}  ·  generated ${istTime(s.generatedAt)}`, 200, 42, { width: W - 164, align: 'right' });
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(13)
+      .text(s.companyName, 200, 22, { width: W - 164, align: 'right' });
+    doc
+      .font('Helvetica')
+      .fontSize(10)
+      .text(`${s.dateLabel}  ·  generated ${istTime(s.generatedAt)}`, 200, 42, { width: W - 164, align: 'right' });
 
     // KPI row
     let y = 86;
@@ -191,20 +203,36 @@ function renderPdf(s: DailySummary): Promise<Buffer> {
     kpis.forEach(([k, v], i) => {
       const x = 36 + i * kw;
       doc.roundedRect(x + 2, y, kw - 4, 44, 4).fill('#f1f5f9');
-      doc.fillColor(muted).font('Helvetica').fontSize(8).text(k.toUpperCase(), x + 10, y + 8, { width: kw - 20 });
-      doc.fillColor(ink).font('Helvetica-Bold').fontSize(i === 3 ? 9 : 13).text(v, x + 10, y + 21, { width: kw - 20 });
+      doc
+        .fillColor(muted)
+        .font('Helvetica')
+        .fontSize(8)
+        .text(k.toUpperCase(), x + 10, y + 8, { width: kw - 20 });
+      doc
+        .fillColor(ink)
+        .font('Helvetica-Bold')
+        .fontSize(i === 3 ? 9 : 13)
+        .text(v, x + 10, y + 21, { width: kw - 20 });
     });
     y += 58;
 
     const heading = (t: string) => {
       doc.fillColor(brand).font('Helvetica-Bold').fontSize(11).text(t, 36, y);
       y = doc.y + 2;
-      doc.moveTo(36, y).lineTo(36 + W, y).lineWidth(0.5).strokeColor('#cbd5e1').stroke();
+      doc
+        .moveTo(36, y)
+        .lineTo(36 + W, y)
+        .lineWidth(0.5)
+        .strokeColor('#cbd5e1')
+        .stroke();
       y += 5;
     };
     const line = (t: string, opts: { color?: string; bold?: boolean; indent?: number; size?: number } = {}) => {
       if (y > doc.page.height - 60) return;
-      doc.fillColor(opts.color ?? ink).font(opts.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(opts.size ?? 9);
+      doc
+        .fillColor(opts.color ?? ink)
+        .font(opts.bold ? 'Helvetica-Bold' : 'Helvetica')
+        .fontSize(opts.size ?? 9);
       doc.text(t, 36 + (opts.indent ?? 0), y, { width: W - (opts.indent ?? 0) });
       y = doc.y + 2;
     };
@@ -213,7 +241,10 @@ function renderPdf(s: DailySummary): Promise<Buffer> {
     for (const site of s.sites) {
       line(`${site.name}   —   ${inr(site.cash + site.upi)}  (Cash ${inr(site.cash)}, UPI ${inr(site.upi)})`, { bold: true });
       if (site.byCategory.length)
-        line(site.byCategory.map((c) => `${CATEGORY_LABEL[c.category as ExpenseCategory] ?? c.category}: ${inr(c.amount)}`).join('    '), { indent: 10, color: muted });
+        line(site.byCategory.map((c) => `${CATEGORY_LABEL[c.category as ExpenseCategory] ?? c.category}: ${inr(c.amount)}`).join('    '), {
+          indent: 10,
+          color: muted,
+        });
       for (const w of site.wallets)
         line(`Engineer ${w.engineer}: given today ${inr(w.givenToday)}, spent today ${inr(w.spentToday)}, cash in hand ${inr(w.balance)}`, { indent: 10 });
       y += 3;
@@ -227,7 +258,8 @@ function renderPdf(s: DailySummary): Promise<Buffer> {
       const st = m.status === 'VERIFIED' ? 'CONFIRMED' : m.status === 'DISPUTED' ? 'DISPUTED' : 'PENDING';
       line(`[${st}]  ${m.site}: ${m.text} — ${m.dealer} (${m.at})`, { color: m.status === 'DISPUTED' ? '#b91c1c' : ink });
     }
-    for (const m of paid) line(`[PAID, NO DELIVERY ENTRY]  ${m.site}: ${pdfSafe(m.item)} ${inr(m.amount)}${m.to ? ` to ${pdfSafe(m.to)}` : ''}`, { color: '#b45309' });
+    for (const m of paid)
+      line(`[PAID, NO DELIVERY ENTRY]  ${m.site}: ${pdfSafe(m.item)} ${inr(m.amount)}${m.to ? ` to ${pdfSafe(m.to)}` : ''}`, { color: '#b45309' });
     y += 3;
 
     heading('3. Work progress & labour');
@@ -253,12 +285,19 @@ function renderPdf(s: DailySummary): Promise<Buffer> {
       for (const a of s.alerts.slice(0, 5)) line(a.replace(/[^\x20-\x7E]/g, '').trim(), { color: '#b45309' });
     }
 
-    doc.fillColor(muted).font('Helvetica').fontSize(8).text('Prepared with OCTO  ·  WhatsApp-first site ledger', 36, doc.page.height - 40, { width: W, align: 'center' });
+    doc
+      .fillColor(muted)
+      .font('Helvetica')
+      .fontSize(8)
+      .text('Prepared with OCTO  ·  WhatsApp-first site ledger', 36, doc.page.height - 40, { width: W, align: 'center' });
     doc.end();
   });
 }
 
 /** The PDF's built-in font has no "—" or "₹"-style glyphs beyond Latin-1; keep text readable. */
 function pdfSafe(t: string): string {
-  return (t ?? '').replace(/[—–]/g, '-').replace(/[^\x20-\xFF]/g, '').trim();
+  return (t ?? '')
+    .replace(/[—–]/g, '-')
+    .replace(/[^\x20-\xFF]/g, '')
+    .trim();
 }

@@ -64,7 +64,11 @@ export class DashboardService {
     const code = String(randomInt(100000, 1000000));
     this.otps.set(phone, { hash: sha(code), exp: Date.now() + OTP_TTL_MS, tries: 0 });
     const text = `🔐 OCTO dashboard login code: *${code}*\n10 minute valid. Kisi ke saath share na karein.`;
-    await this.messaging.sendProactive(phone, { kind: 'text', text }, { kind: 'template', name: 'octo_login_otp', language: 'en', params: [code], preview: text });
+    await this.messaging.sendProactive(
+      phone,
+      { kind: 'text', text },
+      { kind: 'template', name: 'octo_login_otp', language: 'en', params: [code], preview: text },
+    );
     return { sent: true };
   }
 
@@ -132,7 +136,13 @@ export class DashboardService {
     const engineers = await this.dir.companySupervisors(company._id);
     const walletRows = wallets
       .filter((w: any) => user.role === 'OWNER' || String(w.holderId) === String(user._id))
-      .map((w: any) => ({ engineer: engineers.find((e) => String(e._id) === String(w.holderId))?.name ?? '—', site: siteName(w.siteId), given: w.given, spent: w.spent, balance: w.balance }));
+      .map((w: any) => ({
+        engineer: engineers.find((e) => String(e._id) === String(w.holderId))?.name ?? '—',
+        site: siteName(w.siteId),
+        given: w.given,
+        spent: w.spent,
+        balance: w.balance,
+      }));
 
     const base = {
       role: user.role,
@@ -157,8 +167,22 @@ export class DashboardService {
       .map((k) => ({ name: k.dealer.name, billed: k.billed, paid: k.paid, due: k.due, unpriced: k.unpriced, pending: k.pending }))
       .filter((d) => d.billed || d.paid || d.pending)
       .sort((a, b) => b.due - a.due);
-    const rentals = (await this.siteOps.openRentals(company._id)).map((r) => ({ item: r.item, qty: r.qty, site: siteName(r.siteId), vendor: r.vendor, days: rentDays(r), accrued: rentAccrued(r), perDay: r.qty * r.ratePerDay }));
-    const indents = (await this.indents.find({ companyId: company._id, status: { $in: ['PENDING_APPROVAL', 'ORDERED', 'HOLD'] } }).sort({ createdAt: -1 }).limit(20).lean()).map((i) => ({
+    const rentals = (await this.siteOps.openRentals(company._id)).map((r) => ({
+      item: r.item,
+      qty: r.qty,
+      site: siteName(r.siteId),
+      vendor: r.vendor,
+      days: rentDays(r),
+      accrued: rentAccrued(r),
+      perDay: r.qty * r.ratePerDay,
+    }));
+    const indents = (
+      await this.indents
+        .find({ companyId: company._id, status: { $in: ['PENDING_APPROVAL', 'ORDERED', 'HOLD'] } })
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .lean()
+    ).map((i) => ({
       number: i.number,
       site: siteName(i.siteId),
       items: itemsText(i),
@@ -169,7 +193,12 @@ export class DashboardService {
     const jobs = await this.tradeJobs.find({ companyId: company._id, status: { $in: ['PENDING_VERIFY', 'VERIFIED'] } }).lean();
     const tradeRows = trades.map((t) => {
       const mine = jobs.filter((j) => String(j.tradeId) === String(t._id));
-      return { name: t.name, trade: t.trade, toVerify: mine.filter((j) => j.status === 'PENDING_VERIFY').length, toPay: mine.filter((j) => j.kind === 'PAYOUT' && j.status === 'VERIFIED').reduce((a, j) => a + (j.amount ?? 0), 0) };
+      return {
+        name: t.name,
+        trade: t.trade,
+        toVerify: mine.filter((j) => j.status === 'PENDING_VERIFY').length,
+        toPay: mine.filter((j) => j.kind === 'PAYOUT' && j.status === 'VERIFIED').reduce((a, j) => a + (j.amount ?? 0), 0),
+      };
     });
     return {
       ...base,
@@ -188,18 +217,45 @@ export class DashboardService {
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '';
     const mine = user.role !== 'OWNER';
     const [prog, recs, bills] = await Promise.all([
-      this.progress.find({ companyId, siteId: { $in: siteIds }, ...(mine ? { reportedBy: user._id } : {}) }).sort({ dateKey: -1 }).limit(20).lean(),
-      this.receipts.find({ companyId, siteId: { $in: siteIds }, 'mediaIds.0': { $exists: true }, ...(mine ? { loggedBy: user._id } : {}) }).sort({ createdAt: -1 }).limit(20).lean(),
-      this.entries.find({ companyId, siteId: { $in: siteIds }, status: 'ACTIVE', 'mediaIds.0': { $exists: true }, ...(mine ? { createdBy: user._id } : {}) }).sort({ occurredAt: -1 }).limit(30).lean(),
+      this.progress
+        .find({ companyId, siteId: { $in: siteIds }, ...(mine ? { reportedBy: user._id } : {}) })
+        .sort({ dateKey: -1 })
+        .limit(20)
+        .lean(),
+      this.receipts
+        .find({ companyId, siteId: { $in: siteIds }, 'mediaIds.0': { $exists: true }, ...(mine ? { loggedBy: user._id } : {}) })
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .lean(),
+      this.entries
+        .find({ companyId, siteId: { $in: siteIds }, status: 'ACTIVE', 'mediaIds.0': { $exists: true }, ...(mine ? { createdBy: user._id } : {}) })
+        .sort({ occurredAt: -1 })
+        .limit(30)
+        .lean(),
     ]);
-    for (const p of prog) for (const id of p.photoIds) out.push({ mediaId: String(id), kind: 'Site', site: siteName(p.siteId), date: p.dateKey, caption: p.work.join('; ') });
-    for (const r of recs) for (const id of r.mediaIds) out.push({ mediaId: String(id), kind: 'Challan', site: siteName(r.siteId), date: istDateKey(r.createdAt), caption: `${itemsText(r)} · ${r.dealerName}` });
+    for (const p of prog)
+      for (const id of p.photoIds) out.push({ mediaId: String(id), kind: 'Site', site: siteName(p.siteId), date: p.dateKey, caption: p.work.join('; ') });
+    for (const r of recs)
+      for (const id of r.mediaIds)
+        out.push({
+          mediaId: String(id),
+          kind: 'Challan',
+          site: siteName(r.siteId),
+          date: istDateKey(r.createdAt),
+          caption: `${itemsText(r)} · ${r.dealerName}`,
+        });
     const seen = new Set<string>();
     for (const e of bills)
       for (const id of e.mediaIds) {
         if (seen.has(e.groupId + id)) continue;
         seen.add(e.groupId + id);
-        out.push({ mediaId: String(id), kind: e.mode === 'UPI' ? 'UPI' : 'Bill', site: siteName(e.siteId), date: istDateKey(e.occurredAt), caption: `${inr(e.amount)} · ${e.item ?? ''}` });
+        out.push({
+          mediaId: String(id),
+          kind: e.mode === 'UPI' ? 'UPI' : 'Bill',
+          site: siteName(e.siteId),
+          date: istDateKey(e.occurredAt),
+          caption: `${inr(e.amount)} · ${e.item ?? ''}`,
+        });
       }
     const uniq = new Map(out.map((g) => [g.mediaId, g]));
     return [...uniq.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 36);
@@ -215,15 +271,35 @@ export class DashboardService {
         const credit = e.kind === 'IMPREST' ? e.amount : 0;
         const debit = e.kind === 'EXPENSE' ? e.amount : 0;
         bal += credit - debit;
-        return { at: e.occurredAt, site: siteName(e.siteId), what: e.kind === 'IMPREST' ? 'Imprest mila' : `${e.item ?? ''}${e.paidTo ? ` → ${e.paidTo}` : ''}`, credit, debit, balance: bal };
+        return {
+          at: e.occurredAt,
+          site: siteName(e.siteId),
+          what: e.kind === 'IMPREST' ? 'Imprest mila' : `${e.item ?? ''}${e.paidTo ? ` → ${e.paidTo}` : ''}`,
+          credit,
+          debit,
+          balance: bal,
+        };
       })
       .reverse();
   }
 
   private async bills(user: User, sites: Site[]) {
-    const rows = await this.entries.find({ companyId: user.companyId, createdBy: user._id, kind: 'EXPENSE', status: 'ACTIVE' }).sort({ occurredAt: -1 }).limit(100).lean();
+    const rows = await this.entries
+      .find({ companyId: user.companyId, createdBy: user._id, kind: 'EXPENSE', status: 'ACTIVE' })
+      .sort({ occurredAt: -1 })
+      .limit(100)
+      .lean();
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '—';
-    return rows.map((e) => ({ at: e.occurredAt, site: siteName(e.siteId), category: CATEGORY_LABEL[e.category as ExpenseCategory] ?? e.category, item: e.item, amount: e.amount, mode: e.mode, paidTo: e.paidTo, mediaId: e.mediaIds[0] ? String(e.mediaIds[0]) : null }));
+    return rows.map((e) => ({
+      at: e.occurredAt,
+      site: siteName(e.siteId),
+      category: CATEGORY_LABEL[e.category as ExpenseCategory] ?? e.category,
+      item: e.item,
+      amount: e.amount,
+      mode: e.mode,
+      paidTo: e.paidTo,
+      mediaId: e.mediaIds[0] ? String(e.mediaIds[0]) : null,
+    }));
   }
 
   /** CSV of the ledger (owner: every site; supervisor: entries on their sites they made or hold). */

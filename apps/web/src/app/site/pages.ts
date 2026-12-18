@@ -29,8 +29,8 @@ export const dateText = (iso: string) => {
           <a class="kicker" routerLink="/product"><b>New</b> Site budgets and weekly hafta sheets <octo-icon name="arrow" /></a>
           <h1>Control every rupee on site, <em>right from WhatsApp</em></h1>
           <p class="lead">
-            Supervisors send voice notes, bill photos and UPI screenshots. OCTO turns them into a checked site ledger — cash with engineers,
-            dealer bills, labour, budgets and client bills — and shows you where the money went by 7 PM.
+            Supervisors send voice notes, bill photos and UPI screenshots. OCTO turns them into a checked site ledger — cash with engineers, dealer bills,
+            labour, budgets and client bills — and shows you where the money went by 7 PM.
           </p>
           <div class="ctas">
             <a class="btn btn-lg" routerLink="/contact">Book a demo <octo-icon name="arrow" /></a>
@@ -65,7 +65,9 @@ export const dateText = (iso: string) => {
         <div class="sec-head center">
           <span class="eyebrow">The problem</span>
           <h2>Site money moves fast. Registers don’t.</h2>
-          <p class="lead">Cash, UPI, dealers and labour are spread across diaries, photos and WhatsApp groups. Month-end becomes guesswork — and leakage hides in the gaps.</p>
+          <p class="lead">
+            Cash, UPI, dealers and labour are spread across diaries, photos and WhatsApp groups. Month-end becomes guesswork — and leakage hides in the gaps.
+          </p>
         </div>
         <div class="grid g4">
           @for (p of problems; track p.t) {
@@ -116,7 +118,9 @@ export const dateText = (iso: string) => {
               <li><octo-icon name="check" /> Dealer bills count only what the dealer confirmed</li>
               <li><octo-icon name="check" /> CSV export for your accountant</li>
             </ul>
-            <p style="margin-top:22px"><a class="more" routerLink="/product">See the product tour <octo-icon name="arrow" /></a></p>
+            <p style="margin-top:22px">
+              <a class="more" routerLink="/product">See the product tour <octo-icon name="arrow" /></a>
+            </p>
           </div>
           <octo-dash-preview />
         </div>
@@ -137,7 +141,9 @@ export const dateText = (iso: string) => {
           <div>
             <span class="eyebrow">Labour</span>
             <h2>Weekly hafta, worked out and approved</h2>
-            <p class="lead">Days from the morning haazri photo, times each worker’s rate, minus advances already given. You approve; the supervisor pays in one tap.</p>
+            <p class="lead">
+              Days from the morning haazri photo, times each worker’s rate, minus advances already given. You approve; the supervisor pays in one tap.
+            </p>
             <ul>
               <li><octo-icon name="check" /> Your pay day, your week</li>
               <li><octo-icon name="check" /> Over-advances carried to next week</li>
@@ -219,10 +225,22 @@ export const dateText = (iso: string) => {
         </div>
         <div class="table-scroll">
           <table class="cmp">
-            <thead><tr><th></th><th>Typical construction app</th><th>OCTO</th></tr></thead>
+            <thead>
+              <tr>
+                <th></th>
+                <th>Typical construction app</th>
+                <th>OCTO</th>
+              </tr>
+            </thead>
             <tbody>
               @for (r of compare; track r[0]) {
-                <tr><td><b>{{ r[0] }}</b></td><td>{{ r[1] }}</td><td>{{ r[2] }}</td></tr>
+                <tr>
+                  <td>
+                    <b>{{ r[0] }}</b>
+                  </td>
+                  <td>{{ r[1] }}</td>
+                  <td>{{ r[2] }}</td>
+                </tr>
               }
             </tbody>
           </table>
@@ -234,9 +252,14 @@ export const dateText = (iso: string) => {
       <div class="wrap narrow">
         <div class="sec-head center"><h2>Questions contractors ask</h2></div>
         @for (f of faqs; track f.q) {
-          <details><summary>{{ f.q }}</summary><p>{{ f.a }}</p></details>
+          <details>
+            <summary>{{ f.q }}</summary>
+            <p>{{ f.a }}</p>
+          </details>
         }
-        <p class="center" style="margin-top:20px"><a class="more" routerLink="/faq">All questions <octo-icon name="arrow" /></a></p>
+        <p class="center" style="margin-top:20px">
+          <a class="more" routerLink="/faq">All questions <octo-icon name="arrow" /></a>
+        </p>
       </div>
     </section>
 
@@ -281,9 +304,24 @@ export class HomePage {
     { i: 'hourglass', t: 'Slow client billing', d: 'RA bills wait while someone collects work proof and photos.' },
   ];
   readonly flow = [
-    { i: 'mic', t: 'Capture', d: 'Your team keeps using WhatsApp.', pts: ['Voice notes in Hindi, Hinglish or English', 'Bill, challan and UPI photos read automatically', 'Morning haazri and evening progress prompts'] },
-    { i: 'shield', t: 'Check', d: 'Every entry is verified before it counts.', pts: ['Dealers confirm deliveries on WhatsApp', 'Engineers verify subcontractor work', 'Reused bills and duplicate UTRs flagged'] },
-    { i: 'chart', t: 'Control', d: 'You see it, approve it, bill it.', pts: ['7 PM summary and live dashboard', 'Budgets, approvals and weekly hafta', 'Client RA bills and CSV export'] },
+    {
+      i: 'mic',
+      t: 'Capture',
+      d: 'Your team keeps using WhatsApp.',
+      pts: ['Voice notes in Hindi, Hinglish or English', 'Bill, challan and UPI photos read automatically', 'Morning haazri and evening progress prompts'],
+    },
+    {
+      i: 'shield',
+      t: 'Check',
+      d: 'Every entry is verified before it counts.',
+      pts: ['Dealers confirm deliveries on WhatsApp', 'Engineers verify subcontractor work', 'Reused bills and duplicate UTRs flagged'],
+    },
+    {
+      i: 'chart',
+      t: 'Control',
+      d: 'You see it, approve it, bill it.',
+      pts: ['7 PM summary and live dashboard', 'Budgets, approvals and weekly hafta', 'Client RA bills and CSV export'],
+    },
   ];
   readonly compare: [string, string, string][] = [
     ['Setup for supervisors', 'Install an app, create logins, get trained', 'Message a WhatsApp number'],
@@ -367,7 +405,12 @@ export class FeaturesPage {
       description:
         'Site cash, UPI capture, dealer-confirmed deliveries, dealer khata, haazri and hafta, daily progress, fraud alerts and client RA bills — all on WhatsApp.',
       path: '/features',
-      jsonLd: [seo.breadcrumbs([{ name: 'Home', path: '/' }, { name: 'Features', path: '/features' }])],
+      jsonLd: [
+        seo.breadcrumbs([
+          { name: 'Home', path: '/' },
+          { name: 'Features', path: '/features' },
+        ]),
+      ],
     });
   }
 }
@@ -401,10 +444,20 @@ export class FeaturesPage {
         <h2 class="center">A day on site with OCTO</h2>
         <div class="table-scroll">
           <table class="cmp">
-            <thead><tr><th>Time</th><th>What happens</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>What happens</th>
+              </tr>
+            </thead>
             <tbody>
               @for (d of day; track d[0]) {
-                <tr><td><b>{{ d[0] }}</b></td><td style="color:inherit;font-weight:400">{{ d[1] }}</td></tr>
+                <tr>
+                  <td>
+                    <b>{{ d[0] }}</b>
+                  </td>
+                  <td style="color:inherit;font-weight:400">{{ d[1] }}</td>
+                </tr>
               }
             </tbody>
           </table>
@@ -416,10 +469,19 @@ export class FeaturesPage {
 })
 export class HowItWorksPage {
   readonly steps = [
-    { t: 'Owner adds sites and people', d: 'Send OCTO your site names and share your supervisors’, dealers’ and subcontractors’ contacts. Each one gets a WhatsApp welcome note explaining what to send.' },
+    {
+      t: 'Owner adds sites and people',
+      d: 'Send OCTO your site names and share your supervisors’, dealers’ and subcontractors’ contacts. Each one gets a WhatsApp welcome note explaining what to send.',
+    },
     { t: 'Cash handed over is recorded', d: '“Sunil ko 20000 diye Jhatikara” — the engineer is notified and their site cash balance starts.' },
-    { t: 'The team sends what they already send', d: 'Expenses as voice notes or bill photos, UPI screenshots, challan photos, haazri group photos and evening progress.' },
-    { t: 'OCTO checks and confirms', d: 'Dealers confirm deliveries, site engineers verify subcontractor work, and suspicious entries are flagged to the owner.' },
+    {
+      t: 'The team sends what they already send',
+      d: 'Expenses as voice notes or bill photos, UPI screenshots, challan photos, haazri group photos and evening progress.',
+    },
+    {
+      t: 'OCTO checks and confirms',
+      d: 'Dealers confirm deliveries, site engineers verify subcontractor work, and suspicious entries are flagged to the owner.',
+    },
     { t: 'Owner gets the picture', d: 'A daily summary at 7 PM, instant answers in chat, client RA bills on request and a web dashboard with CSV export.' },
   ];
   readonly day: [string, string][] = [
@@ -433,10 +495,14 @@ export class HowItWorksPage {
     const seo = inject(Seo);
     seo.set({
       title: 'How It Works – Construction Site Ledger on WhatsApp | OCTO',
-      description: 'Set up OCTO in a day: add sites and people, your team keeps using WhatsApp, and you get a 7 PM summary, dealer confirmations and fraud alerts.',
+      description:
+        'Set up OCTO in a day: add sites and people, your team keeps using WhatsApp, and you get a 7 PM summary, dealer confirmations and fraud alerts.',
       path: '/how-it-works',
       jsonLd: [
-        seo.breadcrumbs([{ name: 'Home', path: '/' }, { name: 'How it works', path: '/how-it-works' }]),
+        seo.breadcrumbs([
+          { name: 'Home', path: '/' },
+          { name: 'How it works', path: '/how-it-works' },
+        ]),
         {
           '@type': 'HowTo',
           name: 'How to set up OCTO for a construction site',
@@ -475,7 +541,10 @@ export class HowItWorksPage {
             </div>
             <div class="grid" style="gap:14px">
               @for (g of p.gains; track g.title) {
-                <div class="card"><h3>{{ g.title }}</h3><p class="muted">{{ g.text }}</p></div>
+                <div class="card">
+                  <h3>{{ g.title }}</h3>
+                  <p class="muted">{{ g.text }}</p>
+                </div>
               }
             </div>
           </div>
@@ -517,7 +586,12 @@ export class PersonaPage implements OnInit {
       title: p.metaTitle,
       description: p.metaDescription,
       path: `/for/${p.slug}`,
-      jsonLd: [this.seo.breadcrumbs([{ name: 'Home', path: '/' }, { name: p.title, path: `/for/${p.slug}` }])],
+      jsonLd: [
+        this.seo.breadcrumbs([
+          { name: 'Home', path: '/' },
+          { name: p.title, path: `/for/${p.slug}` },
+        ]),
+      ],
     });
   }
 }
@@ -555,7 +629,9 @@ export class PersonaPage implements OnInit {
             </div>
           }
         </div>
-        <p class="center muted" style="margin-top:22px;font-size:.92rem">Prices are shared on a short call, based on your number of sites. WhatsApp Business messaging charges from Meta may apply as per their pricing.</p>
+        <p class="center muted" style="margin-top:22px;font-size:.92rem">
+          Prices are shared on a short call, based on your number of sites. WhatsApp Business messaging charges from Meta may apply as per their pricing.
+        </p>
       </div>
     </section>
 
@@ -564,7 +640,14 @@ export class PersonaPage implements OnInit {
         <div class="sec-head center"><h2>Compare plans</h2></div>
         <div class="table-scroll">
           <table class="cmp plans">
-            <thead><tr><th></th><th>Starter</th><th>Growth</th><th>Enterprise</th></tr></thead>
+            <thead>
+              <tr>
+                <th></th>
+                <th>Starter</th>
+                <th>Growth</th>
+                <th>Enterprise</th>
+              </tr>
+            </thead>
             <tbody>
               @for (r of rows; track r[0]) {
                 <tr>
@@ -592,7 +675,10 @@ export class PersonaPage implements OnInit {
       <div class="wrap narrow">
         <div class="sec-head center"><h2>Pricing questions</h2></div>
         @for (f of faqs; track f.q) {
-          <details><summary>{{ f.q }}</summary><p>{{ f.a }}</p></details>
+          <details>
+            <summary>{{ f.q }}</summary>
+            <p>{{ f.a }}</p>
+          </details>
         }
       </div>
     </section>
@@ -600,9 +686,54 @@ export class PersonaPage implements OnInit {
 })
 export class PricingPage {
   readonly tiers = [
-    { name: 'Starter', for: 'For 1–2 sites', price: 'Quote on a call', note: 'For a single builder getting started.', hl: false, cta: 'Get pricing', features: ['Site cash & imprest', 'UPI screenshot capture', 'Material deliveries with dealer confirmation', 'Daily 7 PM owner summary', 'Hindi voice notes & bill photos'] },
-    { name: 'Growth', for: 'For 3–10 sites', price: 'Quote on a call', note: 'For contractors running several sites.', hl: true, cta: 'Get pricing', features: ['Everything in Starter', 'Site budgets with alerts', 'Haazri & weekly hafta sheets', 'Dealer khata with share links', 'Subcontractor verification & payouts', 'Fraud alerts', 'Client RA bill PDFs', 'Web dashboard & CSV export'] },
-    { name: 'Enterprise', for: 'For 10+ sites or several companies', price: 'Custom', note: 'For larger contractors with their own processes.', hl: false, cta: 'Talk to sales', features: ['Everything in Growth', 'Your own WhatsApp Business number', 'Custom reports & exports', 'Set-up and training with your team', 'Priority support'] },
+    {
+      name: 'Starter',
+      for: 'For 1–2 sites',
+      price: 'Quote on a call',
+      note: 'For a single builder getting started.',
+      hl: false,
+      cta: 'Get pricing',
+      features: [
+        'Site cash & imprest',
+        'UPI screenshot capture',
+        'Material deliveries with dealer confirmation',
+        'Daily 7 PM owner summary',
+        'Hindi voice notes & bill photos',
+      ],
+    },
+    {
+      name: 'Growth',
+      for: 'For 3–10 sites',
+      price: 'Quote on a call',
+      note: 'For contractors running several sites.',
+      hl: true,
+      cta: 'Get pricing',
+      features: [
+        'Everything in Starter',
+        'Site budgets with alerts',
+        'Haazri & weekly hafta sheets',
+        'Dealer khata with share links',
+        'Subcontractor verification & payouts',
+        'Fraud alerts',
+        'Client RA bill PDFs',
+        'Web dashboard & CSV export',
+      ],
+    },
+    {
+      name: 'Enterprise',
+      for: 'For 10+ sites or several companies',
+      price: 'Custom',
+      note: 'For larger contractors with their own processes.',
+      hl: false,
+      cta: 'Talk to sales',
+      features: [
+        'Everything in Growth',
+        'Your own WhatsApp Business number',
+        'Custom reports & exports',
+        'Set-up and training with your team',
+        'Priority support',
+      ],
+    },
   ];
   readonly rows: string[][] = [
     ['Sites', '1–2', '3–10', '10+'],
@@ -620,18 +751,30 @@ export class PricingPage {
     ['Support', 'WhatsApp', 'WhatsApp', 'Priority'],
   ];
   readonly faqs = [
-    { q: 'Do I pay for each supervisor or dealer?', a: 'No. Plans are priced by the number of sites. Add as many supervisors, dealers and subcontractors as you need.' },
+    {
+      q: 'Do I pay for each supervisor or dealer?',
+      a: 'No. Plans are priced by the number of sites. Add as many supervisors, dealers and subcontractors as you need.',
+    },
     { q: 'Can I start with one site?', a: 'Yes. Most contractors start with one site, see the first week’s numbers, and then add the rest.' },
-    { q: 'What are the WhatsApp charges?', a: 'Meta charges for some business messages, such as reminders sent outside a 24-hour chat window. We’ll explain what to expect for your sites on the call.' },
+    {
+      q: 'What are the WhatsApp charges?',
+      a: 'Meta charges for some business messages, such as reminders sent outside a 24-hour chat window. We’ll explain what to expect for your sites on the call.',
+    },
     { q: 'What happens to my data if I stop?', a: 'You can ask for an export of your records, and for your data to be deleted.' },
   ];
   constructor() {
     const seo = inject(Seo);
     seo.set({
       title: 'Pricing – Plans for Builders & Contractors | OCTO',
-      description: 'OCTO plans for 1–2 sites, 3–10 sites and 10+ sites. Unlimited supervisors, dealers and subcontractors on WhatsApp. Get pricing for your sites.',
+      description:
+        'OCTO plans for 1–2 sites, 3–10 sites and 10+ sites. Unlimited supervisors, dealers and subcontractors on WhatsApp. Get pricing for your sites.',
       path: '/pricing',
-      jsonLd: [seo.breadcrumbs([{ name: 'Home', path: '/' }, { name: 'Pricing', path: '/pricing' }])],
+      jsonLd: [
+        seo.breadcrumbs([
+          { name: 'Home', path: '/' },
+          { name: 'Pricing', path: '/pricing' },
+        ]),
+      ],
     });
   }
 }
@@ -657,7 +800,9 @@ export class PricingPage {
           <div>
             <span class="eyebrow">1 · On site</span>
             <h2>Your team talks. OCTO writes it down.</h2>
-            <p class="lead">A supervisor says it the way they’d tell you. OCTO picks out the amount, site, head and who was paid, and keeps their cash balance.</p>
+            <p class="lead">
+              A supervisor says it the way they’d tell you. OCTO picks out the amount, site, head and who was paid, and keeps their cash balance.
+            </p>
             <ul>
               <li><octo-icon name="check" /> Voice notes in Hindi, Hinglish and English</li>
               <li><octo-icon name="check" /> Bills, challans and UPI screenshots read from photos</li>
@@ -670,7 +815,9 @@ export class PricingPage {
           <div>
             <span class="eyebrow">2 · Checked</span>
             <h2>Nothing counts until it’s confirmed</h2>
-            <p class="lead">Dealers confirm deliveries on WhatsApp. Site engineers verify subcontractor work. Anything that looks reused or out of line comes to you first.</p>
+            <p class="lead">
+              Dealers confirm deliveries on WhatsApp. Site engineers verify subcontractor work. Anything that looks reused or out of line comes to you first.
+            </p>
             <ul>
               <li><octo-icon name="check" /> Dealer khata counts only confirmed deliveries</li>
               <li><octo-icon name="check" /> Reused bills and duplicate UTRs flagged with evidence</li>
@@ -683,7 +830,9 @@ export class PricingPage {
           <div>
             <span class="eyebrow">3 · In control</span>
             <h2>See every site against its budget</h2>
-            <p class="lead">The owner dashboard opens from a link on your WhatsApp. Spend by site and head, cash with engineers, dealer dues, photos and alerts.</p>
+            <p class="lead">
+              The owner dashboard opens from a link on your WhatsApp. Spend by site and head, cash with engineers, dealer dues, photos and alerts.
+            </p>
             <ul>
               <li><octo-icon name="check" /> Budget alerts at 80% and 100%</li>
               <li><octo-icon name="check" /> Daily 7 PM summary as a PDF</li>
@@ -696,7 +845,10 @@ export class PricingPage {
           <div>
             <span class="eyebrow">4 · Approve &amp; pay</span>
             <h2>Approvals before money moves</h2>
-            <p class="lead">Weekly hafta sheets, material indents and subcontractor payouts wait for you. Approve on WhatsApp or the dashboard; supervisors pay only what you approved.</p>
+            <p class="lead">
+              Weekly hafta sheets, material indents and subcontractor payouts wait for you. Approve on WhatsApp or the dashboard; supervisors pay only what you
+              approved.
+            </p>
             <ul>
               <li><octo-icon name="check" /> Hafta from haazri × rate − advances</li>
               <li><octo-icon name="check" /> Indents go to the dealer once approved</li>
@@ -709,7 +861,9 @@ export class PricingPage {
           <div>
             <span class="eyebrow">5 · Bill the client</span>
             <h2>RA bills with the proof attached</h2>
-            <p class="lead">Ask OCTO for a client bill and get a Running Account bill PDF with the period’s work, cost heads, dealer-verified material and dated site photos.</p>
+            <p class="lead">
+              Ask OCTO for a client bill and get a Running Account bill PDF with the period’s work, cost heads, dealer-verified material and dated site photos.
+            </p>
             <ul>
               <li><octo-icon name="check" /> Previous, current and cumulative claim</li>
               <li><octo-icon name="check" /> Built from progress your team sent every evening</li>
@@ -746,9 +900,15 @@ export class ProductPage {
     const seo = inject(Seo);
     seo.set({
       title: 'Product Tour – How OCTO Tracks Site Money on WhatsApp | OCTO',
-      description: 'See how OCTO turns WhatsApp voice notes and photos into a checked site ledger: dealer confirmation, fraud alerts, budgets, hafta approvals and RA bills.',
+      description:
+        'See how OCTO turns WhatsApp voice notes and photos into a checked site ledger: dealer confirmation, fraud alerts, budgets, hafta approvals and RA bills.',
       path: '/product',
-      jsonLd: [seo.breadcrumbs([{ name: 'Home', path: '/' }, { name: 'Product', path: '/product' }])],
+      jsonLd: [
+        seo.breadcrumbs([
+          { name: 'Home', path: '/' },
+          { name: 'Product', path: '/product' },
+        ]),
+      ],
     });
   }
 }
@@ -784,17 +944,29 @@ export class ProductPage {
         <div class="sec-head center"><h2>Who sees what</h2></div>
         <div class="table-scroll stack">
           <table class="cmp plain">
-            <thead><tr><th>Role</th><th>Can see</th><th>Can do</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Role</th>
+                <th>Can see</th>
+                <th>Can do</th>
+              </tr>
+            </thead>
             <tbody>
               @for (r of roles; track r[0]) {
-                <tr><td><b>{{ r[0] }}</b></td><td data-label="Can see">{{ r[1] }}</td><td data-label="Can do">{{ r[2] }}</td></tr>
+                <tr>
+                  <td>
+                    <b>{{ r[0] }}</b>
+                  </td>
+                  <td data-label="Can see">{{ r[1] }}</td>
+                  <td data-label="Can do">{{ r[2] }}</td>
+                </tr>
               }
             </tbody>
           </table>
         </div>
         <p class="note" style="margin-top:24px">
-          <b>Certifications.</b> OCTO does not hold SOC 2 or ISO 27001 certification yet. If your company needs a security questionnaire answered or a data processing
-          agreement, <a routerLink="/contact">ask us</a> and we’ll work through it with you.
+          <b>Certifications.</b> OCTO does not hold SOC 2 or ISO 27001 certification yet. If your company needs a security questionnaire answered or a data
+          processing agreement, <a routerLink="/contact">ask us</a> and we’ll work through it with you.
         </p>
       </div>
     </section>
@@ -819,9 +991,15 @@ export class SecurityPage {
     const seo = inject(Seo);
     seo.set({
       title: 'Security & Data – How OCTO Protects Your Site Records | OCTO',
-      description: 'How OCTO protects construction site records: company data kept apart, access by role, a ledger that never edits amounts, fraud checks and hosting in India.',
+      description:
+        'How OCTO protects construction site records: company data kept apart, access by role, a ledger that never edits amounts, fraud checks and hosting in India.',
       path: '/security',
-      jsonLd: [seo.breadcrumbs([{ name: 'Home', path: '/' }, { name: 'Security', path: '/security' }])],
+      jsonLd: [
+        seo.breadcrumbs([
+          { name: 'Home', path: '/' },
+          { name: 'Security', path: '/security' },
+        ]),
+      ],
     });
   }
 }
@@ -837,7 +1015,9 @@ export class SecurityPage {
         <div>
           <span class="eyebrow">OCTO for enterprise</span>
           <h1>Control across every site, without slowing the site down</h1>
-          <p class="lead">For contractors running ten or more sites: budgets, approvals and a full record of changes — while supervisors keep working on WhatsApp.</p>
+          <p class="lead">
+            For contractors running ten or more sites: budgets, approvals and a full record of changes — while supervisors keep working on WhatsApp.
+          </p>
           <div class="ctas" style="margin-top:24px">
             <a class="btn btn-lg" routerLink="/contact">Talk to sales</a>
             <a class="btn btn-lg btn-ghost" routerLink="/security">Security &amp; data</a>
@@ -898,9 +1078,15 @@ export class EnterprisePage {
     const seo = inject(Seo);
     seo.set({
       title: 'OCTO for Enterprise – Multi-site Control for Contractors | OCTO',
-      description: 'For contractors with 10+ sites: site budgets, approvals before payment, role-based access, a full record of changes, exports and your own WhatsApp number.',
+      description:
+        'For contractors with 10+ sites: site budgets, approvals before payment, role-based access, a full record of changes, exports and your own WhatsApp number.',
       path: '/enterprise',
-      jsonLd: [seo.breadcrumbs([{ name: 'Home', path: '/' }, { name: 'Enterprise', path: '/enterprise' }])],
+      jsonLd: [
+        seo.breadcrumbs([
+          { name: 'Home', path: '/' },
+          { name: 'Enterprise', path: '/enterprise' },
+        ]),
+      ],
     });
   }
 }
@@ -920,7 +1106,10 @@ export class EnterprisePage {
     <section class="faq" style="padding-top:0">
       <div class="wrap narrow">
         @for (f of faqs; track f.q) {
-          <details><summary>{{ f.q }}</summary><p>{{ f.a }}</p></details>
+          <details>
+            <summary>{{ f.q }}</summary>
+            <p>{{ f.a }}</p>
+          </details>
         }
         <p class="center" style="margin-top:28px">Still have a question? <a class="more" routerLink="/contact">Ask us →</a></p>
       </div>
@@ -933,10 +1122,14 @@ export class FaqPage {
     const seo = inject(Seo);
     seo.set({
       title: 'FAQ – OCTO Construction Site Ledger on WhatsApp',
-      description: 'Answers about OCTO: no app install, Hindi voice notes, duplicate bill detection, dealer confirmation, dashboards, labour attendance and RA bills.',
+      description:
+        'Answers about OCTO: no app install, Hindi voice notes, duplicate bill detection, dealer confirmation, dashboards, labour attendance and RA bills.',
       path: '/faq',
       jsonLd: [
-        seo.breadcrumbs([{ name: 'Home', path: '/' }, { name: 'FAQ', path: '/faq' }]),
+        seo.breadcrumbs([
+          { name: 'Home', path: '/' },
+          { name: 'FAQ', path: '/faq' },
+        ]),
         { '@type': 'FAQPage', mainEntity: FAQS.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
       ],
     });
@@ -953,8 +1146,14 @@ export class FaqPage {
       <div class="wrap narrow">
         <h1>We build for the people who build India</h1>
         <div class="prose">
-          <p>Indian construction runs on WhatsApp. Owners, engineers, dealers and labour contractors already share bills, photos and voice notes there all day. What is missing is a reliable record of it.</p>
-          <p>OCTO turns that everyday WhatsApp traffic into a clean site ledger: cash with each engineer, every payment, every delivery confirmed by the dealer, labour and progress — without asking anyone on site to learn a new app.</p>
+          <p>
+            Indian construction runs on WhatsApp. Owners, engineers, dealers and labour contractors already share bills, photos and voice notes there all day.
+            What is missing is a reliable record of it.
+          </p>
+          <p>
+            OCTO turns that everyday WhatsApp traffic into a clean site ledger: cash with each engineer, every payment, every delivery confirmed by the dealer,
+            labour and progress — without asking anyone on site to learn a new app.
+          </p>
           <h2>What we believe</h2>
           <ul>
             <li><b>Meet people where they are.</b> If a supervisor has to change how they work, the data stops coming.</li>
@@ -963,7 +1162,9 @@ export class FaqPage {
             <li><b>Answers over reports.</b> An owner should be able to ask “Rakesh ka kitna baaki?” and get the answer.</li>
           </ul>
         </div>
-        <div class="ctas" style="margin-top:26px"><a class="btn btn-lg" routerLink="/contact">Talk to us</a><a class="btn btn-lg btn-ghost" routerLink="/features">See features</a></div>
+        <div class="ctas" style="margin-top:26px">
+          <a class="btn btn-lg" routerLink="/contact">Talk to us</a><a class="btn btn-lg btn-ghost" routerLink="/features">See features</a>
+        </div>
       </div>
     </section>
   `,
@@ -975,7 +1176,12 @@ export class AboutPage {
       title: 'About OCTO – WhatsApp-first Site Ledger for Indian Construction',
       description: 'OCTO turns everyday WhatsApp messages on construction sites into a reliable ledger of cash, payments, material, labour and progress.',
       path: '/about',
-      jsonLd: [seo.breadcrumbs([{ name: 'Home', path: '/' }, { name: 'About', path: '/about' }])],
+      jsonLd: [
+        seo.breadcrumbs([
+          { name: 'Home', path: '/' },
+          { name: 'About', path: '/about' },
+        ]),
+      ],
     });
   }
 }
@@ -1003,28 +1209,42 @@ export class AboutPage {
           </div>
           <div class="card">
             @if (done()) {
-              <div class="ok" role="status"><b>Thank you, {{ name || 'ji' }}!</b><br />We’ve got your details and will reach you on WhatsApp or a call shortly.</div>
+              <div class="ok" role="status">
+                <b>Thank you, {{ name || 'ji' }}!</b><br />We’ve got your details and will reach you on WhatsApp or a call shortly.
+              </div>
             } @else {
               <form class="form" (ngSubmit)="submit()" #f="ngForm">
                 <div class="row">
                   <label>Your name<input name="name" [(ngModel)]="name" required autocomplete="name" /></label>
-                  <label>Mobile (WhatsApp)<input name="phone" [(ngModel)]="phone" required inputmode="numeric" autocomplete="tel" placeholder="98765 43210" /></label>
+                  <label
+                    >Mobile (WhatsApp)<input name="phone" [(ngModel)]="phone" required inputmode="numeric" autocomplete="tel" placeholder="98765 43210"
+                  /></label>
                 </div>
                 <div class="row">
                   <label>Company<input name="company" [(ngModel)]="company" autocomplete="organization" /></label>
                   <label>City<input name="city" [(ngModel)]="city" autocomplete="address-level2" /></label>
                 </div>
                 <div class="row">
-                  <label>Number of sites
+                  <label
+                    >Number of sites
                     <select name="sites" [(ngModel)]="sites">
                       <option value="">Select</option>
-                      <option>1–2</option><option>3–5</option><option>6–10</option><option>10+</option>
+                      <option>1–2</option>
+                      <option>3–5</option>
+                      <option>6–10</option>
+                      <option>10+</option>
                     </select>
                   </label>
-                  <label>You are
+                  <label
+                    >You are
                     <select name="role" [(ngModel)]="role">
                       <option value="">Select</option>
-                      <option>Builder / Owner</option><option>Contractor</option><option>Site engineer</option><option>Subcontractor</option><option>Material dealer</option><option>Other</option>
+                      <option>Builder / Owner</option>
+                      <option>Contractor</option>
+                      <option>Site engineer</option>
+                      <option>Subcontractor</option>
+                      <option>Material dealer</option>
+                      <option>Other</option>
                     </select>
                   </label>
                 </div>
@@ -1034,7 +1254,9 @@ export class AboutPage {
                   <p class="err" role="alert">{{ error() }}</p>
                 }
                 <button class="btn btn-lg" [disabled]="busy()">{{ busy() ? 'Sending…' : 'Request my demo' }}</button>
-                <p class="muted" style="font-size:.85rem;margin:0">By submitting, you agree to be contacted on WhatsApp or phone. See our <a routerLink="/privacy">privacy policy</a>.</p>
+                <p class="muted" style="font-size:.85rem;margin:0">
+                  By submitting, you agree to be contacted on WhatsApp or phone. See our <a routerLink="/privacy">privacy policy</a>.
+                </p>
               </form>
             }
           </div>
@@ -1065,7 +1287,12 @@ export class ContactPage {
       title: 'Book a Free Demo – OCTO Site Ledger on WhatsApp',
       description: 'Book a free 20-minute demo of OCTO with your own construction sites. Track site cash, UPI, material and labour on WhatsApp.',
       path: '/contact',
-      jsonLd: [seo.breadcrumbs([{ name: 'Home', path: '/' }, { name: 'Contact', path: '/contact' }])],
+      jsonLd: [
+        seo.breadcrumbs([
+          { name: 'Home', path: '/' },
+          { name: 'Contact', path: '/contact' },
+        ]),
+      ],
     });
   }
 
@@ -1110,7 +1337,9 @@ export class ContactPage {
   template: `
     <section>
       <div class="wrap narrow prose">
-        <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">{{ doc().title }}</span></nav>
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a routerLink="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">{{ doc().title }}</span>
+        </nav>
         <h1>{{ doc().title }}</h1>
         <p class="meta-line">Last updated: {{ doc().updated }}</p>
         @for (s of doc().sections; track s.h) {
@@ -1140,7 +1369,12 @@ const LEGAL = {
     updated: '12 December 2026',
     description: 'How OCTO collects, uses and protects information sent on WhatsApp and through this website.',
     sections: [
-      { h: 'Who we are', p: ['OCTO is a WhatsApp-based bookkeeping assistant for construction contractors. Site owners, site engineers, material dealers and subcontractors message OCTO to record site expenses, cash advances, UPI payments, material deliveries, attendance and work progress.'] },
+      {
+        h: 'Who we are',
+        p: [
+          'OCTO is a WhatsApp-based bookkeeping assistant for construction contractors. Site owners, site engineers, material dealers and subcontractors message OCTO to record site expenses, cash advances, UPI payments, material deliveries, attendance and work progress.',
+        ],
+      },
       {
         h: 'Information we collect',
         p: [
@@ -1157,10 +1391,31 @@ const LEGAL = {
           'Messages and photos may be processed by AI service providers solely to interpret them. We do not use your data for advertising and we do not sell it.',
         ],
       },
-      { h: 'Who can see your data', p: ['Records belong to the company you work with. The company owner can see the ledger, payments, deliveries and alerts for their company. Supervisors see their own sites and balances. Dealers and subcontractors see only their own deliveries, work and statements.', 'Messages are delivered through Meta’s WhatsApp Business Platform, which is subject to Meta’s own terms and privacy policy.'] },
-      { h: 'Cookies and storage', p: ['The public website does not use advertising or tracking cookies. Signed-in areas (dashboard and console) keep a login token in your browser’s local storage to keep you signed in.'] },
-      { h: 'Storage and retention', p: ['Data is stored in secured cloud databases. Financial records are kept while the company uses OCTO and as long as needed for accounting purposes, unless deletion is requested.'] },
-      { h: 'Your choices', p: ['You can stop using OCTO at any time by not messaging it. To access, correct or delete your data, contact us through the contact page or on WhatsApp.'] },
+      {
+        h: 'Who can see your data',
+        p: [
+          'Records belong to the company you work with. The company owner can see the ledger, payments, deliveries and alerts for their company. Supervisors see their own sites and balances. Dealers and subcontractors see only their own deliveries, work and statements.',
+          'Messages are delivered through Meta’s WhatsApp Business Platform, which is subject to Meta’s own terms and privacy policy.',
+        ],
+      },
+      {
+        h: 'Cookies and storage',
+        p: [
+          'The public website does not use advertising or tracking cookies. Signed-in areas (dashboard and console) keep a login token in your browser’s local storage to keep you signed in.',
+        ],
+      },
+      {
+        h: 'Storage and retention',
+        p: [
+          'Data is stored in secured cloud databases. Financial records are kept while the company uses OCTO and as long as needed for accounting purposes, unless deletion is requested.',
+        ],
+      },
+      {
+        h: 'Your choices',
+        p: [
+          'You can stop using OCTO at any time by not messaging it. To access, correct or delete your data, contact us through the contact page or on WhatsApp.',
+        ],
+      },
     ],
   },
   terms: {
@@ -1168,11 +1423,29 @@ const LEGAL = {
     updated: '12 December 2026',
     description: 'The terms for using OCTO, the WhatsApp-first site ledger for construction businesses.',
     sections: [
-      { h: 'The service', p: ['OCTO helps construction businesses record site expenses, payments, material deliveries, labour and progress from WhatsApp messages, and produces summaries, statements and bills from those records.'] },
-      { h: 'Your account and your team', p: ['The company owner decides who is added to OCTO and is responsible for having the consent of the people they add. Each user is responsible for the accuracy of what they send.'] },
-      { h: 'Records and reports', p: ['OCTO interprets messages automatically and may occasionally misread them. Entries can be corrected or undone. Summaries, RA bills and statements are aids for your business; please review them before relying on them for payments, tax or contractual purposes.'] },
+      {
+        h: 'The service',
+        p: [
+          'OCTO helps construction businesses record site expenses, payments, material deliveries, labour and progress from WhatsApp messages, and produces summaries, statements and bills from those records.',
+        ],
+      },
+      {
+        h: 'Your account and your team',
+        p: [
+          'The company owner decides who is added to OCTO and is responsible for having the consent of the people they add. Each user is responsible for the accuracy of what they send.',
+        ],
+      },
+      {
+        h: 'Records and reports',
+        p: [
+          'OCTO interprets messages automatically and may occasionally misread them. Entries can be corrected or undone. Summaries, RA bills and statements are aids for your business; please review them before relying on them for payments, tax or contractual purposes.',
+        ],
+      },
       { h: 'Acceptable use', p: ['Do not use OCTO to send unlawful content, to impersonate others, or to attempt to access another company’s data.'] },
-      { h: 'Third-party services', p: ['OCTO relies on Meta’s WhatsApp Business Platform, cloud hosting and AI service providers. Their availability and terms also apply.'] },
+      {
+        h: 'Third-party services',
+        p: ['OCTO relies on Meta’s WhatsApp Business Platform, cloud hosting and AI service providers. Their availability and terms also apply.'],
+      },
       { h: 'Changes', p: ['We may update these terms as the service evolves. The date at the top shows the latest version.'] },
     ],
   },
@@ -1216,7 +1489,10 @@ export class BlogIndexPage {
       description: 'Guides for Indian builders and contractors on tracking site expenses, RA bills, dealer accounts and labour.',
       path: '/blog',
       jsonLd: [
-        seo.breadcrumbs([{ name: 'Home', path: '/' }, { name: 'Blog', path: '/blog' }]),
+        seo.breadcrumbs([
+          { name: 'Home', path: '/' },
+          { name: 'Blog', path: '/blog' },
+        ]),
         { '@type': 'Blog', name: 'The OCTO blog', blogPost: POSTS.map((p) => ({ '@type': 'BlogPosting', headline: p.title, datePublished: p.date })) },
       ],
     });
@@ -1233,14 +1509,18 @@ export class BlogIndexPage {
           <div class="wrap narrow">
             <nav class="crumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a><span aria-hidden="true">/</span><a routerLink="/blog">Blog</a></nav>
             <h1 style="font-size:clamp(1.8rem,4vw,2.7rem)">{{ p.title }}</h1>
-            <p class="meta-line">By the OCTO team · <time [attr.datetime]="p.date">{{ dateText(p.date) }}</time> · {{ p.readMins }} min read</p>
+            <p class="meta-line">
+              By the OCTO team · <time [attr.datetime]="p.date">{{ dateText(p.date) }}</time> · {{ p.readMins }} min read
+            </p>
             <div class="tags">
               @for (t of p.tags; track t) {
                 <span class="tag">{{ t }}</span>
               }
             </div>
             <div class="prose" style="margin-top:26px">
-              <p><b>{{ p.description }}</b></p>
+              <p>
+                <b>{{ p.description }}</b>
+              </p>
               @for (s of p.sections; track s.h) {
                 <h2>{{ s.h }}</h2>
                 @for (x of s.p; track x) {
@@ -1261,7 +1541,9 @@ export class BlogIndexPage {
               <div class="ctas" style="justify-content:center"><a class="btn" routerLink="/contact">Book a free demo</a></div>
             </div>
             @if (next(); as n) {
-              <p style="margin-top:30px">Next: <a class="more" [routerLink]="['/blog', n.slug]">{{ n.title }}</a></p>
+              <p style="margin-top:30px">
+                Next: <a class="more" [routerLink]="['/blog', n.slug]">{{ n.title }}</a>
+              </p>
             }
           </div>
         </section>
@@ -1287,7 +1569,11 @@ export class BlogPostPage implements OnInit {
       type: 'article',
       published: p.date,
       jsonLd: [
-        this.seo.breadcrumbs([{ name: 'Home', path: '/' }, { name: 'Blog', path: '/blog' }, { name: p.title, path }]),
+        this.seo.breadcrumbs([
+          { name: 'Home', path: '/' },
+          { name: 'Blog', path: '/blog' },
+          { name: p.title, path },
+        ]),
         {
           '@type': 'BlogPosting',
           headline: p.title,

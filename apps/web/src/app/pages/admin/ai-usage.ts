@@ -3,8 +3,15 @@ import { JsonPipe } from '@angular/common';
 import { Icon } from '../../ui/icon';
 import { downloadCsv } from '../../ui/ui.service';
 import { AdminApi, ago, Bars, compactInr } from './biz';
-import type { AiCallDetail as CallDetail, AiCallPage as Page, AiCallRow as CallRow, AiCost as Cost, AiSums as Sums, AiTokenUsage as Usage, AiUsageSummary as Summary } from '@octo/shared';
-
+import type {
+  AiCallDetail as CallDetail,
+  AiCallPage as Page,
+  AiCallRow as CallRow,
+  AiCost as Cost,
+  AiSums as Sums,
+  AiTokenUsage as Usage,
+  AiUsageSummary as Summary,
+} from '@octo/shared';
 
 const KIND: Record<string, string> = { voice: 'Voice note', image: 'Photo', text: 'Text' };
 const PURPOSE: Record<string, string> = {
@@ -62,11 +69,15 @@ const PROVIDER: Record<string, string> = { gemini: 'Gemini', gateway: 'Text gate
           <div class="o-card o-kpi">
             <span class="label"><octo-icon name="cpu" [size]="16" /> Tokens</span>
             <span class="value">{{ compact(s.period.totalTokens) }}</span>
-            <span class="foot">{{ compact(s.period.inputTokens) }} in · {{ compact(s.period.outputTokens) }} out · {{ compact(s.period.thinkingTokens) }} thinking</span>
+            <span class="foot"
+              >{{ compact(s.period.inputTokens) }} in · {{ compact(s.period.outputTokens) }} out · {{ compact(s.period.thinkingTokens) }} thinking</span
+            >
           </div>
           <div class="o-card o-kpi">
             <span class="label"><octo-icon name="alert" [size]="16" /> Failed calls</span>
-            <span class="value" [class.warn]="s.period.errors > 0">{{ s.period.errors }}<small> / {{ n(s.period.calls) }}</small></span>
+            <span class="value" [class.warn]="s.period.errors > 0"
+              >{{ s.period.errors }}<small> / {{ n(s.period.calls) }}</small></span
+            >
             <span class="foot">{{ pct(s.period.errors, s.period.calls) }} · avg {{ secs(s.period.avgLatencyMs) }} per call</span>
           </div>
         </div>
@@ -74,39 +85,72 @@ const PROVIDER: Record<string, string> = { gemini: 'Gemini', gateway: 'Text gate
         @if (s.period.unpriced) {
           <div class="o-card note">
             <octo-icon name="alert" [size]="18" />
-            <p><b>{{ n(s.period.unpriced) }} calls show ₹0</b> because the text gateway has no price set. Add <code>LLM_PRICE_GATEWAY_INPUT_PER_M</code> and <code>LLM_PRICE_GATEWAY_OUTPUT_PER_M</code> (USD per million tokens) to the server's .env and restart. Old calls keep ₹0; new ones are priced.</p>
+            <p>
+              <b>{{ n(s.period.unpriced) }} calls show ₹0</b> because the text gateway has no price set. Add <code>LLM_PRICE_GATEWAY_INPUT_PER_M</code> and
+              <code>LLM_PRICE_GATEWAY_OUTPUT_PER_M</code> (USD per million tokens) to the server's .env and restart. Old calls keep ₹0; new ones are priced.
+            </p>
           </div>
         }
 
         <section class="o-card">
-          <div class="o-card-head"><octo-icon name="activity" [size]="17" /><h3>Spend per day</h3><span class="o-sub">{{ rangeLabel() }}, in ₹</span></div>
+          <div class="o-card-head">
+            <octo-icon name="activity" [size]="17" />
+            <h3>Spend per day</h3>
+            <span class="o-sub">{{ rangeLabel() }}, in ₹</span>
+          </div>
           <div class="o-card-body">
             @if (s.period.calls) {
               <octo-bars [labels]="dayLabels()" [series]="[{ name: 'Spend ₹', color: '#6366f1', values: dayValues() }]" [height]="160" [sparse]="true" />
             } @else {
-              <div class="o-empty sm"><octo-icon name="cpu" [size]="22" /><p>No AI calls in this period.</p></div>
+              <div class="o-empty sm">
+                <octo-icon name="cpu" [size]="22" />
+                <p>No AI calls in this period.</p>
+              </div>
             }
           </div>
         </section>
 
         <div class="o-grid two">
           <section class="o-card">
-            <div class="o-card-head"><octo-icon name="cpu" [size]="17" /><h3>By model</h3></div>
+            <div class="o-card-head">
+              <octo-icon name="cpu" [size]="17" />
+              <h3>By model</h3>
+            </div>
             <div class="o-table-wrap">
               <table class="o-table">
-                <thead><tr><th>Model</th><th class="num">Calls</th><th class="num">Tokens</th><th class="num">Thinking</th><th class="num">Per call</th><th class="num">Cost</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th class="num">Calls</th>
+                    <th class="num">Tokens</th>
+                    <th class="num">Thinking</th>
+                    <th class="num">Per call</th>
+                    <th class="num">Cost</th>
+                  </tr>
+                </thead>
                 <tbody>
                   @for (m of s.byModel; track m.model + m.provider) {
                     <tr>
-                      <td><b>{{ provider(m.provider) }}</b><span class="sub">{{ m.model }}</span></td>
-                      <td class="num">{{ n(m.calls) }}@if (m.errors) {<span class="sub bad">{{ m.errors }} failed</span>}</td>
+                      <td>
+                        <b>{{ provider(m.provider) }}</b><span class="sub">{{ m.model }}</span>
+                      </td>
+                      <td class="num">
+                        {{ n(m.calls) }}
+                        @if (m.errors) {
+                          <span class="sub bad">{{ m.errors }} failed</span>
+                        }
+                      </td>
                       <td class="num">{{ compact(m.totalTokens) }}</td>
                       <td class="num">{{ compact(m.thinkingTokens) }}</td>
                       <td class="num">{{ inr(m.perCallUsd * usdInr()) }}</td>
-                      <td class="num"><b>{{ inr(m.costInr) }}</b><span class="sub">{{ usd(m.costUsd) }}</span></td>
+                      <td class="num">
+                        <b>{{ inr(m.costInr) }}</b><span class="sub">{{ usd(m.costUsd) }}</span>
+                      </td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="6" class="o-muted">No calls yet.</td></tr>
+                    <tr>
+                      <td colspan="6" class="o-muted">No calls yet.</td>
+                    </tr>
                   }
                 </tbody>
               </table>
@@ -114,22 +158,40 @@ const PROVIDER: Record<string, string> = { gemini: 'Gemini', gateway: 'Text gate
           </section>
 
           <section class="o-card">
-            <div class="o-card-head"><octo-icon name="filter" [size]="17" /><h3>By kind of message</h3></div>
+            <div class="o-card-head">
+              <octo-icon name="filter" [size]="17" />
+              <h3>By kind of message</h3>
+            </div>
             <div class="o-table-wrap">
               <table class="o-table">
-                <thead><tr><th>Kind</th><th class="num">Calls</th><th class="num">Audio tokens</th><th class="num">Per call</th><th class="num">Cost</th><th class="num">Share</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>Kind</th>
+                    <th class="num">Calls</th>
+                    <th class="num">Audio tokens</th>
+                    <th class="num">Per call</th>
+                    <th class="num">Cost</th>
+                    <th class="num">Share</th>
+                  </tr>
+                </thead>
                 <tbody>
                   @for (k of s.byKind; track k.kind) {
                     <tr>
-                      <td><b>{{ kind(k.kind) }}</b></td>
+                      <td>
+                        <b>{{ kind(k.kind) }}</b>
+                      </td>
                       <td class="num">{{ n(k.calls) }}</td>
                       <td class="num">{{ compact(k.audioTokens) }}</td>
                       <td class="num">{{ inr(k.perCallUsd * usdInr()) }}</td>
-                      <td class="num"><b>{{ inr(k.costInr) }}</b></td>
+                      <td class="num">
+                        <b>{{ inr(k.costInr) }}</b>
+                      </td>
                       <td class="num">{{ pct(k.costUsd, s.period.costUsd) }}</td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="6" class="o-muted">No calls yet.</td></tr>
+                    <tr>
+                      <td colspan="6" class="o-muted">No calls yet.</td>
+                    </tr>
                   }
                 </tbody>
               </table>
@@ -137,21 +199,38 @@ const PROVIDER: Record<string, string> = { gemini: 'Gemini', gateway: 'Text gate
           </section>
 
           <section class="o-card">
-            <div class="o-card-head"><octo-icon name="building" [size]="17" /><h3>By customer</h3></div>
+            <div class="o-card-head">
+              <octo-icon name="building" [size]="17" />
+              <h3>By customer</h3>
+            </div>
             <div class="o-table-wrap">
               <table class="o-table">
-                <thead><tr><th>Company</th><th class="num">Calls</th><th class="num">Tokens</th><th class="num">Cost</th><th class="num">Share</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>Company</th>
+                    <th class="num">Calls</th>
+                    <th class="num">Tokens</th>
+                    <th class="num">Cost</th>
+                    <th class="num">Share</th>
+                  </tr>
+                </thead>
                 <tbody>
                   @for (c of s.byCompany; track c.companyId) {
                     <tr class="click" (click)="filterCompany(c.companyId, c.company)">
-                      <td><b>{{ c.company }}</b></td>
+                      <td>
+                        <b>{{ c.company }}</b>
+                      </td>
                       <td class="num">{{ n(c.calls) }}</td>
                       <td class="num">{{ compact(c.totalTokens) }}</td>
-                      <td class="num"><b>{{ inr(c.costInr) }}</b></td>
+                      <td class="num">
+                        <b>{{ inr(c.costInr) }}</b>
+                      </td>
                       <td class="num">{{ pct(c.costUsd, s.period.costUsd) }}</td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="5" class="o-muted">No calls yet.</td></tr>
+                    <tr>
+                      <td colspan="5" class="o-muted">No calls yet.</td>
+                    </tr>
                   }
                 </tbody>
               </table>
@@ -159,20 +238,34 @@ const PROVIDER: Record<string, string> = { gemini: 'Gemini', gateway: 'Text gate
           </section>
 
           <section class="o-card">
-            <div class="o-card-head"><octo-icon name="chat" [size]="17" /><h3>By purpose</h3></div>
+            <div class="o-card-head">
+              <octo-icon name="chat" [size]="17" />
+              <h3>By purpose</h3>
+            </div>
             <div class="o-table-wrap">
               <table class="o-table">
-                <thead><tr><th>Purpose</th><th class="num">Calls</th><th class="num">Tokens</th><th class="num">Cost</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>Purpose</th>
+                    <th class="num">Calls</th>
+                    <th class="num">Tokens</th>
+                    <th class="num">Cost</th>
+                  </tr>
+                </thead>
                 <tbody>
                   @for (p of s.byPurpose; track p.purpose) {
                     <tr>
                       <td>{{ purpose(p.purpose) }}</td>
                       <td class="num">{{ n(p.calls) }}</td>
                       <td class="num">{{ compact(p.totalTokens) }}</td>
-                      <td class="num"><b>{{ inr(p.costInr) }}</b></td>
+                      <td class="num">
+                        <b>{{ inr(p.costInr) }}</b>
+                      </td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="4" class="o-muted">No calls yet.</td></tr>
+                    <tr>
+                      <td colspan="4" class="o-muted">No calls yet.</td>
+                    </tr>
                   }
                 </tbody>
               </table>
@@ -181,23 +274,45 @@ const PROVIDER: Record<string, string> = { gemini: 'Gemini', gateway: 'Text gate
         </div>
 
         <section class="o-card">
-          <div class="o-card-head"><octo-icon name="rupee" [size]="17" /><h3>Most expensive calls</h3><span class="o-sub">{{ rangeLabel() }}</span></div>
+          <div class="o-card-head">
+            <octo-icon name="rupee" [size]="17" />
+            <h3>Most expensive calls</h3>
+            <span class="o-sub">{{ rangeLabel() }}</span>
+          </div>
           <div class="o-table-wrap">
             <table class="o-table">
-              <thead><tr><th>When</th><th>Company</th><th>Kind</th><th>Model</th><th class="num">Tokens</th><th class="num">Thinking</th><th class="num">Cost</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Company</th>
+                  <th>Kind</th>
+                  <th>Model</th>
+                  <th class="num">Tokens</th>
+                  <th class="num">Thinking</th>
+                  <th class="num">Cost</th>
+                </tr>
+              </thead>
               <tbody>
                 @for (c of s.top; track c._id) {
                   <tr class="click" (click)="open(c._id)">
                     <td class="nowrap">{{ when(c.createdAt) }}</td>
-                    <td>{{ c.company ?? '–' }}<span class="sub">{{ c.who.phone ? '+' + c.who.phone : '' }}</span></td>
+                    <td>
+                      {{ c.company ?? '–' }}<span class="sub">{{ c.who.phone ? '+' + c.who.phone : '' }}</span>
+                    </td>
                     <td>{{ kind(c.inputKind) }}</td>
-                    <td>{{ provider(c.provider) }}<span class="sub">{{ c.model }}</span></td>
+                    <td>
+                      {{ provider(c.provider) }}<span class="sub">{{ c.model }}</span>
+                    </td>
                     <td class="num">{{ n(c.usage?.totalTokens ?? 0) }}</td>
                     <td class="num">{{ n(c.usage?.thinkingTokens ?? 0) }}</td>
-                    <td class="num"><b>{{ inr(c.cost?.totalInr ?? 0) }}</b></td>
+                    <td class="num">
+                      <b>{{ inr(c.cost?.totalInr ?? 0) }}</b>
+                    </td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="7" class="o-muted">No calls yet.</td></tr>
+                  <tr>
+                    <td colspan="7" class="o-muted">No calls yet.</td>
+                  </tr>
                 }
               </tbody>
             </table>
@@ -209,7 +324,8 @@ const PROVIDER: Record<string, string> = { gemini: 'Gemini', gateway: 'Text gate
 
       <section class="o-card">
         <div class="o-card-head">
-          <octo-icon name="database" [size]="17" /><h3>All calls</h3>
+          <octo-icon name="database" [size]="17" />
+          <h3>All calls</h3>
           <span class="o-sub">{{ calls()?.total ?? 0 }} in {{ rangeLabel() }}</span>
           <div class="o-right">
             @if (company(); as co) {
@@ -231,26 +347,58 @@ const PROVIDER: Record<string, string> = { gemini: 'Gemini', gateway: 'Text gate
         </div>
         <div class="o-table-wrap">
           <table class="o-table">
-            <thead><tr><th>When</th><th>Company</th><th>Kind</th><th>Model</th><th>Status</th><th class="num">In</th><th class="num">Out</th><th class="num">Thinking</th><th class="num">Time</th><th class="num">Cost</th></tr></thead>
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Company</th>
+                <th>Kind</th>
+                <th>Model</th>
+                <th>Status</th>
+                <th class="num">In</th>
+                <th class="num">Out</th>
+                <th class="num">Thinking</th>
+                <th class="num">Time</th>
+                <th class="num">Cost</th>
+              </tr>
+            </thead>
             <tbody>
               @for (c of calls()?.items ?? []; track c._id) {
                 <tr class="click" (click)="open(c._id)">
                   <td class="nowrap">{{ when(c.createdAt) }}</td>
-                  <td>{{ c.company ?? '–' }}<span class="sub">{{ purpose(c.purpose) }}</span></td>
-                  <td>{{ kind(c.inputKind) }}</td>
-                  <td>{{ provider(c.provider) }}<span class="sub">{{ c.model }}</span></td>
                   <td>
-                    @if (c.status === 'ok') {<span class="o-badge success">OK</span>} @else {<span class="o-badge danger">Failed</span>}
-                    @if (c.attempt > 1) {<span class="sub">fallback #{{ c.attempt }}</span>}
+                    {{ c.company ?? '–' }}<span class="sub">{{ purpose(c.purpose) }}</span>
+                  </td>
+                  <td>{{ kind(c.inputKind) }}</td>
+                  <td>
+                    {{ provider(c.provider) }}<span class="sub">{{ c.model }}</span>
+                  </td>
+                  <td>
+                    @if (c.status === 'ok') {
+                      <span class="o-badge success">OK</span>
+                    } @else {
+                      <span class="o-badge danger">Failed</span>
+                    }
+                    @if (c.attempt > 1) {
+                      <span class="sub">fallback #{{ c.attempt }}</span>
+                    }
                   </td>
                   <td class="num">{{ n(c.usage?.inputTokens ?? 0) }}</td>
                   <td class="num">{{ n(c.usage?.outputTokens ?? 0) }}</td>
                   <td class="num">{{ n(c.usage?.thinkingTokens ?? 0) }}</td>
                   <td class="num">{{ secs(c.latencyMs) }}</td>
-                  <td class="num"><b>{{ inr(c.cost?.totalInr ?? 0) }}</b></td>
+                  <td class="num">
+                    <b>{{ inr(c.cost?.totalInr ?? 0) }}</b>
+                  </td>
                 </tr>
               } @empty {
-                <tr><td colspan="10"><div class="o-empty"><octo-icon name="cpu" [size]="26" /><b>No calls</b><p>Calls appear here as soon as a message is read by an AI model.</p></div></td></tr>
+                <tr>
+                  <td colspan="10">
+                    <div class="o-empty">
+                      <octo-icon name="cpu" [size]="26" /><b>No calls</b>
+                      <p>Calls appear here as soon as a message is read by an AI model.</p>
+                    </div>
+                  </td>
+                </tr>
               }
             </tbody>
           </table>
@@ -274,38 +422,88 @@ const PROVIDER: Record<string, string> = { gemini: 'Gemini', gateway: 'Text gate
             <h3>{{ kind(d.inputKind) }} · {{ provider(d.provider) }}</h3>
             <button class="o-btn sm icon" (click)="detail.set(null)" aria-label="Close"><octo-icon name="x" [size]="16" /></button>
           </div>
-          <p>{{ when(d.createdAt) }} · {{ d.model }} · {{ secs(d.latencyMs) }}@if (d.attempt > 1) { · fallback #{{ d.attempt }}}</p>
+          <p>
+            {{ when(d.createdAt) }} · {{ d.model }} · {{ secs(d.latencyMs) }}
+            @if (d.attempt > 1) {
+              · fallback #{{ d.attempt }}
+            }
+          </p>
           @if (d.status === 'error') {
             <div class="o-badge danger err">Failed{{ d.httpStatus ? ' (HTTP ' + d.httpStatus + ')' : '' }}: {{ d.error }}</div>
           }
 
           <div class="facts">
-            <div><span>Company</span><b>{{ d.company ?? '–' }}</b></div>
-            <div><span>Site</span><b>{{ d.site ?? '–' }}</b></div>
-            <div><span>From</span><b>{{ d.who.phone ? '+' + d.who.phone : '–' }} {{ d.who.role ? '(' + role(d.who.role) + ')' : '' }}</b></div>
-            <div><span>Purpose</span><b>{{ purpose(d.purpose) }}</b></div>
-            @if (d.hint) {<div class="wide"><span>Asked for</span><b>{{ d.hint }}</b></div>}
+            <div>
+              <span>Company</span><b>{{ d.company ?? '–' }}</b>
+            </div>
+            <div>
+              <span>Site</span><b>{{ d.site ?? '–' }}</b>
+            </div>
+            <div>
+              <span>From</span><b>{{ d.who.phone ? '+' + d.who.phone : '–' }} {{ d.who.role ? '(' + role(d.who.role) + ')' : '' }}</b>
+            </div>
+            <div>
+              <span>Purpose</span><b>{{ purpose(d.purpose) }}</b>
+            </div>
+            @if (d.hint) {
+              <div class="wide">
+                <span>Asked for</span><b>{{ d.hint }}</b>
+              </div>
+            }
           </div>
 
           @if (d.usage; as u) {
             <div class="facts">
-              <div><span>Input tokens</span><b>{{ n(u.inputTokens) }}</b><small>text {{ n(u.inputByType.text) }} · audio {{ n(u.inputByType.audio) }} · image {{ n(u.inputByType.image) }}@if (u.cachedTokens) { · cached {{ n(u.cachedTokens) }}}</small></div>
-              <div><span>Output tokens</span><b>{{ n(u.outputTokens) }}</b></div>
-              <div><span>Thinking tokens</span><b>{{ n(u.thinkingTokens) }}</b><small>billed as output</small></div>
-              <div><span>Total tokens</span><b>{{ n(u.totalTokens) }}</b></div>
+              <div>
+                <span>Input tokens</span><b>{{ n(u.inputTokens) }}</b
+                ><small
+                  >text {{ n(u.inputByType.text) }} · audio {{ n(u.inputByType.audio) }} · image {{ n(u.inputByType.image) }}
+                  @if (u.cachedTokens) {
+                    · cached {{ n(u.cachedTokens) }}
+                  }
+                </small>
+              </div>
+              <div>
+                <span>Output tokens</span><b>{{ n(u.outputTokens) }}</b>
+              </div>
+              <div>
+                <span>Thinking tokens</span><b>{{ n(u.thinkingTokens) }}</b
+                ><small>billed as output</small>
+              </div>
+              <div>
+                <span>Total tokens</span><b>{{ n(u.totalTokens) }}</b>
+              </div>
             </div>
           }
           @if (d.cost; as c) {
             <div class="facts">
-              <div><span>Input cost</span><b>{{ usd(c.input) }}</b></div>
-              <div><span>Output cost</span><b>{{ usd(c.output) }}</b></div>
-              <div><span>Total</span><b>{{ usd(c.total) }} · {{ inr(c.totalInr) }}</b></div>
-              <div><span>Prices used</span><small>in \${{ c.rates.inputPerM }} · audio \${{ c.rates.audioInputPerM }} · out \${{ c.rates.outputPerM }} per million · \$1 = ₹{{ c.rates.usdInr }}</small></div>
+              <div>
+                <span>Input cost</span><b>{{ usd(c.input) }}</b>
+              </div>
+              <div>
+                <span>Output cost</span><b>{{ usd(c.output) }}</b>
+              </div>
+              <div>
+                <span>Total</span><b>{{ usd(c.total) }} · {{ inr(c.totalInr) }}</b>
+              </div>
+              <div>
+                <span>Prices used</span
+                ><small
+                  >in \${{ c.rates.inputPerM }} · audio \${{ c.rates.audioInputPerM }} · out \${{ c.rates.outputPerM }} per million · $1 = ₹{{
+                    c.rates.usdInr
+                  }}</small
+                >
+              </div>
             </div>
           }
 
           @if (d.input.media.length) {
-            <p class="o-muted small">Attached: @for (m of d.input.media; track $index) {{{ m.kind }} ({{ m.mimeType }}, {{ kb(m.bytes) }}) }</p>
+            <p class="o-muted small">
+              Attached:
+              @for (m of d.input.media; track $index) {
+                {{ m.kind }} ({{ m.mimeType }}, {{ kb(m.bytes) }})
+              }
+            </p>
           }
           <h4>Message to the model</h4>
           <pre>{{ d.input.userPrompt }}</pre>
@@ -317,43 +515,162 @@ const PROVIDER: Record<string, string> = { gemini: 'Gemini', gateway: 'Text gate
           </details>
           <details>
             <summary>Raw request and response</summary>
-            @if (d.raw) {<pre>{{ d.raw | json }}</pre>} @else {<p class="o-muted">Cleared after 180 days.</p>}
+            @if (d.raw) {
+              <pre>{{ d.raw | json }}</pre>
+            } @else {
+              <p class="o-muted">Cleared after 180 days.</p>
+            }
           </details>
         </div>
       </div>
     }
   `,
   styles: `
-    .num { text-align: right; font-variant-numeric: tabular-nums; }
-    .nowrap { white-space: nowrap; }
-    .sub { display: block; color: var(--o-text-3); font-size: 12px; font-weight: 400; }
-    .sub.bad { color: var(--o-danger-ink); }
-    tr.click { cursor: pointer; }
-    .value small { font-size: 15px; color: var(--o-text-3); font-weight: 500; }
-    .value.warn { color: var(--o-warn-ink); }
-    .note { display: flex; gap: 12px; align-items: flex-start; padding: 14px 18px; border-left: 3px solid var(--o-warn-ink); }
-    .note octo-icon { color: var(--o-warn-ink); flex: none; margin-top: 2px; }
-    .note p { margin: 0; font-size: 13.5px; color: var(--o-text-2); }
-    .note code { font-size: 12px; overflow-wrap: anywhere; }
-    .o-card-body { padding: 16px 20px; }
-    .o-select.sm, .o-btn.sm { min-height: 36px; }
-    .pager { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px; flex-wrap: wrap; }
-    .o-modal.call { width: min(860px, 100%); max-height: calc(100dvh - 48px); overflow: auto; gap: 10px; }
-    .call-head { display: flex; align-items: center; gap: 10px; }
-    .call-head h3 { flex: 1; }
-    .err { white-space: normal; display: block; padding: 8px 12px; }
-    .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 10px; padding: 12px; border: 1px solid var(--o-border); border-radius: 12px; }
-    .facts > div { display: grid; gap: 2px; min-width: 0; }
-    .facts .wide { grid-column: 1 / -1; }
-    .facts span { font-size: 11.5px; color: var(--o-text-3); text-transform: uppercase; letter-spacing: .06em; }
-    .facts b { font-size: 14px; overflow-wrap: anywhere; }
-    .facts small { font-size: 12px; color: var(--o-text-3); }
-    h4 { margin: 8px 0 0; font-size: 13px; color: var(--o-text-2); }
-    pre { margin: 0; padding: 12px; border-radius: 10px; background: var(--o-nav-hover); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
-    details summary { cursor: pointer; font-size: 13px; color: var(--o-text-2); padding: 6px 0; }
+    .num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .nowrap {
+      white-space: nowrap;
+    }
+    .sub {
+      display: block;
+      color: var(--o-text-3);
+      font-size: 12px;
+      font-weight: 400;
+    }
+    .sub.bad {
+      color: var(--o-danger-ink);
+    }
+    tr.click {
+      cursor: pointer;
+    }
+    .value small {
+      font-size: 15px;
+      color: var(--o-text-3);
+      font-weight: 500;
+    }
+    .value.warn {
+      color: var(--o-warn-ink);
+    }
+    .note {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      padding: 14px 18px;
+      border-left: 3px solid var(--o-warn-ink);
+    }
+    .note octo-icon {
+      color: var(--o-warn-ink);
+      flex: none;
+      margin-top: 2px;
+    }
+    .note p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--o-text-2);
+    }
+    .note code {
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+    .o-card-body {
+      padding: 16px 20px;
+    }
+    .o-select.sm,
+    .o-btn.sm {
+      min-height: 36px;
+    }
+    .pager {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 12px;
+      flex-wrap: wrap;
+    }
+    .o-modal.call {
+      width: min(860px, 100%);
+      max-height: calc(100dvh - 48px);
+      overflow: auto;
+      gap: 10px;
+    }
+    .call-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .call-head h3 {
+      flex: 1;
+    }
+    .err {
+      white-space: normal;
+      display: block;
+      padding: 8px 12px;
+    }
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+      gap: 10px;
+      padding: 12px;
+      border: 1px solid var(--o-border);
+      border-radius: 12px;
+    }
+    .facts > div {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+    }
+    .facts .wide {
+      grid-column: 1 / -1;
+    }
+    .facts span {
+      font-size: 11.5px;
+      color: var(--o-text-3);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .facts b {
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+    .facts small {
+      font-size: 12px;
+      color: var(--o-text-3);
+    }
+    h4 {
+      margin: 8px 0 0;
+      font-size: 13px;
+      color: var(--o-text-2);
+    }
+    pre {
+      margin: 0;
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--o-nav-hover);
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      max-height: 320px;
+      overflow: auto;
+    }
+    details summary {
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--o-text-2);
+      padding: 6px 0;
+    }
     @media (max-width: 640px) {
-      .o-modal-backdrop:has(.call) { padding: 0; place-items: end stretch; }
-      .o-modal.call { border-radius: 18px 18px 0 0; max-height: 92dvh; padding: 18px; }
+      .o-modal-backdrop:has(.call) {
+        padding: 0;
+        place-items: end stretch;
+      }
+      .o-modal.call {
+        border-radius: 18px 18px 0 0;
+        max-height: 92dvh;
+        padding: 18px;
+      }
     }
   `,
 })
@@ -373,7 +690,8 @@ export class AiUsagePage implements OnInit {
     { id: '90', label: '90 days' },
     { id: 'all', label: 'All time' },
   ];
-  readonly compact = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e4 ? `${(v / 1e3).toFixed(0)}k` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : String(Math.round(v)));
+  readonly compact = (v: number) =>
+    v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e4 ? `${(v / 1e3).toFixed(0)}k` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : String(Math.round(v));
   readonly n = (v: number) => Math.round(v).toLocaleString('en-IN');
   readonly kind = (k: string) => KIND[k] ?? k;
   readonly purpose = (p: string) => PURPOSE[p] ?? p;
@@ -403,7 +721,9 @@ export class AiUsagePage implements OnInit {
     const every = Math.max(1, Math.ceil(s.length / 6));
     const year = s.length > 300;
     return s.map((d, i) =>
-      (s.length - 1 - i) % every === 0 ? new Date(d.day + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(year ? { year: '2-digit' } : {}) }) : '',
+      (s.length - 1 - i) % every === 0
+        ? new Date(d.day + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(year ? { year: '2-digit' } : {}) })
+        : '',
     );
   });
   readonly dayValues = computed(() => this.series().map((d) => Math.round(d.v * 100) / 100));
@@ -497,7 +817,26 @@ export class AiUsagePage implements OnInit {
     }
     downloadCsv(
       `octo-ai-calls-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Time', 'Company', 'Phone', 'Purpose', 'Kind', 'Provider', 'Model', 'Status', 'Attempt', 'Input tokens', 'Audio tokens', 'Output tokens', 'Thinking tokens', 'Total tokens', 'Cost USD', 'Cost INR', 'Latency ms', 'Error'],
+      [
+        'Time',
+        'Company',
+        'Phone',
+        'Purpose',
+        'Kind',
+        'Provider',
+        'Model',
+        'Status',
+        'Attempt',
+        'Input tokens',
+        'Audio tokens',
+        'Output tokens',
+        'Thinking tokens',
+        'Total tokens',
+        'Cost USD',
+        'Cost INR',
+        'Latency ms',
+        'Error',
+      ],
       rows.map((c) => [
         new Date(c.createdAt).toLocaleString('en-IN'),
         c.company ?? '',

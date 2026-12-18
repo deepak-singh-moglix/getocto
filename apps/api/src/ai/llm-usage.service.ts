@@ -63,11 +63,32 @@ export class LlmUsageService {
       this.group(match, '$who.companyId'),
       this.group(match, { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: TZ } }, { _id: 1 }),
       this.calls
-        .find({ ...match, status: 'ok' }, { provider: 1, model: 1, inputKind: 1, purpose: 1, hint: 1, usage: 1, cost: 1, who: 1, createdAt: 1, 'input.text': 1, latencyMs: 1, attempt: 1, status: 1, error: 1 })
+        .find(
+          { ...match, status: 'ok' },
+          {
+            provider: 1,
+            model: 1,
+            inputKind: 1,
+            purpose: 1,
+            hint: 1,
+            usage: 1,
+            cost: 1,
+            who: 1,
+            createdAt: 1,
+            'input.text': 1,
+            latencyMs: 1,
+            attempt: 1,
+            status: 1,
+            error: 1,
+          },
+        )
         .sort({ 'cost.total': -1 })
         .limit(20)
         .lean(),
-      this.calls.findOne({ cost: { $ne: null } }, { cost: 1 }).sort({ createdAt: -1 }).lean(),
+      this.calls
+        .findOne({ cost: { $ne: null } }, { cost: 1 })
+        .sort({ createdAt: -1 })
+        .lean(),
     ]);
 
     const names = await this.companyNames([...byCompany.map((g) => g._id), ...top.map((t) => t.who?.companyId)]);
@@ -137,7 +158,19 @@ export class LlmUsageService {
 
   private async total(match: Record<string, unknown>) {
     const [g] = await this.calls.aggregate([{ $match: match }, { $group: { _id: null, ...SUMS } }]);
-    const zero = { calls: 0, errors: 0, inputTokens: 0, audioTokens: 0, outputTokens: 0, thinkingTokens: 0, totalTokens: 0, costUsd: 0, costInr: 0, unpriced: 0, avgLatencyMs: 0 };
+    const zero = {
+      calls: 0,
+      errors: 0,
+      inputTokens: 0,
+      audioTokens: 0,
+      outputTokens: 0,
+      thinkingTokens: 0,
+      totalTokens: 0,
+      costUsd: 0,
+      costInr: 0,
+      unpriced: 0,
+      avgLatencyMs: 0,
+    };
     const { _id, ...rest } = g ?? { _id: null, ...zero };
     return rest as typeof zero;
   }

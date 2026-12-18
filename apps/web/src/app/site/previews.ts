@@ -27,7 +27,10 @@ export class ChatMock {
   imports: [ChatMock],
   template: `
     <div class="phone" role="img" [attr.aria-label]="label()">
-      <div class="phone-top"><span class="av">OC</span><div>OCTO<small>Site ledger · online</small></div></div>
+      <div class="phone-top">
+        <span class="av">OC</span>
+        <div>OCTO<small>Site ledger · online</small></div>
+      </div>
       <div class="chat"><octo-chat [messages]="messages()" /></div>
     </div>
   `,
@@ -42,7 +45,11 @@ export class PhoneMock {
   selector: 'octo-dash-preview',
   imports: [Icon],
   template: `
-    <div class="frame" role="img" aria-label="OCTO owner dashboard with sample data: spend this month, cash with engineers, dealer dues and sites against budget">
+    <div
+      class="frame"
+      role="img"
+      aria-label="OCTO owner dashboard with sample data: spend this month, cash with engineers, dealer dues and sites against budget"
+    >
       <div class="frame-bar"><i></i><i></i><i></i><span>getocto.in/dash</span></div>
       <div class="dp">
         <div class="dp-head">
@@ -51,7 +58,10 @@ export class PhoneMock {
         </div>
         <div class="dp-kpis">
           @for (k of kpis; track k.l) {
-            <div class="dp-kpi" [class.warn]="k.warn"><small>{{ k.l }}</small><b>{{ k.v }}</b><em>{{ k.s }}</em></div>
+            <div class="dp-kpi" [class.warn]="k.warn">
+              <small>{{ k.l }}</small><b>{{ k.v }}</b
+              ><em>{{ k.s }}</em>
+            </div>
           }
         </div>
         <div class="dp-cols">
@@ -59,8 +69,14 @@ export class PhoneMock {
             <div class="dp-t">Sites against budget</div>
             @for (s of sites; track s.n) {
               <div class="dp-site">
-                <div class="dp-row"><span>{{ s.n }}</span><span>{{ s.spent }} <small>of {{ s.budget }}</small></span></div>
-                <div class="bar"><span [style.width.%]="s.pct > 100 ? 100 : s.pct" [class.amber]="s.pct >= 80 && s.pct < 100" [class.red]="s.pct >= 100"></span></div>
+                <div class="dp-row">
+                  <span>{{ s.n }}</span><span
+                    >{{ s.spent }} <small>of {{ s.budget }}</small></span
+                  >
+                </div>
+                <div class="bar">
+                  <span [style.width.%]="s.pct > 100 ? 100 : s.pct" [class.amber]="s.pct >= 80 && s.pct < 100" [class.red]="s.pct >= 100"></span>
+                </div>
               </div>
             }
           </div>
@@ -69,7 +85,9 @@ export class PhoneMock {
             @for (e of entries; track e.t) {
               <div class="dp-entry">
                 <span class="dp-ic"><octo-icon [name]="e.i" /></span>
-                <div><b>{{ e.t }}</b><small>{{ e.s }}</small></div>
+                <div>
+                  <b>{{ e.t }}</b><small>{{ e.s }}</small>
+                </div>
                 <span class="amt">{{ e.a }}</span>
               </div>
             }
@@ -104,7 +122,10 @@ export class DashPreview {
   imports: [Icon],
   template: `
     <div class="ap" role="img" aria-label="Example alert: a bill photo that matches one sent earlier">
-      <div class="ap-head"><span class="ap-ic"><octo-icon name="alert" /></span><div><b>Bill photo sent before</b><small>Sector 57 · Ramesh (supervisor)</small></div></div>
+      <div class="ap-head">
+        <span class="ap-ic"><octo-icon name="alert" /></span>
+        <div><b>Bill photo sent before</b><small>Sector 57 · Ramesh (supervisor)</small></div>
+      </div>
       <div class="ap-imgs">
         <div><span>Today</span><b>₹3,800</b></div>
         <div><span>3 Dec</span><b>₹3,800</b></div>
@@ -121,9 +142,17 @@ export class AlertPreview {}
   selector: 'octo-hafta-preview',
   template: `
     <div class="hp" role="img" aria-label="Example weekly wage sheet for a site">
-      <div class="hp-head"><div><b>Hafta · Jhatikara</b><small>7–13 Dec · pay day Saturday</small></div><span class="pill good">Approved</span></div>
+      <div class="hp-head">
+        <div><b>Hafta · Jhatikara</b><small>7–13 Dec · pay day Saturday</small></div>
+        <span class="pill good">Approved</span>
+      </div>
       @for (r of rows; track r.n) {
-        <div class="hp-row"><div><b>{{ r.n }}</b><small>{{ r.d }}</small></div><span>{{ r.a }}</span></div>
+        <div class="hp-row">
+          <div>
+            <b>{{ r.n }}</b><small>{{ r.d }}</small>
+          </div>
+          <span>{{ r.a }}</span>
+        </div>
       }
       <div class="hp-total"><span>To pay · 14 workers</span><b>₹62,450</b></div>
     </div>

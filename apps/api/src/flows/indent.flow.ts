@@ -66,7 +66,9 @@ export class IndentFlow implements FlowHandler {
       status: 'PENDING_APPROVAL',
     });
     if (turn.user.role !== 'OWNER') {
-      await turn.reply(`📝 *Indent #${number}* · ${itemsText(indent)}${dealer ? ` · ${dealer.name}` : ''} · ${res.site.name}\nMalik ko approval ke liye bheja ✅`);
+      await turn.reply(
+        `📝 *Indent #${number}* · ${itemsText(indent)}${dealer ? ` · ${dealer.name}` : ''} · ${res.site.name}\nMalik ko approval ke liye bheja ✅`,
+      );
     }
     await this.askOwner(indent.toObject(), turn.user.name, res.site.name);
   }
@@ -86,7 +88,14 @@ export class IndentFlow implements FlowHandler {
     await this.messaging.sendProactive(
       owner.phone,
       { kind: 'buttons', text, buttons: this.buttons(String(i._id)) },
-      { kind: 'template', name: 'octo_indent_approval', language: 'hi', params: [String(i.number), siteName, byName, itemsText(i)], preview: text, buttons: this.buttons(String(i._id)) },
+      {
+        kind: 'template',
+        name: 'octo_indent_approval',
+        language: 'hi',
+        params: [String(i.number), siteName, byName, itemsText(i)],
+        preview: text,
+        buttons: this.buttons(String(i._id)),
+      },
       { indentId: String(i._id) },
     );
   }
@@ -100,12 +109,18 @@ export class IndentFlow implements FlowHandler {
     if (turn.user.role !== 'OWNER') return turn.reply('Indent sirf Malik approve kar sakte hain.');
     const i = await this.load(turn, id);
     if (!i) return turn.reply('Indent nahi mila.');
-    if (i.status === 'ORDERED' || i.status === 'DELIVERED') return turn.reply(`Indent #${i.number} pehle hi ${i.status === 'ORDERED' ? 'order' : 'deliver'} ho chuka hai.`);
-    let dealer: Dealer | null = dealerId ? await this.dir.dealers.findOne({ _id: oid(dealerId), companyId: turn.company._id }).lean() : i.dealerId ? await this.dir.dealers.findOne({ _id: i.dealerId, companyId: i.companyId }).lean() : null;
+    if (i.status === 'ORDERED' || i.status === 'DELIVERED')
+      return turn.reply(`Indent #${i.number} pehle hi ${i.status === 'ORDERED' ? 'order' : 'deliver'} ho chuka hai.`);
+    let dealer: Dealer | null = dealerId
+      ? await this.dir.dealers.findOne({ _id: oid(dealerId), companyId: turn.company._id }).lean()
+      : i.dealerId
+        ? await this.dir.dealers.findOne({ _id: i.dealerId, companyId: i.companyId }).lean()
+        : null;
     if (!dealer?.phone) {
       // Pick a dealer who can receive the order.
       const dealers = (await this.dir.companyDealers(turn.company._id)).filter((d) => d.phone);
-      if (!dealers.length) return turn.reply(`${dealer ? `${dealer.name} ka number nahi hai.` : 'Koi dealer nahi hai.'} Pehle add karein: "add dealer Rakesh Traders 98xxxxxxxx"`);
+      if (!dealers.length)
+        return turn.reply(`${dealer ? `${dealer.name} ka number nahi hai.` : 'Koi dealer nahi hai.'} Pehle add karein: "add dealer Rakesh Traders 98xxxxxxxx"`);
       return turn.reply({
         kind: 'list',
         text: `Indent #${i.number} kis dealer ko bhejein?${dealer ? `\n(${dealer.name} ka WhatsApp number nahi hai)` : ''}`,
@@ -122,7 +137,13 @@ export class IndentFlow implements FlowHandler {
     await this.messaging.sendProactive(
       dealer.phone,
       { kind: 'text', text: order },
-      { kind: 'template', name: 'octo_material_order', language: 'hi', params: [turn.company.name, site?.name ?? '', itemsText(i), String(i.number)], preview: order },
+      {
+        kind: 'template',
+        name: 'octo_material_order',
+        language: 'hi',
+        params: [turn.company.name, site?.name ?? '', itemsText(i), String(i.number)],
+        preview: order,
+      },
       { indentId: String(i._id) },
     );
     await turn.reply(`✅ Indent #${i.number} approve · order ${dealer.name} ko bhej diya.`);
@@ -133,7 +154,9 @@ export class IndentFlow implements FlowHandler {
     const i = await this.load(turn, id);
     if (!i) return turn.reply('Indent nahi mila.');
     await this.dir.setAwaiting(turn.user.phone, 'INDENT_QTY', { indentId: String(i._id) }, 30);
-    return turn.reply(`✏️ Indent #${i.number}: ${itemsText(i)}\nNayi quantity bhejein, jaise "40"${i.items.length > 1 ? ` (pehli item ke liye) ya "${i.items[0].material} 40, ${i.items[1].material} 2"` : ''}`);
+    return turn.reply(
+      `✏️ Indent #${i.number}: ${itemsText(i)}\nNayi quantity bhejein, jaise "40"${i.items.length > 1 ? ` (pehli item ke liye) ya "${i.items[0].material} 40, ${i.items[1].material} 2"` : ''}`,
+    );
   }
 
   /** Answer to Edit Qty: "40" or "cement 40, sariya 2". Returns false if it is not a quantity. */
@@ -169,7 +192,11 @@ export class IndentFlow implements FlowHandler {
   private async tellRequester(i: Indent, text: string) {
     const u = await this.dir.users.findOne({ _id: i.requestedBy, companyId: i.companyId }).lean();
     if (!u || u.role === 'OWNER') return;
-    await this.messaging.sendProactive(u.phone, { kind: 'text', text }, { kind: 'template', name: 'octo_indent_status', language: 'hi', params: [String(i.number), text], preview: text });
+    await this.messaging.sendProactive(
+      u.phone,
+      { kind: 'text', text },
+      { kind: 'template', name: 'octo_indent_status', language: 'hi', params: [String(i.number), text], preview: text },
+    );
   }
 
   /**
@@ -185,7 +212,10 @@ export class IndentFlow implements FlowHandler {
         i.items.some((x) => words.some((w) => w && normName(x.material).includes(w))),
     );
     if (!hit) return null;
-    await this.indents.updateOne({ _id: hit._id, companyId: hit.companyId }, { $set: { status: 'DELIVERED', deliveredAt: new Date() }, $push: { receiptIds: r._id } });
+    await this.indents.updateOne(
+      { _id: hit._id, companyId: hit.companyId },
+      { $set: { status: 'DELIVERED', deliveredAt: new Date() }, $push: { receiptIds: r._id } },
+    );
     return hit.number;
   }
 }

@@ -1,16 +1,6 @@
 export type Role = 'OWNER' | 'SUPERVISOR';
 
-export const EXPENSE_CATEGORIES = [
-  'LABOUR',
-  'MATERIAL',
-  'FUEL',
-  'EQUIPMENT',
-  'TRANSPORT',
-  'FOOD',
-  'PETTY',
-  'OTHER',
-  'PERSONAL',
-] as const;
+export const EXPENSE_CATEGORIES = ['LABOUR', 'MATERIAL', 'FUEL', 'EQUIPMENT', 'TRANSPORT', 'FOOD', 'PETTY', 'OTHER', 'PERSONAL'] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 
 export const CATEGORY_LABEL: Record<ExpenseCategory, string> = {

@@ -62,10 +62,14 @@ export class BudgetService implements OnModuleDestroy {
     const since = new Date(now.getTime() - WINDOW_DAYS * DAY);
     const [all, recent, first] = await Promise.all([
       this.entries.aggregate<{ _id: ExpenseCategory; amount: number }>([{ $match: match }, { $group: { _id: '$category', amount: { $sum: '$amount' } } }]),
-      this.entries.aggregate<{ _id: ExpenseCategory; amount: number }>([{ $match: { ...match, occurredAt: { $gte: since } } }, { $group: { _id: '$category', amount: { $sum: '$amount' } } }]),
+      this.entries.aggregate<{ _id: ExpenseCategory; amount: number }>([
+        { $match: { ...match, occurredAt: { $gte: since } } },
+        { $group: { _id: '$category', amount: { $sum: '$amount' } } },
+      ]),
       this.entries.findOne(match, { occurredAt: 1 }).sort({ occurredAt: 1 }).lean(),
     ]);
-    const byCat = (rows: { _id: ExpenseCategory; amount: number }[]) => Object.fromEntries(rows.map((r) => [r._id, r.amount])) as Partial<Record<ExpenseCategory, number>>;
+    const byCat = (rows: { _id: ExpenseCategory; amount: number }[]) =>
+      Object.fromEntries(rows.map((r) => [r._id, r.amount])) as Partial<Record<ExpenseCategory, number>>;
     const age = first ? Math.ceil((now.getTime() - new Date(first.occurredAt).getTime()) / DAY) : WINDOW_DAYS;
     return { spent: byCat(all), recent: byCat(recent), recentDays: Math.min(WINDOW_DAYS, Math.max(1, age)) };
   }
@@ -101,7 +105,10 @@ export class BudgetService implements OnModuleDestroy {
     b = withLine(b, 'TOTAL', total);
     for (const c of categories) b = withLine(b, c.category, c.amount);
     // Keep what was already told for lines whose amount did not change.
-    const same = (k: BudgetKey) => (k === 'TOTAL' ? site.budget?.total === b.total : site.budget?.categories.find((c) => c.category === k)?.amount === b.categories.find((c) => c.category === k)?.amount);
+    const same = (k: BudgetKey) =>
+      k === 'TOTAL'
+        ? site.budget?.total === b.total
+        : site.budget?.categories.find((c) => c.category === k)?.amount === b.categories.find((c) => c.category === k)?.amount;
     b.alerted = (site.budget?.alerted ?? []).filter((a) => same(a.split(':')[0] as BudgetKey));
     return this.save(site, b);
   }
@@ -145,7 +152,14 @@ export class BudgetService implements OnModuleDestroy {
     await this.messaging.sendProactive(
       owner.phone,
       { kind: 'buttons', text, buttons: [button] },
-      { kind: 'template', name: 'octo_budget_alert', language: 'hi', params: [site.name, text.replace(/^\S+ \*[^*]+\*\s*/, '')], preview: text, buttons: [button] },
+      {
+        kind: 'template',
+        name: 'octo_budget_alert',
+        language: 'hi',
+        params: [site.name, text.replace(/^\S+ \*[^*]+\*\s*/, '')],
+        preview: text,
+        buttons: [button],
+      },
       { alert: 'BUDGET', siteId: String(site._id) },
     );
   }
@@ -155,8 +169,9 @@ const what = (l: BudgetLine) => (l.key === 'TOTAL' ? 'total budget' : `${l.label
 
 /** The WhatsApp alert for a line passing 80% or 100%. */
 export function alertText(site: string, l: BudgetLine, level: Level, p: ReturnType<typeof project>): string {
-  if (level >= 100)
-    return `🚨 *Budget paar:* ${site} ka ${what(l)} ${inr(l.budget)} paar ho gaya. Kharcha ${inr(l.spent)}, yaani ${inr(-l.left)} zyada.`;
-  const speed = p.daysLeft ? `\nIs speed (${inr(p.perDay)}/din) se baaki budget ~${p.daysLeft} din mein khatam${p.runsOutOn ? ` (${istDateLabel(p.runsOutOn)})` : ''}.` : '';
+  if (level >= 100) return `🚨 *Budget paar:* ${site} ka ${what(l)} ${inr(l.budget)} paar ho gaya. Kharcha ${inr(l.spent)}, yaani ${inr(-l.left)} zyada.`;
+  const speed = p.daysLeft
+    ? `\nIs speed (${inr(p.perDay)}/din) se baaki budget ~${p.daysLeft} din mein khatam${p.runsOutOn ? ` (${istDateLabel(p.runsOutOn)})` : ''}.`
+    : '';
   return `⚠️ *Budget ${l.pct}%:* ${site} ka ${what(l)} ${l.pct}% use ho gaya: ${inr(l.spent)} / ${inr(l.budget)}, ${inr(l.left)} bacha.${speed}`;
 }

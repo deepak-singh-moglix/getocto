@@ -39,14 +39,7 @@ export class MediaService {
     this.log.log(`Media storage: ${this.store.where}`);
   }
 
-  async save(input: {
-    buffer: Buffer;
-    mimeType: string;
-    filename?: string;
-    phone: string;
-    companyId?: Types.ObjectId | null;
-    kind?: string;
-  }) {
+  async save(input: { buffer: Buffer; mimeType: string; filename?: string; phone: string; companyId?: Types.ObjectId | null; kind?: string }) {
     const mime = input.mimeType.split(';')[0].trim().toLowerCase();
     const id = new Types.ObjectId();
     const ext = EXT[mime] || (input.filename?.split('.').pop() ?? 'bin');
@@ -122,7 +115,9 @@ export class MediaService {
       const px = await sharp(buf).rotate().greyscale().resize(9, 8, { fit: 'fill' }).raw().toBuffer();
       let bits = '';
       for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits += px[y * 9 + x] > px[y * 9 + x + 1] ? '1' : '0';
-      return BigInt('0b' + bits).toString(16).padStart(16, '0');
+      return BigInt('0b' + bits)
+        .toString(16)
+        .padStart(16, '0');
     } catch (e) {
       this.log.warn(`dHash failed: ${e.message}`);
       return null;

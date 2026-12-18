@@ -33,11 +33,7 @@ export class ProgressFlow implements FlowHandler {
   /** 6 PM: one pre-approved utility template per supervisor × site. Their reply reopens the 24h window. */
   async promptSupervisor(sup: User, site: Site) {
     const dateKey = istDateKey();
-    await this.progress.updateOne(
-      { companyId: site.companyId, siteId: site._id, dateKey },
-      { $set: { promptedAt: new Date() } },
-      { upsert: true },
-    );
+    await this.progress.updateOne({ companyId: site.companyId, siteId: site._id, dateKey }, { $set: { promptedAt: new Date() } }, { upsert: true });
     const text = `🏗️ ${site.name} Site: Aaj ka kaam, labour count aur 2 site photos bhejein.`;
     const buttons = [{ id: `prog_start:${site._id}`, title: 'Abhi bhejta hoon' }];
     // Free inside the 24h window; otherwise the ~14 paise utility template.
@@ -56,7 +52,9 @@ export class ProgressFlow implements FlowHandler {
     const site = turn.sites.find((s) => String(s._id) === siteId);
     if (!site) return turn.reply('Site nahi mili.');
     await this.dir.setActiveSite(turn.user.phone, site._id);
-    await turn.reply(`👍 Bhejiye — ${site.name} ka aaj ka kaam (voice/text), mistri-beldar count, aur 2 photos.\nJaise: "Boundary wall plaster 400 sqft complete, 8 mistri 12 beldar"`);
+    await turn.reply(
+      `👍 Bhejiye — ${site.name} ka aaj ka kaam (voice/text), mistri-beldar count, aur 2 photos.\nJaise: "Boundary wall plaster 400 sqft complete, 8 mistri 12 beldar"`,
+    );
   }
 
   private awaitingSite(turn: Turn): string | undefined {
@@ -153,7 +151,8 @@ export class ProgressFlow implements FlowHandler {
 }
 
 /** Words a model writes when a photo shows no particular work; not worth saving as "kaam". */
-const PLACEHOLDER_WORK = /^(site\s*(work|photo|photos|pic|visit|update)?|photo(s)?(\s*(captured|received|sent|attached|bheja|bheji))?|image(s)?|work( in progress| progress| ongoing)?|progress|kaam|kaam chal raha( hai)?|construction( work)?( in progress)?|ongoing( work)?|general work|n\/?a|none|-)$/i;
+const PLACEHOLDER_WORK =
+  /^(site\s*(work|photo|photos|pic|visit|update)?|photo(s)?(\s*(captured|received|sent|attached|bheja|bheji))?|image(s)?|work( in progress| progress| ongoing)?|progress|kaam|kaam chal raha( hai)?|construction( work)?( in progress)?|ongoing( work)?|general work|n\/?a|none|-)$/i;
 
 export function realWork(work: string[] | null | undefined): string[] {
   return (work ?? []).map((w) => (w ?? '').trim()).filter((w) => w && !PLACEHOLDER_WORK.test(w.replace(/[.!]+$/, '')));

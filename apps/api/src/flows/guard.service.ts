@@ -58,7 +58,14 @@ export class GuardService implements FlowHandler {
     }
     const buttons = [{ id: `fraud_ok:${alertId}`, title: '✅ Approve Anyway' }];
     if (al.refs?.groupId) buttons.push({ id: `fraud_undo:${alertId}`, title: '🗑️ Entry Hatao' });
-    return turn.reply({ kind: 'buttons', text: al.status && al.status !== 'OPEN' ? `Ye alert pehle hi ${al.status === 'APPROVED' ? 'approve' : 'reject'} ho chuka hai.` : 'Dono photo dekh li? Faisla karein:', buttons });
+    return turn.reply({
+      kind: 'buttons',
+      text:
+        al.status && al.status !== 'OPEN'
+          ? `Ye alert pehle hi ${al.status === 'APPROVED' ? 'approve' : 'reject'} ho chuka hai.`
+          : 'Dono photo dekh li? Faisla karein:',
+      buttons,
+    });
   }
 
   /**
@@ -73,7 +80,14 @@ export class GuardService implements FlowHandler {
     await this.messaging.sendProactive(
       owner.phone,
       buttons.length ? { kind: 'buttons', text: message, buttons } : { kind: 'text', text: message },
-      { kind: 'template', name: 'octo_owner_alert', language: 'hi', params: [message], preview: message, buttons: buttons.length ? templateButtons(alert) : undefined },
+      {
+        kind: 'template',
+        name: 'octo_owner_alert',
+        language: 'hi',
+        params: [message],
+        preview: message,
+        buttons: buttons.length ? templateButtons(alert) : undefined,
+      },
       { alert: kind, alertId: String(alert._id) },
     );
     return alert;
@@ -85,14 +99,22 @@ export class GuardService implements FlowHandler {
 
   /** [Approve Anyway]: the owner has looked; the entry stays and the flag is cleared. */
   async approve(id: string, by: User) {
-    const a = await this.alerts.findOneAndUpdate({ _id: id, companyId: by.companyId }, { $set: { status: 'APPROVED', resolvedAt: new Date() } }, { new: true }).lean();
-    if (a?.refs?.groupId) await this.ledger.entries.updateMany({ companyId: a.companyId, groupId: a.refs.groupId }, { $pull: { flags: { $in: ['DUPLICATE_IMAGE', 'RATE_SPIKE'] } } });
+    const a = await this.alerts
+      .findOneAndUpdate({ _id: id, companyId: by.companyId }, { $set: { status: 'APPROVED', resolvedAt: new Date() } }, { new: true })
+      .lean();
+    if (a?.refs?.groupId)
+      await this.ledger.entries.updateMany(
+        { companyId: a.companyId, groupId: a.refs.groupId },
+        { $pull: { flags: { $in: ['DUPLICATE_IMAGE', 'RATE_SPIKE'] } } },
+      );
     return a;
   }
 
   /** [Entry Hatao]: reverse the flagged ledger entry. */
   async reject(id: string, by: User) {
-    const a = await this.alerts.findOneAndUpdate({ _id: id, companyId: by.companyId }, { $set: { status: 'REJECTED', resolvedAt: new Date() } }, { new: true }).lean();
+    const a = await this.alerts
+      .findOneAndUpdate({ _id: id, companyId: by.companyId }, { $set: { status: 'REJECTED', resolvedAt: new Date() } }, { new: true })
+      .lean();
     if (a?.refs?.groupId) await this.ledger.reverseGroup(a.companyId, a.refs.groupId, `Fraud shield: ${a.kind}`);
     return a;
   }

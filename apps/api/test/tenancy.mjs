@@ -20,7 +20,10 @@ const B_OWNER = '919888000001';
 let failures = 0;
 const expect = (cond, label) => {
   if (cond) console.log(`   ✔ ${label}`);
-  else { failures++; console.log(`   ✘ FAIL: ${label}`); }
+  else {
+    failures++;
+    console.log(`   ✘ FAIL: ${label}`);
+  }
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const oid = () => new mongoose.Types.ObjectId();
@@ -34,12 +37,18 @@ const conn = await mongoose.createConnection(MONGO).asPromise();
 await conn.dropDatabase();
 const model = (name) => conn.model(name, MODELS.find((m) => m.name === name).schema);
 const Site = model('Site');
-const refused = await Site.find({ name: 'x' }).then(() => null, (e) => e);
+const refused = await Site.find({ name: 'x' }).then(
+  () => null,
+  (e) => e,
+);
 expect(refused?.name === 'TenancyError', 'find without companyId is refused');
 expect(/^Site\.find without companyId/.test(refused?.message ?? ''), `error names the collection and the operation (${refused?.message?.slice(0, 60)}…)`);
 expect(Array.isArray(await Site.find({ companyId: oid() })), 'find with companyId runs');
 expect(Array.isArray(await Site.find({ name: 'x' }).setOptions(ANY_COMPANY)), 'find marked ANY_COMPANY runs');
-const aggRefused = await Site.aggregate([{ $match: { active: true } }]).then(() => null, (e) => e);
+const aggRefused = await Site.aggregate([{ $match: { active: true } }]).then(
+  () => null,
+  (e) => e,
+);
 expect(aggRefused?.name === 'TenancyError', 'aggregate whose first $match has no companyId is refused');
 expect(Array.isArray(await model('Lead').find({})), 'platform collections (leads) are not scoped');
 
@@ -59,9 +68,40 @@ await db.collection('sites').insertMany([
   { _id: A.site, companyId: A.company, name: 'Alpha Tower', active: true, createdAt: new Date() },
   { _id: B.site, companyId: B.company, name: 'Beta Villa', active: true, createdAt: new Date() },
 ]);
-await db.collection('ledgerentries').insertOne({ companyId: A.company, siteId: A.site, groupId: A.group, kind: 'EXPENSE', mode: 'CASH', category: 'MATERIAL', item: 'Cement', amount: 5000, createdBy: B.owner, status: 'ACTIVE', flags: ['RATE_SPIKE'], mediaIds: [], occurredAt: new Date() });
-await db.collection('alerts').insertOne({ _id: A.alert, companyId: A.company, kind: 'RATE_SPIKE', message: 'rate check', status: 'OPEN', refs: { groupId: A.group }, createdAt: new Date() });
-await db.collection('indents').insertOne({ _id: A.indent, companyId: A.company, siteId: A.site, number: 1, requestedBy: A.owner, status: 'PENDING', items: [{ item: 'Cement', qty: 100, unit: 'bori' }], createdAt: new Date() });
+await db.collection('ledgerentries').insertOne({
+  companyId: A.company,
+  siteId: A.site,
+  groupId: A.group,
+  kind: 'EXPENSE',
+  mode: 'CASH',
+  category: 'MATERIAL',
+  item: 'Cement',
+  amount: 5000,
+  createdBy: B.owner,
+  status: 'ACTIVE',
+  flags: ['RATE_SPIKE'],
+  mediaIds: [],
+  occurredAt: new Date(),
+});
+await db.collection('alerts').insertOne({
+  _id: A.alert,
+  companyId: A.company,
+  kind: 'RATE_SPIKE',
+  message: 'rate check',
+  status: 'OPEN',
+  refs: { groupId: A.group },
+  createdAt: new Date(),
+});
+await db.collection('indents').insertOne({
+  _id: A.indent,
+  companyId: A.company,
+  siteId: A.site,
+  number: 1,
+  requestedBy: A.owner,
+  status: 'PENDING',
+  items: [{ item: 'Cement', qty: 100, unit: 'bori' }],
+  createdAt: new Date(),
+});
 await conn.close();
 
 const server = spawn(process.execPath, ['dist/main.js'], {
@@ -91,7 +131,13 @@ const col = (n) => mongoose.connection.collection(n);
 try {
   for (let i = 0; i < 60; i++) {
     await sleep(500);
-    if (await fetch(`${API}/auth/me`).then(() => true, () => false)) break;
+    if (
+      await fetch(`${API}/auth/me`).then(
+        () => true,
+        () => false,
+      )
+    )
+      break;
   }
   const login = async (phone) => {
     const r = await fetch(`${API}/auth/phone/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone }) });
@@ -140,7 +186,11 @@ try {
   await sleep(900);
   const linkMsg = (await col('messagelogs').find({ phone: B_OWNER, direction: 'out' }).sort({ _id: -1 }).limit(1).toArray())[0]?.text ?? '';
   const magic = linkMsg.match(/\/d\/([A-Za-z0-9_.-]+)/)?.[1];
-  const sess = await fetch(`${API}/dash/magic`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: magic }) }).then((r) => r.json());
+  const sess = await fetch(`${API}/dash/magic`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: magic }),
+  }).then((r) => r.json());
   expect(!!sess.token, 'B logs in to the dashboard');
   const auth = { headers: { authorization: `Bearer ${sess.token}` } };
   const dr = await fetch(`${API}/dash/overview`, auth);
@@ -152,7 +202,10 @@ try {
   const csv = await cr.text();
   expect(cr.status === 200 && !csv.includes('Cement') && !csv.includes('Alpha'), `B's ledger export has none of A's entries (${cr.status})`);
   expect(!/TenancyError/.test(serverLog), 'no unscoped query reached the database during the run');
-  expect(!/Kuch gadbad/.test((await col('messagelogs').find({ phone: B_OWNER, direction: 'out' }).toArray()).map((m) => m.text).join('\n')), 'no error replies to B');
+  expect(
+    !/Kuch gadbad/.test((await col('messagelogs').find({ phone: B_OWNER, direction: 'out' }).toArray()).map((m) => m.text).join('\n')),
+    'no error replies to B',
+  );
 } catch (e) {
   failures++;
   console.log(`   ✘ ERROR: ${e.stack ?? e}`);
