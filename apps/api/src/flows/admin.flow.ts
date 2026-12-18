@@ -1,11 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { Interpretation } from '../common/types';
-import { extractName, titleCase } from '../common/util';
+import { extractName, isGreeting, titleCase } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { MessagingService } from '../core/messaging.service';
 import { oid, siteList, Turn } from './turn';
 import { Types } from 'mongoose';
 import { FlowHandler, FlowRoutes, IntentRoute } from './flow-registry';
+
+/** "I am the supervisor", "mai hi hu", "site khud dekhta hu": the owner runs the site themself. */
+const SELF_SUPERVISOR: RegExp[] = [
+  /\b(i am|i'm|im|i will be|myself)\b.*\b(the )?(supervisor|site in-?charge|site engineer)\b/i,
+  /\b(main|mai|mein|me|mi)\b.*\b(supervisor)\b.*\b(hu+|hoon|hun|hi|khud)\b/i,
+  /\b(supervisor)\b.*\b(main|mai|mein|me)\s+(hi|khud)\b/i,
+  /^\s*(main|mai|mein|me)\s+(hi|khud)\s+(hu+|hoon|hun)\b/i,
+  /\bkhud\s+(hi\s+)?(site\s+)?(dekh|sambhal|handle)\w*/i,
+  /\b(koi|no)\s+supervisor\s+(nahi|nhi|nahin|nai)\b|\bsupervisor\s+(nahi|nhi|nahin)\s+(hai|he|h)\b/i,
+];
+export function isSelfSupervisor(text: string): boolean {
+  const t = (text ?? '').trim();
+  return !!t && t.length <= 80 && !/\d{6,}/.test(t) && SELF_SUPERVISOR.some((r) => r.test(t));
+}
 
 /** Words that say what a new contact is; without one, "Raj 8737836035" gets asked about. */
 const ROLE_WORD = /\b(dealer|supplier|vendor|dukaan|dukan|shop|traders?|hardware|store|supervisor|engineer|munshi|incharge|in-charge|site wala)\b/i;
@@ -22,6 +36,13 @@ Bas WhatsApp par bolo ya bhejo:
 • 👷 "add supervisor Sunil 9876543210 Jhatikara"
 • 🚚 "add dealer Rakesh Traders 9811122233"
 • ↩️ "Undo" · ✏️ "3000 nahi 3500 tha"`;
+
+/** First message after signup: just the three things to try. Everything else is under "Help". */
+export const OWNER_WELCOME = `Shuru karne ke liye bas 3 cheezein:
+🎙️ Voice note bolo — "Aaj 5 beldar aaye 3000, 800 ka diesel"
+📸 Bill ya UPI screenshot ki photo bhejo
+📊 "Hisaab" likho — aaj ka poora summary
+Baaki sab ke liye "Help" likhein.`;
 
 export const SUPERVISOR_HELP = `🤖 *OCTO — site ka hisaab WhatsApp par*
 • 🎙️ Voice note: "Aaj 5 beldar aaye 3000, aur 800 ka JCB diesel"
@@ -94,12 +115,13 @@ export class AdminFlow implements FlowHandler {
     const clean = (text ?? '').trim();
     switch (awaiting?.type) {
       case 'ONBOARD_COMPANY':
-        if (clean.length < 2) return say('Company / firm ka naam bhejein.');
+        // "Hi" again is a greeting, not the firm's name (it ended up on every summary PDF).
+        if (clean.length < 2 || isGreeting(clean)) return say('Company / firm ka naam bhejein (jaise "Sharma Constructions").');
         const companyName = extractName(clean);
         await this.dir.setAwaiting(phone, 'ONBOARD_NAME', { company: companyName }, 60);
         return say(`👍 *${companyName}*. Aapka naam?`);
       case 'ONBOARD_NAME': {
-        if (clean.length < 2) return say('Apna naam bhejein.');
+        if (clean.length < 2 || isGreeting(clean)) return say('Apna naam bhejein (jaise "Harshit").');
         const { company, owner } = await this.dir.createCompany(phone, extractName(clean), awaiting.data.company);
         await this.dir.setAwaiting(phone, 'ONBOARD_SITE', { companyId: String(company._id) }, 60);
         return say(`🎉 Account ban gaya, ${owner.name} ji! 14 din free trial shuru.\nAb pehli site ka naam bhejein (jaise "Jhatikara").`);
@@ -114,7 +136,7 @@ export class AdminFlow implements FlowHandler {
     await this.dir.setAwaiting(turn.user.phone, null);
     const { site } = await this.dir.addSite(turn.company._id, extractName(text));
     await this.dir.setActiveSite(turn.user.phone, site._id);
-    await turn.reply(`🏗️ Site *${site.name}* add ho gayi.\n\nAb supervisor add karein: "add supervisor Sunil 9876543210 ${site.name}"\n\n${OWNER_HELP}`);
+    await turn.reply(`🏗️ Site *${site.name}* add ho gayi.\n\n${OWNER_WELCOME}\n\nSite pe supervisor hai? "add supervisor Sunil 9876543210 ${site.name}"\nKhud dekhte hain to likhein: "main hi supervisor hu"`);
   }
 
   help(turn: Turn, interp?: Interpretation) {
@@ -141,8 +163,20 @@ export class AdminFlow implements FlowHandler {
     await turn.reply(created ? `🏗️ Site *${site.name}* add ho gayi.` : `Site *${site.name}* pehle se hai.`);
   }
 
+  /** Small contractors watch the site themselves: the owner becomes their own supervisor. */
+  async ownerIsSupervisor(turn: Turn) {
+    await this.dir.companies.updateOne({ _id: turn.company._id }, { $set: { ownerOnSite: true } });
+    if (turn.sites.length === 1) await this.dir.setActiveSite(turn.user.phone, turn.sites[0]._id);
+    await turn.reply(
+      `👍 Theek hai ${turn.user.name} ji, site aap khud dekh rahe hain — aap hi supervisor hain.\n` +
+        `Kharcha, maal, kaam aur UPI screenshot seedha yahin bhejiye. Subah haazri aur shaam 6 baje kaam ka update bhi aapse hi poochenge.\n` +
+        `Baad mein kisi aur ko rakhna ho: "add supervisor <naam> <number> <site>"`,
+    );
+  }
+
   async addSupervisor(turn: Turn, interp: Interpretation) {
     if (turn.user.role !== 'OWNER') return turn.reply('Supervisor sirf Malik add kar sakte hain.');
+    if (isSelfSupervisor(turn.msg.text ?? '') && !interp.person?.phone) return this.ownerIsSupervisor(turn);
     const p = interp.person;
     if (!p?.name || !p.phone || p.phone.replace(/\D/g, '').length < 10)
       return turn.reply('Format: "add supervisor <naam> <10 digit number> <site>"');

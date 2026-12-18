@@ -2,15 +2,19 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { ExpenseCategory, Interpretation } from '../common/types';
-import { inr, istDateKey, istDateLabel, istTime, maskUtr, normName } from '../common/util';
+import { inr, istDateKey, istDateLabel, istTime, looksLikeName, maskUtr, normName, OPTIONAL_PROMPT_MINUTES } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { LedgerService } from '../core/ledger.service';
 import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
-import { Payee, Site, UpiPayment, User } from '../schemas';
+import { MaterialReceipt, Payee, Site, UpiPayment, User } from '../schemas';
+import { itemsText } from '../common/util';
 import { GuardService } from './guard.service';
 import { oid, siteList, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
+
+/** A UPI screenshot this soon after a delivery entry is asked about ("is it for that material?"). */
+const MATERIAL_LINK_MINUTES = 5;
 
 const TAG_OPTIONS: { cat: ExpenseCategory; title: string }[] = [
   { cat: 'MATERIAL', title: '1) Material' },
@@ -25,6 +29,7 @@ export class UpiFlow implements FlowHandler {
   constructor(
     @InjectModel('UpiPayment') private readonly payments: Model<UpiPayment>,
     @InjectModel('Payee') private readonly payees: Model<Payee>,
+    @InjectModel('MaterialReceipt') private readonly receipts: Model<MaterialReceipt>,
     private readonly dir: DirectoryService,
     private readonly ledger: LedgerService,
     private readonly messaging: MessagingService,
@@ -47,11 +52,21 @@ export class UpiFlow implements FlowHandler {
         upi_cat: (t, [payment, cat]) => this.onCategory(t, payment, cat as ExpenseCategory),
         upi_site: (t, [payment, cat, site]) => this.onSite(t, payment, cat as ExpenseCategory, site),
         payee_skip: (t, [payee]) => this.setPayeeLabel(t, payee, null),
+        upi_mat: (t, [payment, receipt]) => this.linkToMaterial(t, payment, receipt),
+        upi_mat_no: (t, [payment]) => this.notForMaterial(t, payment),
       },
       replies: {
+        // Optional: only a short name is saved. A question or a new entry skips the question.
         PAYEE_LABEL: async (turn, a, ctx) => {
-          if (!ctx.text || turn.media) return false;
-          await this.setPayeeLabel(turn, a.data.payeeId, ctx.isSkip ? null : ctx.text);
+          if (ctx.isSkip) {
+            await this.setPayeeLabel(turn, a.data.payeeId, null);
+            return true;
+          }
+          if (!ctx.text || turn.media || !looksLikeName(ctx.text)) {
+            await this.dir.setAwaiting(turn.user.phone, null);
+            return false;
+          }
+          await this.setPayeeLabel(turn, a.data.payeeId, ctx.text);
           return true;
         },
         // Amount / payee / UTR typed after a screenshot that could not be read.
@@ -123,14 +138,17 @@ export class UpiFlow implements FlowHandler {
       await turn.reply(`✅ ${inr(upi.amount)} → ${who} — personal/ignore list mein hai, site kharche mein nahi joda.`);
       return;
     }
+    // Material logged a moment ago with no amount: this payment is most likely for it.
+    const fresh = await this.freshMaterial(turn);
     if (payee?.siteId && payee.category) {
       const p = await this.payments.create({ ...base, status: 'AUTO_TAGGED', siteId: payee.siteId, category: payee.category });
       const groupId = await this.postToLedger(p.toObject(), payee, turn.user._id, turn.logId);
       await this.dir.setLastAction(turn.user.phone, 'LEDGER', groupId);
       const site = await this.dir.sites.findOne({ _id: payee.siteId, companyId: payee.companyId }).lean();
+      const linked = fresh && payee.category === 'MATERIAL' && String(fresh.siteId) === String(payee.siteId) ? await this.attachToReceipt(fresh, p.toObject()) : null;
       await turn.reply({
         kind: 'buttons',
-        text: `✅ *Auto-tagged* ${inr(upi.amount)} → ${who}\n${site?.name ?? ''} · ${payee.category}${upi.utr ? ` · UTR ${maskUtr(upi.utr)}` : ''}`,
+        text: `✅ *Auto-tagged* ${inr(upi.amount)} → ${who}\n${site?.name ?? ''} · ${payee.category}${upi.utr ? ` · UTR ${maskUtr(upi.utr)}` : ''}${linked ? `\n🔗 ${linked} ka payment — delivery ke saath joda.` : ''}`,
         buttons: [{ id: `undo:${groupId}`, title: 'Undo' }],
       });
       return;
@@ -138,11 +156,76 @@ export class UpiFlow implements FlowHandler {
 
     // Unknown payee: park quietly, ask the owner once at 7 PM.
     const siteHint = turn.user.role === 'SUPERVISOR' && turn.state.activeSiteId ? turn.state.activeSiteId : turn.sites.length === 1 ? turn.sites[0]._id : null;
-    const p = await this.payments.create({ ...base, status: 'PENDING_TAG', siteId: siteHint });
+    const p = await this.payments.create({ ...base, status: 'PENDING_TAG', siteId: fresh?.siteId ?? siteHint });
     await this.dir.setLastAction(turn.user.phone, 'UPI', String(p._id));
+    if (fresh) {
+      const site = turn.sites.find((s) => String(s._id) === String(fresh.siteId));
+      await turn.reply({
+        kind: 'buttons',
+        text: `📥 Saved: ${inr(upi.amount)} → ${who}${upi.utr ? ` (UTR ${maskUtr(upi.utr)})` : ''}.\nKya ye ${inr(upi.amount)} abhi wale *${itemsText(fresh)}*${site ? ` (${site.name})` : ''} ke liye hai?`,
+        buttons: [
+          { id: `upi_mat:${p._id}:${fresh._id}`, title: 'Haan, isi ka' },
+          { id: `upi_mat_no:${p._id}`, title: 'Nahi' },
+        ],
+      });
+      return;
+    }
     const msg = `📥 Saved: ${inr(upi.amount)} → ${who}${upi.utr ? ` (UTR ${maskUtr(upi.utr)})` : ''}.\nNaya payee hai — 7 PM ko ek baar poochenge kis site/head ka tha.`;
     if (turn.user.role === 'OWNER') await turn.reply({ kind: 'buttons', text: msg, buttons: [{ id: `upi_ask:${p._id}`, title: 'Abhi tag karein' }] });
     else await turn.reply(msg);
+  }
+
+  /** The sender's latest delivery, logged in the last few minutes and still without an amount. */
+  private async freshMaterial(turn: Turn) {
+    const since = new Date(Date.now() - MATERIAL_LINK_MINUTES * 60_000);
+    const r = await this.receipts
+      .findOne({ companyId: turn.company._id, loggedBy: turn.user._id, createdAt: { $gte: since }, amount: null })
+      .sort({ createdAt: -1 })
+      .lean();
+    return r && turn.sites.some((s) => String(s._id) === String(r.siteId)) ? r : null;
+  }
+
+  /** Puts the payment's amount on the delivery and names the dealer if it had none. Returns the items text. */
+  private async attachToReceipt(r: MaterialReceipt, p: UpiPayment) {
+    const set: any = { amount: p.amount };
+    if (!r.dealerId && p.payeeName) {
+      const { dealer } = await this.dir.upsertDealer(r.companyId, p.payeeName);
+      Object.assign(set, { dealerId: dealer._id, dealerName: dealer.name });
+    }
+    await this.receipts.updateOne({ _id: r._id, companyId: r.companyId, amount: null }, { $set: set });
+    return itemsText(r);
+  }
+
+  /** "Haan, isi ka": the payment is for the material just logged → Material at that site. */
+  async linkToMaterial(turn: Turn, paymentId: string, receiptId: string) {
+    const p = await this.payments.findOne({ _id: paymentId, companyId: turn.company._id }).lean();
+    if (!p || p.status !== 'PENDING_TAG') return turn.reply('Ye payment already tag ho chuka hai.');
+    const r = await this.receipts.findOne({ _id: receiptId, companyId: turn.company._id }).lean();
+    const site = r ? turn.sites.find((s) => String(s._id) === String(r.siteId)) : undefined;
+    if (!r || !site) return turn.reply('Ye delivery ab nahi mili. Payment 7 PM ko tag ke liye aayega.');
+    // Only the owner's choice teaches OCTO to auto-tag this payee from now on.
+    const payee = turn.user.role === 'OWNER' ? await this.upsertPayee(p, { siteId: site._id, category: 'MATERIAL', ignore: false }) : null;
+    const tagged = { ...p, siteId: site._id, category: 'MATERIAL' as ExpenseCategory, payeeId: payee?._id ?? p.payeeId ?? null };
+    await this.payments.updateOne(
+      { _id: p._id, companyId: p.companyId },
+      { $set: { status: 'TAGGED', siteId: site._id, category: 'MATERIAL', ...(payee ? { payeeId: payee._id } : {}) } },
+    );
+    const groupId = await this.postToLedger(tagged as UpiPayment, payee, turn.user._id, turn.logId);
+    await this.dir.setLastAction(turn.user.phone, 'LEDGER', groupId);
+    const items = await this.attachToReceipt(r, p);
+    await turn.reply({
+      kind: 'buttons',
+      text: `✅ ${inr(p.amount)} → ${p.payeeName ?? 'Payee'} · ${site.name} · Material\n🔗 ${items} ka payment — delivery aur payment jud gaye.`,
+      buttons: [{ id: `undo:${groupId}`, title: 'Undo' }],
+    });
+  }
+
+  async notForMaterial(turn: Turn, paymentId: string) {
+    const p = await this.payments.findOne({ _id: paymentId, companyId: turn.company._id }).lean();
+    if (!p || p.status !== 'PENDING_TAG') return turn.reply('Theek hai.');
+    const msg = `👍 Theek hai, alag rakha. ${inr(p.amount)} → ${p.payeeName ?? 'payee'} — 7 PM ko poochenge kis site/head ka tha.`;
+    if (turn.user.role === 'OWNER') return turn.reply({ kind: 'buttons', text: msg, buttons: [{ id: `upi_ask:${p._id}`, title: 'Abhi tag karein' }] });
+    return turn.reply(msg);
   }
 
   private async findPayee(companyId: Types.ObjectId, upiId?: string | null, name?: string | null) {
@@ -270,7 +353,7 @@ export class UpiFlow implements FlowHandler {
       await this.postToLedger(t as UpiPayment, payee, turn.user._id);
     }
 
-    await this.dir.setAwaiting(turn.user.phone, 'PAYEE_LABEL', { payeeId: String(payee._id) }, 30);
+    await this.dir.setAwaiting(turn.user.phone, 'PAYEE_LABEL', { payeeId: String(payee._id) }, OPTIONAL_PROMPT_MINUTES);
     await turn.reply({
       kind: 'buttons',
       text:

@@ -73,6 +73,11 @@ export class AiService {
    */
   private async guard(input: AiInput, ctx: AiContext, r: Interpretation): Promise<Interpretation> {
     const t = input.text?.trim() ?? '';
+    // "arrey ye upi tag nhi tha" is a remark, not a request to see pending payments.
+    if (r.intent === 'PENDING_TAGS' && t && !input.audio && !asksForPending(t)) {
+      this.log.warn(`${r.engine ?? 'engine'} read "${t}" as PENDING_TAGS; not a pending request`);
+      return { ...r, intent: 'UNKNOWN', reply: r.reply || 'Maaf kijiye, galat samjha. Aap kya poochna chahte the? Dobara likh dein.' };
+    }
     if (!t || input.audio || input.images?.length || r.intent === 'MATERIAL_TOTAL') return r;
     if (!OVERRIDABLE.has(r.intent) || /\d/.test(t) || !QUESTION_RE.test(t)) return r;
     const h = await this.heuristic.interpret(input, ctx);
@@ -84,3 +89,11 @@ export class AiService {
 
 const OVERRIDABLE = new Set<string>(['MATERIAL_RECEIPT', 'PAYEE_TOTAL', 'EXPENSE', 'UNKNOWN', 'HELP']);
 const QUESTION_RE = /\b(kitna|kitni|kitne|kitta|kya kya|kaun kaun|how much|how many)\b|\?\s*$/i;
+
+/** A real ask for pending UPI tags: a short command, or words that ask to see / tag them, with no "nahi". */
+export function asksForPending(text: string): boolean {
+  const t = text.toLowerCase().replace(/\s+/g, ' ').trim();
+  if (/\b(nahi|nhi|nahin|nai|not|galat|mat)\b/.test(t)) return false;
+  if (/^(pending|untagged|tag|pending tag|pending upi|upi pending)[\s.!?]*$/.test(t)) return true;
+  return /\b(pending|untagged|baaki|baki|bache|bacha)\b/.test(t) || /\btag\s*(kar|karo|karna|karne|krna|krne|dikhao|batao)\b/.test(t);
+}

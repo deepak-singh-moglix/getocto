@@ -28,6 +28,14 @@ export const CATEGORY_LABEL: Record<ExpenseCategory, string> = {
 export const QUERY_PERIODS = ['ALL', 'TODAY', 'YESTERDAY', 'WEEK', 'LAST_WEEK', 'MONTH', 'LAST_MONTH'] as const;
 export type QueryPeriod = (typeof QUERY_PERIODS)[number];
 
+/** One contractor's team on a day's progress report. */
+export interface Crew {
+  contractor?: string | null;
+  trade?: string | null;
+  count?: number | null;
+  location?: string | null;
+}
+
 export type ImageKind = 'PARCHI' | 'UPI_SCREENSHOT' | 'CHALLAN' | 'SITE_PHOTO' | 'OTHER';
 
 export type Intent =
@@ -62,6 +70,8 @@ export type Intent =
   | 'BUDGET_SET'
   | 'BUDGET_STATUS'
   | 'DASHBOARD'
+  | 'EXPENSE_TOTAL'
+  | 'LABOUR_COUNT'
   | 'HELP'
   | 'UNKNOWN';
 
@@ -113,6 +123,8 @@ export interface Interpretation {
     mistriCount?: number | null;
     beldarCount?: number | null;
     otherLabourCount?: number | null;
+    /** DPR blocks: "Contractor: Manoj · Team: Steel Fixing · Manpower: 7 · Location: Block C". */
+    crews?: Crew[] | null;
     notes?: string | null;
   } | null;
   correction?: { oldAmount?: number | null; newAmount: number } | null;
@@ -120,7 +132,8 @@ export interface Interpretation {
   newSiteName?: string | null;
   /** PAYEE_TOTAL: "how much have we paid <name> (in <period>)". */
   /** name null = everyone ("kis kis ko kitna diya"). */
-  query?: { name: string | null; period?: QueryPeriod | null; material?: string | null } | null;
+  /** EXPENSE_TOTAL: category / item narrow a spend question ("labour chai" → FOOD). */
+  query?: { name: string | null; period?: QueryPeriod | null; material?: string | null; category?: ExpenseCategory | null; item?: string | null } | null;
   /** ADD_WORKER: "Raju mistri 900 roz". */
   worker?: { name: string; kind?: string | null; dailyRate?: number | null } | null;
   /** ATTENDANCE: labour photo head count and/or names present. */

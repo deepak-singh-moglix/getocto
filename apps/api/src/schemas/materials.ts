@@ -61,6 +61,8 @@ export interface DailyProgress {
   mistriCount?: number | null;
   beldarCount?: number | null;
   otherLabourCount?: number | null;
+  /** Contractor teams from a DPR; a later report for the same day replaces them. */
+  crews: { contractor?: string | null; trade?: string | null; count?: number | null; location?: string | null }[];
   notes: string[];
   photoIds: Id[];
   reportedBy: Id[];
@@ -76,6 +78,7 @@ export const DailyProgressSchema = new Schema<DailyProgress>(
     mistriCount: { type: Number, default: null },
     beldarCount: { type: Number, default: null },
     otherLabourCount: { type: Number, default: null },
+    crews: { type: [{ _id: false, contractor: String, trade: String, count: Number, location: String }], default: [] },
     notes: { type: [String], default: [] },
     photoIds: { type: [ObjectId], default: [] },
     reportedBy: { type: [ObjectId], default: [] },

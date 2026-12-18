@@ -74,6 +74,8 @@ export function fuzzyPick<T>(query: string | undefined | null, items: T[], label
         const lt = l.split(' ');
         const overlap = lt.filter((t) => qTokens.has(t)).length;
         if (overlap) score = (40 * overlap) / Math.max(lt.length, qTokens.size);
+        // A misspelt or half-heard word ("Jhatikra" for "Powergrid Substation Jhatikara").
+        else if (lt.some((t) => [...qTokens].some((w) => nearWord(w, t)))) score = 30;
       }
       if (score > (best?.score ?? 0)) best = { item, score };
     }
@@ -146,3 +148,49 @@ export function publicUrl(): string {
 export function itemsText(r: { items: { material: string; qty?: number | null; unit?: string | null }[] }): string {
   return r.items.map((i) => [i.qty, i.unit, i.material].filter((x) => x != null && x !== '').join(' ')).join(', ');
 }
+
+/** Same word allowing a typo: 1 edit for 5–7 letters, 2 for longer. Short words must match exactly. */
+export function nearWord(a: string, b: string): boolean {
+  if (a === b) return true;
+  const n = Math.min(a.length, b.length);
+  if (n < 5 || Math.abs(a.length - b.length) > 2) return false;
+  return editDistance(a, b) <= (n >= 8 ? 2 : 1);
+}
+
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** "Hi", "hello ji", "namaste": a greeting, never a name. */
+export function isGreeting(text: string): boolean {
+  return /^(hi+|hii+|hello+|helo|hey+|hlo|namaste|namaskar|ram ram|radhe radhe|jai shree ram|good (morning|afternoon|evening)|gm|start|ok|okay|haan|ha|yes|no|nahi|test)(\s+(ji|bhai|sir|octo|there))?[\s!.?]*$/i.test(text.trim());
+}
+
+/** Words that never appear in a person / shop name but do in sentences ("Payment upi se hua tha"). */
+const SENTENCE_WORD =
+  /\b(hua|hui|hue|tha|thi|the|hai|hain|ho|hoga|hogi|kiya|kia|kiye|kar|karo|karna|kare|diya|diye|dia|de|do|liya|liye|aaya|aaye|aayi|aate|aata|gaya|gayi|gaye|raha|rahi|rahe|nahi|nhi|na|mat|ye|yeh|wo|woh|vo|mera|meri|mere|aap|tum|main|mai|hum|kya|kyu|kyun|kitna|kitne|kitni|kab|kaise|kaun|kahan|kisko|payment|paid|upi|cash|online|gpay|phonepe|paytm|bheja|bheje|bhej|pe|par|me|mein|ka|ki|ke|ko|se|aur|bhi|toh|to|abhi|kal|aaj|ab|tak|is|was|the|for|of|my|your|why|what|how|when|who|not|already)\b/i;
+
+/** One-word commands the bot always understands; never a name. */
+export const COMMAND_WORD = /^(help|madad|pending|untagged|hisaab|hisab|report|summary|balance|undo|dashboard|sites?|switch site|menu|skip|cancel)\s*[.!]?$/i;
+
+/**
+ * A short reply that names a person or a shop ("Rakesh Traders", "Sariya Dealer"), not a
+ * sentence, question or command. Used before saving free text as a name.
+ */
+export function looksLikeName(text: string): boolean {
+  const t = (text || '').trim();
+  if (!t || t.length > 40 || /[?]/.test(t) || isGreeting(t) || COMMAND_WORD.test(t)) return false;
+  const words = t.split(/\s+/);
+  if (words.length > 4) return false;
+  const kept = words.filter((w) => !/^(traders?|hardware|store|enterprises?|dealer|wala|wale|bhai|ji|sir|&|and)$/i.test(w));
+  return !kept.some((w) => SENTENCE_WORD.test(w));
+}
+
+/** "Inhe kya naam dein? — ya Skip": optional questions lapse after this, so a later message is read fresh. */
+export const OPTIONAL_PROMPT_MINUTES = 3;

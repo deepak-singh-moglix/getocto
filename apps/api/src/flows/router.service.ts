@@ -12,7 +12,7 @@ import { GroupService, groupKey } from '../core/group.service';
 import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
 import { ConversationState, Group, Media, MessageLog } from '../schemas';
-import { AdminFlow } from './admin.flow';
+import { AdminFlow, isSelfSupervisor } from './admin.flow';
 import { FlowRegistry, FlowRoutes } from './flow-registry';
 import { KhataFlow } from './khata.flow';
 import { LabourFlow } from './labour.flow';
@@ -306,6 +306,7 @@ export class RouterService {
     turn.replyPrivate = turn.reply;
 
     if (iid) return this.onInteractive(turn, iid);
+    if (msg.unsupportedKind && !media) return turn.reply(unsupportedReply(msg.unsupportedKind));
     if (msg.contacts?.length) {
       if (turn.user.role !== 'OWNER') return turn.reply('📇 Contact mila. Naye log sirf Malik add kar sakte hain.');
       for (const c of msg.contacts.slice(0, 3)) await this.admin.askRole(turn, c.name, c.phone);
@@ -325,6 +326,10 @@ export class RouterService {
     const text = turn.msg.text?.trim() ?? '';
     if (turn.msg.location && !text && !turn.media) {
       await this.labour.onLocation(turn);
+      return true;
+    }
+    if (!turn.media && turn.user.role === 'OWNER' && isSelfSupervisor(text)) {
+      await this.admin.ownerIsSupervisor(turn);
       return true;
     }
     const bill = !turn.media && text.match(/^(.{3,40}?)\s+(?:ka\s+)?(?:bill|bill amount|challan amount)\s*(?:rs\.?|₹)?\s*(\d[\d,]*)\s*(?:rs|rupaye|\/-)?$/i);
@@ -359,6 +364,7 @@ export class RouterService {
         engineers,
         dealers,
         awaiting: awaitingHint ?? (progressAwait ? 'daily progress update: work done, labour count, site photos' : null),
+        recent: await this.recentChat(turn),
         today: istDateKey(),
         audit: {
           companyId: turn.company._id,
@@ -373,6 +379,27 @@ export class RouterService {
         },
       },
     );
+  }
+
+  /**
+   * The last few messages of this chat (30 min), so the model can read "ye upi tag nahi tha",
+   * "abhi to bheja photo" or "ye pdf galat hai" against what was just said and sent.
+   */
+  private async recentChat(turn: Turn): Promise<string[]> {
+    const conv = turn.group ? groupKey(turn.group) : turn.msg.from;
+    const since = new Date(Date.now() - 30 * 60_000);
+    const rows = await this.logs
+      .find({ phone: conv, _id: { $ne: turn.logId }, createdAt: { $gte: since } }, { direction: 1, type: 1, text: 1, payload: 1, meta: 1 })
+      .sort({ _id: -1 })
+      .limit(6)
+      .lean();
+    return rows.reverse().map((r) => {
+      const who = r.direction === 'in' ? 'User' : 'OCTO';
+      const what =
+        r.type === 'image' ? '[photo]' : r.type === 'audio' ? '[voice note]' : r.type === 'document' ? '[PDF document]' : r.type === 'location' ? '[location]' : '';
+      const text = (r.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
+      return `${who}: ${[what, text].filter(Boolean).join(' ') || '[message]'}`;
+    });
   }
 
   /** Intent → flow. `forcedSiteId` is set when replaying a parked intent after a site pick. */
@@ -492,4 +519,12 @@ function headsOf(i: Interpretation): number | null {
   const p = i.progress;
   const n = (p?.mistriCount ?? 0) + (p?.beldarCount ?? 0) + (p?.otherLabourCount ?? 0);
   return n || null;
+}
+
+/** What to say about a message OCTO could not open (instead of "Message khali hai"). */
+export function unsupportedReply(kind: string): string {
+  if (kind === 'download_failed') return '📷 Photo / file WhatsApp se download nahi ho payi. Kripya dobara bhejein.';
+  if (kind === 'video') return '🎥 Video abhi save nahi hota. Kaam dikhana hai to 2-3 photo bhejein.';
+  if (kind === 'sticker') return '🙂';
+  return '📷 Ye message WhatsApp se poora nahi aaya (album ya forward ho sakta hai). Photos ek-ek karke bhejein, ya caption ke saath.';
 }

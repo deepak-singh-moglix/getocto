@@ -73,8 +73,11 @@ export class SchedulerService {
         if (job === 'progress-prompt' || job === 'haazri-prompt') {
           const sites = await this.dir.sites.find({ companyId: company._id, active: true }).lean();
           const sups = await this.dir.companySupervisors(company._id);
+          const owner = company.ownerOnSite ? await this.dir.owner(company._id) : null;
           for (const site of sites) {
-            for (const sup of sups.filter((u) => u.siteIds.some((id) => String(id) === String(site._id)))) {
+            // An owner who is their own supervisor is asked about every site.
+            const onSite = sups.filter((u) => u.siteIds.some((id) => String(id) === String(site._id)));
+            for (const sup of owner ? [...onSite, owner] : onSite) {
               if (job === 'progress-prompt') await this.progress.promptSupervisor(sup, site);
               else await this.labour.promptSupervisor(sup, site);
               sent++;

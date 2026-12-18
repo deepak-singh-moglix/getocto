@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Interpretation } from '../common/types';
-import { itemsText, istTime, normalizePhone, titleCase } from '../common/util';
+import { itemsText, istTime, looksLikeName, normalizePhone, OPTIONAL_PROMPT_MINUTES, titleCase } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
@@ -61,7 +61,10 @@ export class MaterialFlow implements FlowHandler {
             if (ctx.isSkip) await this.dir.setAwaiting(turn.user.phone, null);
             return ctx.isSkip;
           }
-          if (QUESTION_RE.test(text)) return false;
+          if (QUESTION_RE.test(text)) {
+            await this.dir.setAwaiting(turn.user.phone, null);
+            return false;
+          }
           const phone = (text.match(/\+?\d[\d\s-]{9,14}/)?.[0] ?? '').replace(/\D/g, '');
           const name = text
             .replace(/\+?\d[\d\s-]{9,14}/g, ' ')
@@ -69,7 +72,11 @@ export class MaterialFlow implements FlowHandler {
             .replace(/[^A-Za-z .&]/g, ' ')
             .replace(/\s+/g, ' ')
             .trim();
-          if (!name || name.split(' ').length > 5 || (/\d/.test(text) && phone.length < 10)) return false;
+          // "Payment upi se hua tha" is a sentence, not a dealer: drop the optional question and read it normally.
+          if (!name || !looksLikeName(name) || (/\d/.test(text) && phone.length < 10)) {
+            await this.dir.setAwaiting(turn.user.phone, null);
+            return false;
+          }
           await this.onDealerName(turn, a.data.receiptId, name, phone.length >= 10 ? phone : null);
           return true;
         },
@@ -120,7 +127,7 @@ export class MaterialFlow implements FlowHandler {
 
     if (!dealer) {
       await turn.reply(`${line}\nDealer ka naam bhi bata dein (jaise "Rakesh Traders se").`);
-      await this.dir.setAwaiting(turn.user.phone, 'DEALER_NAME', { receiptId: String(receipt._id) }, 60);
+      await this.dir.setAwaiting(turn.user.phone, 'DEALER_NAME', { receiptId: String(receipt._id) }, OPTIONAL_PROMPT_MINUTES);
       return;
     }
     if (!dealer.phone) {

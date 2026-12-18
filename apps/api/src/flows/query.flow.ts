@@ -51,6 +51,9 @@ export function periodRange(p: QueryPeriod, now = new Date()): { from: Date | nu
   }
 }
 
+/** "kitna kharcha / expense hua": asks for spend, not for who was paid. */
+const SPEND_WORD = /\b(kharch|kharcha|kharche|kharchaa|expense|expenses|spend|spent|lagat)\b/i;
+
 const MODE_LABEL: Record<Line['mode'], string> = { CASH: 'Cash', UPI: 'UPI', IMPREST: 'Imprest', UNTAGGED: 'UPI' };
 
 interface Line {
@@ -80,7 +83,7 @@ export class QueryFlow implements FlowHandler {
   ) {}
 
   routes(): FlowRoutes {
-    return { intents: { MATERIAL_TOTAL: (t, i) => this.materialTotal(t, i) } };
+    return { intents: { MATERIAL_TOTAL: (t, i) => this.materialTotal(t, i), EXPENSE_TOTAL: (t, i) => this.expenseTotal(t, i) } };
   }
 
   /**
@@ -205,6 +208,8 @@ export class QueryFlow implements FlowHandler {
 
   async payeeTotal(turn: Turn, interp: Interpretation) {
     const asked = interp.query?.name?.trim();
+    // "iss month kitna expense on labour chai": a spend question, not "who was paid".
+    if (!asked && (interp.query?.category || interp.query?.item || SPEND_WORD.test(turn.msg.text ?? ''))) return this.expenseTotal(turn, interp);
     if (!asked) return this.everyone(turn, interp.query?.period ?? 'ALL', interp);
     const period = interp.query?.period ?? 'ALL';
     const { from, to } = periodRange(period);
@@ -412,6 +417,60 @@ export class QueryFlow implements FlowHandler {
     const more = list.length > MAX_PAYEES ? `\n\n…aur ${list.length - MAX_PAYEES} log. Kisi ek ka poora hisaab: "Ramu ko kitna diya?"` : '';
 
     await turn.reply(`💸 *Kisko kitna diya* — ${when$}${scope}\nTotal: *${inr(total)}* (${count} entries)\n\n${blocks.join('\n\n')}${more}`);
+  }
+
+  /**
+   * "is mahine kitna kharcha hua", "iss month kitna expense on labour chai": spend in a period,
+   * narrowed to one head (category) and, if asked, one thing ("cement"). Totals per head when
+   * no head is asked.
+   */
+  async expenseTotal(turn: Turn, interp: Interpretation) {
+    const period = interp.query?.period ?? 'ALL';
+    const { from, to } = periodRange(period);
+    const companyId = turn.company._id;
+    const { scopeSites, scope } = this.scopeOf(turn, interp);
+    if (!scopeSites.length) return turn.reply('Aapki koi site nahi hai, isliye hisaab nahi dikha sakte.');
+    const cat = interp.query?.category && interp.query.category !== 'PERSONAL' ? interp.query.category : null;
+    const item = interp.query?.item?.trim() || null;
+    const base = {
+      companyId,
+      kind: 'EXPENSE' as const,
+      status: 'ACTIVE' as const,
+      siteId: { $in: scopeSites.map((s) => s._id) },
+      ...(from || to ? { occurredAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {}),
+      category: cat ?? { $ne: 'PERSONAL' },
+    };
+    let rows = await this.entries.find(base).sort({ occurredAt: -1 }).lean();
+    let itemUsed = false;
+    if (item) {
+      const re = new RegExp(`(^|[^a-z])${escapeRe(item.toLowerCase())}`, 'i');
+      const narrowed = rows.filter((e) => re.test(e.item ?? '') || re.test(e.paidTo ?? ''));
+      // "chai" inside the Food/Chai head says nothing more: keep the head's total.
+      if (narrowed.length || !cat) {
+        rows = narrowed;
+        itemUsed = true;
+      }
+    }
+    const label = [cat ? CATEGORY_LABEL[cat] : null, itemUsed ? titleCase(item!) : null].filter(Boolean).join(' · ');
+    const when$ = PERIOD_LABEL[period];
+    if (!rows.length) return turn.reply(`🔎 ${when$}${label ? ` ${label} par` : ''} koi kharcha record nahi hua${scope}.`);
+
+    const total = rows.reduce((a, b) => a + b.amount, 0);
+    const cash = rows.filter((e) => e.mode === 'CASH').reduce((a, b) => a + b.amount, 0);
+    const lines = [`• Cash ${inr(cash)} · UPI ${inr(total - cash)}`];
+    if (!cat) {
+      const byCat = new Map<string, number>();
+      rows.forEach((e) => byCat.set(e.category ?? 'OTHER', (byCat.get(e.category ?? 'OTHER') ?? 0) + e.amount));
+      lines.push(
+        ...[...byCat.entries()].sort((a, b) => b[1] - a[1]).map(([c, v]) => `• ${CATEGORY_LABEL[c as ExpenseCategory] ?? c}: ${inr(v)}`),
+      );
+    }
+    const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
+    const site = (id: any) => (scopeSites.length > 1 ? ` · ${scopeSites.find((s) => String(s._id) === String(id))?.name ?? ''}` : '');
+    const recent = rows.slice(0, 5).map((e) => `${day(e.occurredAt)} · ${inr(e.amount)} · ${e.item || CATEGORY_LABEL[e.category as ExpenseCategory] || ''}${e.paidTo ? ` → ${e.paidTo}` : ''}${site(e.siteId)}`);
+    await turn.reply(
+      `💸 *Kharcha* — ${when$}${label ? ` · ${label}` : ''}${scope}\nTotal: *${inr(total)}* (${rows.length} ${rows.length === 1 ? 'entry' : 'entries'})\n${lines.join('\n')}\n\n_Recent:_\n${recent.join('\n')}${rows.length > 5 ? `\n…aur ${rows.length - 5}` : ''}`,
+    );
   }
 
   private async materialSpend(companyId: Types.ObjectId, siteIds: Types.ObjectId[], re: RegExp, from: Date | null, to: Date | null) {

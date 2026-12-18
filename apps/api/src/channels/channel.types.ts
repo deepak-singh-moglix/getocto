@@ -24,6 +24,8 @@ export interface InboundMessage {
   forwarded?: boolean;
   /** Set when the message was posted in a group: our Group id (web) or the provider's group id. */
   group?: { id?: string; externalId?: string; name?: string };
+  /** type 'unsupported': what WhatsApp sent ("video", "sticker", "unsupported") or "download_failed". */
+  unsupportedKind?: string;
   /** The message @-mentions OCTO (group chats only answer chatter when mentioned). */
   mentionsBot?: boolean;
 }

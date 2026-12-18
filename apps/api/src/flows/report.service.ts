@@ -3,12 +3,13 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import PDFDocument from 'pdfkit';
 import { CATEGORY_LABEL, ExpenseCategory } from '../common/types';
-import { inr, istDateKey, istDateLabel, istDayRange, istTime, maskUtr, round2 } from '../common/util';
+import { inr, isGreeting, istDateKey, istDateLabel, istDayRange, istTime, maskUtr, round2 } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { LedgerService } from '../core/ledger.service';
 import { MediaService } from '../core/media.service';
 import { Alert, DailyProgress, LedgerEntry, MaterialReceipt, UpiPayment } from '../schemas';
 import { itemsText } from './material.flow';
+import { labourText, realWork } from './progress.flow';
 
 export interface SiteSummary {
   siteId: string;
@@ -18,7 +19,9 @@ export interface SiteSummary {
   byCategory: { category: string; amount: number }[];
   wallets: { engineer: string; givenToday: number; spentToday: number; balance: number }[];
   materials: { text: string; dealer: string; status: string; at: string }[];
-  progress: { work: string[]; mistri?: number | null; beldar?: number | null; other?: number | null; photos: number } | null;
+  /** Material paid for today with no delivery entry (e.g. a UPI tagged Material). */
+  materialPaid: { amount: number; to: string; item: string }[];
+  progress: { work: string[]; labour: string; photos: number } | null;
 }
 
 export interface DailySummary {
@@ -70,6 +73,7 @@ export class ReportService {
       const cats = new Map<string, number>();
       ex.forEach((e) => cats.set(e.category ?? 'OTHER', (cats.get(e.category ?? 'OTHER') ?? 0) + e.amount));
       const pr = progress.find((p) => String(p.siteId) === sid);
+      const siteReceipts = receipts.filter((r) => String(r.siteId) === sid);
       return {
         siteId: sid,
         name: s.name,
@@ -87,19 +91,20 @@ export class ReportService {
               balance: round2(w.balance),
             };
           }),
-        materials: receipts
-          .filter((r) => String(r.siteId) === sid)
-          .map((r) => ({ text: itemsText(r), dealer: r.dealerName, status: r.status, at: istTime(r.createdAt) })),
-        progress: pr
-          ? { work: pr.work, mistri: pr.mistriCount, beldar: pr.beldarCount, other: pr.otherLabourCount, photos: pr.photoIds.length }
-          : null,
+        materials: siteReceipts.map((r) => ({ text: itemsText(r), dealer: r.dealerName, status: r.status, at: istTime(r.createdAt) })),
+        // Spend says "Material ₹1,950": show it under material too, unless a delivery today carries that amount.
+        materialPaid: ex
+          .filter((e) => e.category === 'MATERIAL' && !siteReceipts.some((r) => r.amount != null && Math.abs(r.amount - e.amount) < 1))
+          .map((e) => ({ amount: e.amount, to: e.paidTo ?? '', item: e.item && e.item !== e.paidTo ? e.item : 'Material' })),
+        progress: pr ? { work: realWork(pr.work), labour: labourText(pr), photos: pr.photoIds.length } : null,
       };
     });
 
     const cash = round2(siteSummaries.reduce((a, b) => a + b.cash, 0));
     const upi = round2(siteSummaries.reduce((a, b) => a + b.upi, 0));
     return {
-      companyName: company?.name ?? 'Company',
+      // A firm saved as "Hi" during signup must not head the owner's PDF.
+      companyName: company?.name && !isGreeting(company.name) ? company.name : (owner?.name ?? 'Company'),
       ownerName: owner?.name ?? 'Malik',
       dateKey,
       dateLabel: istDateLabel(dateKey),
@@ -124,11 +129,10 @@ export class ReportService {
       if (site.byCategory.length) L.push('   ' + site.byCategory.map((c) => `${CATEGORY_LABEL[c.category as ExpenseCategory] ?? c.category} ${inr(c.amount)}`).join(' · '));
       for (const w of site.wallets) L.push(`   👷 ${w.engineer}: cash bacha *${inr(w.balance)}*`);
       for (const m of site.materials) L.push(`   📦 ${m.text} (${m.dealer}) — ${statusLabel(m.status)}`);
+      for (const m of site.materialPaid) L.push(`   📦 Material payment ${inr(m.amount)}${m.to ? ` → ${m.to}` : ''} — delivery entry nahi`);
       if (site.progress) {
-        const lab = [site.progress.mistri != null ? `${site.progress.mistri} mistri` : '', site.progress.beldar != null ? `${site.progress.beldar} beldar` : '']
-          .filter(Boolean)
-          .join(', ');
-        L.push(`   🏗️ ${site.progress.work.join('; ') || 'Kaam update nahi'}${lab ? ` · ${lab}` : ''} · ${site.progress.photos} photo`);
+        L.push(`   🏗️ ${site.progress.work.join('; ') || 'Kaam ka likhit update nahi'} · ${site.progress.photos} photo`);
+        if (site.progress.labour) L.push(`   👷 Labour: ${site.progress.labour}`);
       } else L.push('   🏗️ Progress update nahi aaya');
     }
     L.push('', `📦 Material: ✅ ${s.materialCounts.VERIFIED} confirmed · ⏳ ${s.materialCounts.PENDING} pending · ⚠️ ${s.materialCounts.DISPUTED} disputed`);
@@ -217,11 +221,13 @@ function renderPdf(s: DailySummary): Promise<Buffer> {
 
     heading('2. Material received');
     const mats = s.sites.flatMap((x) => x.materials.map((m) => ({ ...m, site: x.name })));
-    if (!mats.length) line('No deliveries logged today.', { color: muted });
+    const paid = s.sites.flatMap((x) => x.materialPaid.map((m) => ({ ...m, site: x.name })));
+    if (!mats.length && !paid.length) line('No deliveries logged today.', { color: muted });
     for (const m of mats) {
       const st = m.status === 'VERIFIED' ? 'CONFIRMED' : m.status === 'DISPUTED' ? 'DISPUTED' : 'PENDING';
       line(`[${st}]  ${m.site}: ${m.text} — ${m.dealer} (${m.at})`, { color: m.status === 'DISPUTED' ? '#b91c1c' : ink });
     }
+    for (const m of paid) line(`[PAID, NO DELIVERY ENTRY]  ${m.site}: ${pdfSafe(m.item)} ${inr(m.amount)}${m.to ? ` to ${pdfSafe(m.to)}` : ''}`, { color: '#b45309' });
     y += 3;
 
     heading('3. Work progress & labour');
@@ -231,11 +237,8 @@ function renderPdf(s: DailySummary): Promise<Buffer> {
         line(`${site.name}: no update received`, { color: muted });
         continue;
       }
-      const lab = [p.mistri != null ? `${p.mistri} mistri` : '', p.beldar != null ? `${p.beldar} beldar` : '', p.other != null ? `${p.other} other` : '']
-        .filter(Boolean)
-        .join(', ');
-      line(`${site.name}: ${p.work.join('; ') || '—'}`, { bold: true });
-      line(`Labour: ${lab || '—'}   ·   Photos: ${p.photos}`, { indent: 10, color: muted });
+      line(`${site.name}: ${pdfSafe(p.work.join('; ')) || 'No written update (photos only)'}`, { bold: true });
+      line(`Labour: ${pdfSafe(p.labour) || '—'}   ·   Photos: ${p.photos}`, { indent: 10, color: muted });
     }
     y += 3;
 
@@ -253,4 +256,9 @@ function renderPdf(s: DailySummary): Promise<Buffer> {
     doc.fillColor(muted).font('Helvetica').fontSize(8).text('Prepared with OCTO  ·  WhatsApp-first site ledger', 36, doc.page.height - 40, { width: W, align: 'center' });
     doc.end();
   });
+}
+
+/** The PDF's built-in font has no "—" or "₹"-style glyphs beyond Latin-1; keep text readable. */
+function pdfSafe(t: string): string {
+  return (t ?? '').replace(/[—–]/g, '-').replace(/[^\x20-\xFF]/g, '').trim();
 }

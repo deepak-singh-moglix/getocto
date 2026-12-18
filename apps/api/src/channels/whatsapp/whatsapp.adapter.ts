@@ -248,10 +248,14 @@ export class WhatsAppAdapter implements ChannelAdapter {
                 out.push({ ...base, type: 'location', location: { latitude: m.location.latitude, longitude: m.location.longitude } });
                 break;
               default:
-                out.push(base);
+                // Video, sticker, view-once, or "unsupported" (some forwarded albums): say so instead of going quiet.
+                this.log.warn(`webhook message ${m.id}: type ${m.type}${m.errors ? ` ${JSON.stringify(m.errors)}` : ''}`);
+                out.push({ ...base, unsupportedKind: String(m.type ?? 'unsupported') });
             }
           } catch (e) {
             this.log.error(`webhook message ${m.id}: ${e.message}`);
+            // A photo whose download failed must not vanish: the sender is asked to send it again.
+            if (['image', 'audio', 'document'].includes(m.type)) out.push({ ...base, unsupportedKind: 'download_failed', text: m[m.type]?.caption });
           }
         }
       }

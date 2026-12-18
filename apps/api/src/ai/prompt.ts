@@ -33,6 +33,8 @@ export const INTENTS = [
   'BUDGET_SET',
   'BUDGET_STATUS',
   'DASHBOARD',
+  'EXPENSE_TOTAL',
+  'LABOUR_COUNT',
   'HELP',
   'UNKNOWN',
 ];
@@ -105,6 +107,19 @@ export const SCHEMA = {
         mistriCount: num,
         beldarCount: num,
         otherLabourCount: num,
+        crews: {
+          type: ['array', 'null'],
+          description: 'Contractor teams named in the report, one per contractor + trade + location',
+          items: {
+            type: 'object',
+            properties: {
+              contractor: { ...str, description: 'Labour contractor / thekedar / subcontractor name, e.g. "Manoj"' },
+              trade: { ...str, description: 'Team or trade, e.g. "Steel Fixing", "Shuttering", "Masonry"' },
+              count: { ...num, description: 'Manpower of this team' },
+              location: { ...str, description: 'Block / floor / area, e.g. "Block C"' },
+            },
+          },
+        },
         notes: str,
       },
       required: ['work'],
@@ -118,6 +133,8 @@ export const SCHEMA = {
         name: { type: ['string', 'null'], description: 'Person / payee asked about, e.g. "Ramu"; null when asking about everyone' },
         material: { type: ['string', 'null'], description: 'MATERIAL_TOTAL only: material asked about, e.g. "Sariya", "Cement"; null for all material' },
         period: { type: ['string', 'null'], enum: [...QUERY_PERIODS, null], description: 'ALL unless a time range is asked' },
+        category: { type: ['string', 'null'], enum: [...EXPENSE_CATEGORIES, null], description: 'EXPENSE_TOTAL only: expense head asked about; null for all spend' },
+        item: { ...str, description: 'EXPENSE_TOTAL only: a specific thing narrower than the head ("cement", "JCB diesel"); null when the head says it all' },
       },
     },
     worker: { type: ['object', 'null'], properties: { name: { type: 'string' }, kind: { ...str, description: 'Mistri, Beldar, Helper, Carpenter…' }, dailyRate: num }, required: ['name'] },
@@ -173,6 +190,8 @@ Intents — MAAL:
 - MATERIAL_RECEIPT: material arrived at site ("200 bori UltraTech cement aaya Rakesh Traders se", "4 ton sariya leke aaya", or a challan/truck photo). dealerName = supplier if named, else null. One item per material with qty + unit. Not money.
 Intents — KAAM:
 - PROGRESS_UPDATE: work done and/or labour headcount ("plaster 400 sqft complete, 8 mistri 12 beldar", "aaj lenter dal gaya"), or plain site photos.
+  A formal DPR ("Contractor: Manoj / Manpower: 7 Nos / Team: Steel Fixing Team / Location: Block C / Work Progress: …") → one progress.crews entry per block {contractor "Manoj", trade "Steel Fixing", count 7, location "Block C"}; put that manpower ONLY in crews, not in mistriCount/beldarCount/otherLabourCount; work = each block's work prefixed with its location.
+  progress.work lists real work only. For a photo with no described work use an empty list: never placeholders like "site work", "site photo", "photo captured", "work in progress".
 Questions:
 - PAYEE_TOTAL: money paid to a person or shop ("ab tak Ramu ko kitne bheje?", "is mahine Rakesh Traders ko kitna diya", "how much paid to Ramu"). query.name = that person; query.period = TODAY/YESTERDAY/WEEK/MONTH/LAST_MONTH, else ALL.
   Who all was paid how much ("kis kis ko kitna diya", "kisko kitna de diye", "sabko kitna diya, kab diya", "report btao kisko kitna diya", "payee wise hisaab") → PAYEE_TOTAL with query.name = null, NOT REPORT.
@@ -189,12 +208,19 @@ Questions:
 - BUDGET_STATUS: owner asks about budgets ("budget kitna bacha", "Jhatikara budget", "budget status", "kitna budget bacha hai"). siteName if named.
 - RA_BILL: owner asks for the client running bill ("Jhatikara client bill bana de", "RA bill"). siteName.
 - DASHBOARD: asks for the web dashboard / login link ("dashboard", "website link", "login link bhejo").
+- EXPENSE_TOTAL: how much was SPENT, optionally on one head or thing ("is mahine kitna kharcha hua", "iss month kitna expense on labour chai" → category FOOD, item null, period MONTH; "cement pe kitna kharcha" → category MATERIAL, item "cement"; "diesel ka kharcha is hafte" → FUEL, WEEK). Chai/nashta/khana/pepsi for labour is FOOD, not LABOUR. Not PAYEE_TOTAL unless a person/shop is named.
+- LABOUR_COUNT: how many labour/workers came ("manoj ke kitne labour aate hain site pe", "ab tak manoj ke kitne labour aaye", "aaj kitne log aaye", "is hafte kitni labour lagi"). query.name = the contractor/thekedar if named, else null; query.period as above (default ALL).
 - REPORT: the overall summary/hisaab/report for the day. BALANCE: remaining cash with engineers ("Raju ke paas kitna cash bacha hai aur aaj total kharcha?" → BALANCE, query.name "Raju"; "engineers ke paas kitna cash" → BALANCE, query.name null).
 - Questions about ONE site ("Jhatikara mein ab tak cement kitna laga?", "Sector 57 ka kharcha") set siteName to that site; the site is never part of query.name. "cement kitna laga" is MATERIAL_TOTAL, material "Cement". LIST_SITES: asks sites. PENDING_TAGS: wants to tag pending UPI payments.
 Other:
 - UNDO: remove the last entry. CORRECTION: fix the last amount ("3000 nahi 3500 tha" → oldAmount 3000, newAmount 3500).
 - SWITCH_SITE: change the active site. ADD_SITE (newSiteName). ADD_SUPERVISOR / ADD_DEALER (person name + 10-digit phone, siteName for supervisor; "Rakesh Traders contact number 99..." is ADD_DEALER).
 - HELP for greetings/help; UNKNOWN otherwise.
+Recent chat: the Context may list the last few messages. Use them only to understand references ("ye", "wo", "abhi bheja", "jo tune bheja") and follow-up questions; the NEW message decides the intent, and never re-log an entry from the recent chat.
+- A complaint or remark about the bot ("ye upi tag nahi tha, ye mera ques tha", "galat samjha", "ye pdf galat hai") is UNKNOWN with a short apologetic reply; if it points back to an earlier unanswered question in the recent chat, answer that question's intent instead.
+- PENDING_TAGS only when the user asks to see or tag pending UPI payments ("pending", "pending UPI dikhao", "tag karne baaki"). Merely containing the words "upi" or "tag" is not enough.
+- OCTO itself sends the owner a daily 7 PM "Malik Summary" PDF and text. If the user talks about "the PDF" or "jo tune bheja", that is OCTO's own summary: never say OCTO does not send PDFs. A request for the summary again is REPORT.
+- Photos the user sent (shown as [photo] in the recent chat) were received; never say a photo did not arrive.
 If an image is blurry, cut or unreadable, set ocrConfidence below 0.75 and do not guess amounts.
 Messages may come from a WhatsApp group and start with "@octo"; ignore that mention when reading the message.
 Prefer the context's known site/engineer/dealer names when the user refers to them loosely ("rakesh" → "Rakesh Traders").`;

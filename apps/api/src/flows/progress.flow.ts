@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { Interpretation } from '../common/types';
-import { istDateKey, istDayRange } from '../common/util';
+import { Crew, Interpretation } from '../common/types';
+import { fuzzyPick, istDateKey, istDateLabel, istDayRange, titleCase } from '../common/util';
+import { PERIOD_LABEL, periodRange } from './query.flow';
 import { DirectoryService } from '../core/directory.service';
 import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
@@ -24,7 +25,7 @@ export class ProgressFlow implements FlowHandler {
 
   routes(): FlowRoutes {
     return {
-      intents: { PROGRESS_UPDATE: (t, i, site) => this.update(t, i, site) },
+      intents: { PROGRESS_UPDATE: (t, i, site) => this.update(t, i, site), LABOUR_COUNT: (t, i) => this.labourCount(t, i) },
       buttons: { prog_start: (t, [site]) => this.start(t, site) },
     };
   }
@@ -67,8 +68,11 @@ export class ProgressFlow implements FlowHandler {
     const res = await this.sites.resolve(turn, interp, forcedSiteId ?? this.awaitingSite(turn));
     if (!res) return;
     const p = interp.progress ?? { work: [] };
+    const work = realWork(p.work);
+    const crews = cleanCrews(p.crews);
     const dateKey = istDateKey();
     const set: any = {};
+    if (crews.length) set.crews = crews;
     if (p.mistriCount != null) set.mistriCount = p.mistriCount;
     if (p.beldarCount != null) set.beldarCount = p.beldarCount;
     if (p.otherLabourCount != null) set.otherLabourCount = p.otherLabourCount;
@@ -80,7 +84,7 @@ export class ProgressFlow implements FlowHandler {
         {
           $set: set,
           $push: {
-            work: { $each: p.work ?? [] },
+            work: { $each: work },
             notes: { $each: p.notes ? [p.notes] : [] },
             photoIds: { $each: isPhoto ? [turn.media!._id] : [] },
           },
@@ -90,20 +94,104 @@ export class ProgressFlow implements FlowHandler {
       )
       .lean();
 
-    const labour = [
-      doc!.mistriCount != null ? `${doc!.mistriCount} mistri` : null,
-      doc!.beldarCount != null ? `${doc!.beldarCount} beldar` : null,
-      doc!.otherLabourCount != null ? `${doc!.otherLabourCount} other` : null,
-    ].filter(Boolean);
+    const labour = labourText(doc!);
     const parts: string[] = [];
-    if (p.work?.length) parts.push(`Kaam: ${p.work.join('; ')}`);
-    if (labour.length) parts.push(`Labour: ${labour.join(', ')}`);
+    if (work.length) parts.push(`Kaam: ${work.join('; ')}`);
+    if (labour) parts.push(`Labour: ${labour}`);
     if (isPhoto) parts.push(`📷 Photo ${doc!.photoIds.length} saved`);
     const need = doc!.photoIds.length < 2 ? `\n${2 - doc!.photoIds.length} site photo aur bhejein.` : '';
     await turn.reply(`✅ ${res.site.name} progress saved${parts.length ? '\n' + parts.join('\n') : ''}${need}`);
   }
 
+  /** "manoj ke kitne labour aaye", "aaj kitne log aaye": headcount per day from progress reports. */
+  async labourCount(turn: Turn, interp: Interpretation) {
+    const period = interp.query?.period ?? 'ALL';
+    const { from, to } = periodRange(period);
+    const named = interp.siteName ? this.dir.matchSite(interp.siteName, turn.sites) : undefined;
+    const scope = named ? [named] : turn.sites;
+    if (!scope.length) return turn.reply('Aapki koi site nahi hai.');
+    const keyOf = (d: Date) => istDateKey(d);
+    const rows = await this.progress
+      .find({
+        companyId: turn.company._id,
+        siteId: { $in: scope.map((s) => s._id) },
+        ...(from || to ? { dateKey: { ...(from ? { $gte: keyOf(from) } : {}), ...(to ? { $lt: keyOf(to) } : {}) } } : {}),
+      })
+      .sort({ dateKey: -1 })
+      .lean();
+    const who = interp.query?.name?.trim() || null;
+    const siteName = (id: any) => scope.find((s) => String(s._id) === String(id))?.name ?? '';
+    const when$ = PERIOD_LABEL[period];
+    const days = rows
+      .map((r) => {
+        const crews = (r.crews ?? []).filter((c) => !who || (c.contractor && fuzzyPick(who, [c.contractor], (x) => [x])));
+        const heads = who ? crews.reduce((a, c) => a + (c.count ?? 0), 0) : headsOf(r);
+        return { r, crews, heads };
+      })
+      .filter((d) => d.heads > 0);
+    if (!days.length) {
+      return turn.reply(
+        who
+          ? `🔎 ${titleCase(who)} ki team ka ${when$} koi labour count nahi mila. Progress report mein likhein, jaise "Contractor: ${titleCase(who)}, Manpower: 7, Team: Steel Fixing".`
+          : `🔎 ${when$} koi labour count nahi aaya. Kaam ke update mein likhein, jaise "8 mistri 12 beldar".`,
+      );
+    }
+    const total = days.reduce((a, d) => a + d.heads, 0);
+    const lines = days.slice(0, 7).map(({ r, crews, heads }) => {
+      const detail = crews.length ? ` (${crews.map((c) => [c.trade, c.location, c.count].filter((x) => x != null && x !== '').join(' ')).join(', ')})` : '';
+      return `${istDateLabel(r.dateKey)} · ${scope.length > 1 ? `${siteName(r.siteId)} · ` : ''}*${heads}*${detail}`;
+    });
+    const head = who ? `👷 *${titleCase(who)}* ke labour — ${when$}` : `👷 Labour — ${when$}`;
+    await turn.reply(
+      `${head}${named ? ` · ${named.name}` : ''}\nKul *${total}* man-days, ${days.length} din (avg ${Math.round(total / days.length)}/din)\n\n${lines.join('\n')}${days.length > 7 ? `\n…aur ${days.length - 7} din` : ''}`,
+    );
+  }
+
   forDay(companyId: any, dateKey: string) {
     return this.progress.find({ companyId, dateKey }).lean();
   }
+}
+
+/** Words a model writes when a photo shows no particular work; not worth saving as "kaam". */
+const PLACEHOLDER_WORK = /^(site\s*(work|photo|photos|pic|visit|update)?|photo(s)?(\s*(captured|received|sent|attached|bheja|bheji))?|image(s)?|work( in progress| progress| ongoing)?|progress|kaam|kaam chal raha( hai)?|construction( work)?( in progress)?|ongoing( work)?|general work|n\/?a|none|-)$/i;
+
+export function realWork(work: string[] | null | undefined): string[] {
+  return (work ?? []).map((w) => (w ?? '').trim()).filter((w) => w && !PLACEHOLDER_WORK.test(w.replace(/[.!]+$/, '')));
+}
+
+export function cleanCrews(crews: Crew[] | null | undefined): Crew[] {
+  return (crews ?? [])
+    .map((c) => ({
+      contractor: c.contractor?.trim() ? titleCase(c.contractor.trim()) : null,
+      trade: c.trade?.trim() ? titleCase(c.trade.trim().replace(/\s+team$/i, '')) : null,
+      count: typeof c.count === 'number' && c.count > 0 ? Math.round(c.count) : null,
+      location: c.location?.trim() || null,
+    }))
+    .filter((c) => c.contractor || c.trade || c.count);
+}
+
+/** Head count of a day's report: crews plus mistri / beldar / other. */
+export function headsOf(p: Pick<DailyProgress, 'mistriCount' | 'beldarCount' | 'otherLabourCount' | 'crews'>): number {
+  return (p.crews ?? []).reduce((a, c) => a + (c.count ?? 0), 0) + (p.mistriCount ?? 0) + (p.beldarCount ?? 0) + (p.otherLabourCount ?? 0);
+}
+
+/** "16 — Manoj (Steel Fixing): 7 Block C, 9 Block B2 · 4 mistri" */
+export function labourText(p: Pick<DailyProgress, 'mistriCount' | 'beldarCount' | 'otherLabourCount' | 'crews'>): string {
+  const byTeam = new Map<string, { name: string; parts: string[] }>();
+  for (const c of p.crews ?? []) {
+    const name = [c.contractor, c.trade ? `(${c.trade})` : null].filter(Boolean).join(' ') || 'Team';
+    const t = byTeam.get(name) ?? { name, parts: [] };
+    t.parts.push([c.count, c.location].filter((x) => x != null && x !== '').join(' '));
+    byTeam.set(name, t);
+  }
+  const crews = [...byTeam.values()].map((t) => `${t.name}: ${t.parts.filter(Boolean).join(', ') || '–'}`);
+  const rest = [
+    p.mistriCount != null ? `${p.mistriCount} mistri` : null,
+    p.beldarCount != null ? `${p.beldarCount} beldar` : null,
+    p.otherLabourCount != null ? `${p.otherLabourCount} labour` : null,
+  ].filter(Boolean) as string[];
+  const all = [...crews, ...rest];
+  if (!all.length) return '';
+  const total = headsOf(p);
+  return crews.length && total ? `${total} — ${all.join(' · ')}` : all.join(', ');
 }

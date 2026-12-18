@@ -10,6 +10,8 @@ export interface Company {
   ownerId: Id;
   /** wageDay: weekday the hafta is paid (0 = Sunday … 6 = Saturday); the wage week ends on it. */
   settings: { timezone: string; progressPromptAt: string; summaryAt: string; wageDay: number };
+  /** The owner runs the site themself ("I am the supervisor"): they get the supervisor prompts too. */
+  ownerOnSite?: boolean;
   createdAt: Date;
 }
 export const CompanySchema = new Schema<Company>(
@@ -22,6 +24,7 @@ export const CompanySchema = new Schema<Company>(
       summaryAt: { type: String, default: '19:00' },
       wageDay: { type: Number, default: 6, min: 0, max: 6 },
     },
+    ownerOnSite: { type: Boolean, default: false },
   },
   ts,
 );
