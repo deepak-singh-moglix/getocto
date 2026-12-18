@@ -79,19 +79,19 @@ type Tab = 'summary' | 'money' | 'material' | 'labour' | 'progress' | 'bills';
               <h2>Every entry</h2>
               <input class="r" type="search" placeholder="Search item, paid to, person" [ngModel]="q()" (ngModelChange)="q.set($event)" />
             </div>
-            <div class="tw"><table>
+            <div class="tw"><table class="ledger">
               <thead><tr><th>When</th><th>Head</th><th>Item</th><th>Paid to</th><th>Mode</th><th>By</th><th class="num">Amount</th><th></th></tr></thead>
               <tbody>
                 @for (e of entries(); track e.id) {
                   <tr>
-                    <td class="nowrap">{{ when(e.at) }}</td>
-                    <td>@if (e.kind === 'IMPREST') {<span class="tag ok">Cash given</span>} @else {{{ e.category }}}</td>
-                    <td>{{ e.item }}@if (e.qty) {<span class="sub">{{ e.qty }} {{ e.unit }}</span>}@if (e.flags.length) {<span class="tag warn">{{ e.flags.join(', ') }}</span>}</td>
-                    <td>{{ e.paidTo || '–' }}</td>
-                    <td>{{ e.mode === 'UPI' ? 'UPI' : 'Cash' }}</td>
-                    <td>{{ e.by }}</td>
-                    <td class="num"><b>{{ inr(e.amount) }}</b></td>
-                    <td>@if (e.mediaId) {<a [href]="p.media(e.mediaId)" target="_blank">Bill</a>}</td>
+                    <td class="nowrap c-when">{{ when(e.at) }}</td>
+                    <td class="c-head">@if (e.kind === 'IMPREST') {<span class="tag ok">Cash given</span>} @else {{{ e.category }}}</td>
+                    <td class="c-item">{{ e.item }}@if (e.qty) {<span class="sub">{{ e.qty }} {{ e.unit }}</span>}@if (e.flags.length) {<span class="tag warn">{{ e.flags.join(', ') }}</span>}</td>
+                    <td class="c-to">{{ e.paidTo || '–' }}</td>
+                    <td class="c-mode">{{ e.mode === 'UPI' ? 'UPI' : 'Cash' }}</td>
+                    <td class="c-by">{{ e.by }}</td>
+                    <td class="num c-amt"><b>{{ inr(e.amount) }}</b></td>
+                    <td class="c-bill">@if (e.mediaId) {<a [href]="p.media(e.mediaId)" target="_blank">Bill</a>}</td>
                   </tr>
                 } @empty {<tr><td colspan="8" class="empty">No entries in these dates.</td></tr>}
               </tbody>

@@ -1,10 +1,11 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, inject, Injectable, input, OnInit, signal, ViewEncapsulation } from '@angular/core';
+import { Component, computed, inject, Injectable, input, OnDestroy, OnInit, signal, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, firstValueFrom } from 'rxjs';
 import { Auth } from '../../auth';
 import { Dashboard } from '../dashboard';
+import { Icon } from '../../site/icons';
 import type { PortalMe as Me } from '@octo/shared';
 export type { PortalMe as Me } from '@octo/shared';
 
@@ -220,12 +221,14 @@ export class RangePicker {
   readonly p = inject(Portal);
 }
 
-/** Shell: owners get the full portal; supervisors keep the simple dashboard. */
+/** Shell: owners get the full portal; supervisors keep the simple dashboard.
+ *  Phones get an app layout: one-line top bar, bottom tabs, a "More" sheet, and tables as cards. */
 @Component({
   selector: 'octo-portal',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, RangePicker, Dashboard],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, RangePicker, Dashboard, Icon],
   encapsulation: ViewEncapsulation.None,
   styleUrl: './portal.scss',
+  host: { '(document:keydown.escape)': 'more.set(false)' },
   template: `
     @if (p.me(); as me) {
       @if (me.role !== 'OWNER') {
@@ -233,7 +236,7 @@ export class RangePicker {
       } @else {
         <div class="pt">
           <header class="pt-top">
-            <a routerLink="/dash" class="pt-brand"><img src="/favicon.svg" alt="" width="30" height="30" /><span><b>{{ me.company }}</b><small>OCTO owner portal</small></span></a>
+            <a routerLink="/dash" class="pt-brand"><img src="/favicon.svg" alt="" width="30" height="30" /><span><b>{{ me.company }}</b><small class="wide">OCTO owner portal</small><small class="narrow">{{ p.rangeLabel() }}</small></span></a>
             <pt-range />
             <button class="pt-out" (click)="logout()">Log out</button>
           </header>
@@ -250,6 +253,31 @@ export class RangePicker {
             <a routerLink="/dash/reports" routerLinkActive="on">Reports</a>
           </nav>
           <main class="pt-main"><router-outlet /></main>
+
+          <nav class="pt-tabs" aria-label="Main">
+            <a routerLink="/dash" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }"><octo-icon name="home" size="22px" /><span>Home</span></a>
+            <a routerLink="/dash/money" routerLinkActive="on"><octo-icon name="wallet" size="22px" /><span>Money</span></a>
+            <a routerLink="/dash/materials" routerLinkActive="on"><octo-icon name="package" size="22px" /><span>Material</span></a>
+            <a routerLink="/dash/labour" routerLinkActive="on"><octo-icon name="helmet" size="22px" /><span>Labour</span></a>
+            <button type="button" [class.on]="more() || inMore()" (click)="more.set(!more())" [attr.aria-expanded]="more()"><octo-icon name="grid" size="22px" /><span>More</span></button>
+          </nav>
+
+          @if (more()) {
+            <div class="pt-scrim" (click)="more.set(false)"></div>
+            <div class="pt-sheet" role="dialog" aria-modal="true" aria-label="More">
+              <span class="grab" aria-hidden="true"></span>
+              @if (me.sites.length) {
+                <p class="sh">Sites</p>
+                @for (s of me.sites; track s.id) {
+                  <a [routerLink]="['/dash/site', s.id]" routerLinkActive="on"><octo-icon name="site" size="20px" /><span>{{ s.name }}</span><octo-icon name="chevron" size="16px" /></a>
+                }
+              }
+              <p class="sh">More</p>
+              <a routerLink="/dash/alerts" routerLinkActive="on"><octo-icon name="alert" size="20px" /><span>Alerts</span><octo-icon name="chevron" size="16px" /></a>
+              <a routerLink="/dash/reports" routerLinkActive="on"><octo-icon name="file" size="20px" /><span>Reports</span><octo-icon name="chevron" size="16px" /></a>
+              <button type="button" class="out" (click)="logout()"><octo-icon name="logout" size="20px" /><span>Log out</span></button>
+            </div>
+          }
         </div>
       }
     } @else if (error()) {
@@ -259,22 +287,66 @@ export class RangePicker {
     }
   `,
 })
-export class PortalShell implements OnInit {
+export class PortalShell implements OnInit, OnDestroy {
   readonly p = inject(Portal);
   private readonly router = inject(Router);
   readonly error = signal('');
+  /** The phone "More" sheet. */
+  readonly more = signal(false);
+  /** The current page lives under "More" (a site, alerts or reports), so that tab shows as current. */
+  readonly inMore = signal(false);
+  private labeller?: MutationObserver;
+  private manifest?: { el: HTMLLinkElement; href: string };
 
   async ngOnInit() {
+    this.useAppManifest();
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {
+      this.more.set(false);
+      this.inMore.set(/^\/dash\/(site|alerts|reports)/.test(e.urlAfterRedirects));
+      window.scrollTo({ top: 0 });
+    });
+    this.inMore.set(/^\/dash\/(site|alerts|reports)/.test(this.router.url));
     try {
       await this.p.loadMe();
     } catch {
       this.error.set('Could not open the portal. Your login may have expired.');
     }
-    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => document.querySelector('.pt-main')?.scrollTo?.({ top: 0 }));
+    // On phones tables turn into cards; each cell shows its column name from data-label.
+    this.labeller = new MutationObserver(() => labelCells(document.querySelector('.pt-main')));
+    this.labeller.observe(document.body, { childList: true, subtree: true });
+  }
+
+  ngOnDestroy() {
+    this.labeller?.disconnect();
+    if (this.manifest) this.manifest.el.href = this.manifest.href;
+  }
+
+  /** "Add to home screen" from the portal installs the owner app (opens /dash), not the supervisor chat. */
+  private useAppManifest() {
+    const el = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    if (!el) return;
+    this.manifest = { el, href: el.getAttribute('href') ?? '' };
+    el.href = '/dash.webmanifest';
   }
 
   logout() {
+    this.more.set(false);
     this.p.logout();
     this.router.navigateByUrl('/dash/login');
   }
+}
+
+/** Copies each table's column names onto its cells (data-label), for the phone card layout. */
+function labelCells(root: Element | null) {
+  root?.querySelectorAll('table').forEach((t) => {
+    const heads = [...(t.tHead?.rows[0]?.cells ?? [])].map((c) => c.textContent?.trim() ?? '');
+    if (!heads.length) return;
+    for (const body of [...t.tBodies, ...(t.tFoot ? [t.tFoot] : [])])
+      for (const row of [...body.rows])
+        [...row.cells].forEach((c, i) => {
+          if (c.colSpan > 1) return;
+          const l = heads[i] ?? '';
+          if (c.dataset['label'] !== l) c.dataset['label'] = l;
+        });
+  });
 }

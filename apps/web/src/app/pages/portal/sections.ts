@@ -31,17 +31,17 @@ import type { AlertRow, DealerAccount as Dealer, LabourGrid as Labour, LedgerRow
       <div class="kpi"><span class="k">Cash given to engineers</span><span class="v">{{ lakh(totals().given) }}</span></div>
     </div>
     <section class="card">
-      <div class="tw"><table>
+      <div class="tw"><table class="ledger">
         <thead><tr><th>When</th><th>Site</th><th>Head</th><th>Item</th><th>Paid to</th><th>Mode</th><th class="hide-sm">By</th><th class="num">Amount</th><th></th></tr></thead>
         <tbody>
           @for (e of shown(); track e.id) {
             <tr>
-              <td class="nowrap">{{ when(e.at) }}</td><td>{{ e.site }}</td>
-              <td>@if (e.kind === 'IMPREST') {<span class="tag ok">Cash given</span>} @else if (e.personal) {<span class="tag">Personal</span>} @else {{{ e.category }}}</td>
-              <td>{{ e.item }}@if (e.qty) {<span class="sub">{{ e.qty }} {{ e.unit }}</span>}</td>
-              <td>{{ e.paidTo || '–' }}</td><td>{{ e.mode === 'UPI' ? 'UPI' : 'Cash' }}</td><td class="hide-sm">{{ e.by }}</td>
-              <td class="num"><b>{{ inr(e.amount) }}</b></td>
-              <td>@if (e.mediaId) {<a [href]="p.media(e.mediaId)" target="_blank">Bill</a>}</td>
+              <td class="nowrap c-when">{{ when(e.at) }}</td><td class="c-site">{{ e.site }}</td>
+              <td class="c-head">@if (e.kind === 'IMPREST') {<span class="tag ok">Cash given</span>} @else if (e.personal) {<span class="tag">Personal</span>} @else {{{ e.category }}}</td>
+              <td class="c-item">{{ e.item }}@if (e.qty) {<span class="sub">{{ e.qty }} {{ e.unit }}</span>}</td>
+              <td class="c-to">{{ e.paidTo || '–' }}</td><td class="c-mode">{{ e.mode === 'UPI' ? 'UPI' : 'Cash' }}</td><td class="hide-sm c-by">{{ e.by }}</td>
+              <td class="num c-amt"><b>{{ inr(e.amount) }}</b></td>
+              <td class="c-bill">@if (e.mediaId) {<a [href]="p.media(e.mediaId)" target="_blank">Bill</a>}</td>
             </tr>
           } @empty {<tr><td colspan="9" class="empty">{{ rows() ? 'No entries match.' : 'Loading…' }}</td></tr>}
         </tbody>
