@@ -1,6 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
 import { Crew, Interpretation } from '../common/types';
 import { fuzzyPick, istDateKey, istDateLabel, istDayRange, titleCase } from '../common/util';
 import { PERIOD_LABEL, periodRange } from './query.flow';
@@ -11,12 +9,13 @@ import { DailyProgress, Site, User } from '../schemas';
 import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
+import { DailyProgressRepository } from '../repositories';
 
 /** Flow C: 6 PM progress & labour prompt (utility template), replies and site photos. */
 @Injectable()
 export class ProgressFlow implements FlowHandler {
   constructor(
-    @InjectModel('DailyProgress') private readonly progress: Model<DailyProgress>,
+    private readonly progress: DailyProgressRepository,
     private readonly dir: DirectoryService,
     private readonly sites: SiteResolver,
     private readonly messaging: MessagingService,

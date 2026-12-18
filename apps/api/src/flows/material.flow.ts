@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { Interpretation } from '../common/types';
 import { itemsText, istTime, looksLikeName, normalizePhone, OPTIONAL_PROMPT_MINUTES, titleCase } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
@@ -13,6 +12,7 @@ import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { ANY_COMPANY } from '../core/tenancy';
+import { MaterialReceiptRepository } from '../repositories';
 
 /** A question, not an answer: "kitna", "kya", "kab", "?"… */
 const QUESTION_RE = /\?|\b(kitna|kitne|kitni|kya|kab|kaise|kaun|kahan|kyu|kyun|how|what|when|which|batao|btao|bata do)\b/i;
@@ -23,7 +23,7 @@ export { itemsText } from '../common/util';
 @Injectable()
 export class MaterialFlow implements FlowHandler {
   constructor(
-    @InjectModel('MaterialReceipt') private readonly receipts: Model<MaterialReceipt>,
+    private readonly receipts: MaterialReceiptRepository,
     private readonly dir: DirectoryService,
     private readonly sites: SiteResolver,
     private readonly messaging: MessagingService,
@@ -61,10 +61,8 @@ export class MaterialFlow implements FlowHandler {
             if (ctx.isSkip) await this.dir.setAwaiting(turn.user.phone, null);
             return ctx.isSkip;
           }
-          if (QUESTION_RE.test(text)) {
-            await this.dir.setAwaiting(turn.user.phone, null);
-            return false;
-          }
+          // A question in between is answered normally; the dealer question stays open (it expires on its own).
+          if (QUESTION_RE.test(text)) return false;
           const phone = (text.match(/\+?\d[\d\s-]{9,14}/)?.[0] ?? '').replace(/\D/g, '');
           const name = text
             .replace(/\+?\d[\d\s-]{9,14}/g, ' ')

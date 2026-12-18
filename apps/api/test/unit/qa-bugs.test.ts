@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { asksForPending } from '../../src/ai/ai.service';
-import { fuzzyPick, isGreeting, looksLikeName } from '../../src/common/util';
+import { fuzzyPick, isGreeting, looksLikeName, mentionsName } from '../../src/common/util';
 import { isSelfSupervisor } from '../../src/flows/admin.flow';
 import { cleanCrews, headsOf, labourText, realWork } from '../../src/flows/progress.flow';
 import { unsupportedReply } from '../../src/flows/router.service';
@@ -94,5 +94,14 @@ describe('site buttons keep the part people say', () => {
   test('long name keeps its last words', () => {
     assert.equal(shortLabel('Powergrid Substation Jhatikara', 20), 'Substation Jhatikara');
     assert.equal(shortLabel('Sector 57', 20), 'Sector 57');
+  });
+});
+
+describe('a site counts as named only if the message says it', () => {
+  test('named', () => {
+    assert.equal(mentionsName('Sector 57 mein 300 chai', 'Sector 57'), true);
+    assert.equal(mentionsName('jhatikra ka 500 diesel', 'Powergrid Substation Jhatikara'), true);
+    assert.equal(mentionsName('1200 ka tempo bhada', 'Sector 57'), false);
+    assert.equal(mentionsName('300 ka chai nashta', 'Jhatikara'), false);
   });
 });

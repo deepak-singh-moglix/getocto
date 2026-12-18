@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { CATEGORY_LABEL, ExpenseCategory, ExpenseItem } from '../common/types';
 import { escapeRe, DirectoryService } from '../core/directory.service';
 import { LedgerService } from '../core/ledger.service';
@@ -10,6 +9,7 @@ import { istDateLabel, istDateKey, inr } from '../common/util';
 import { Alert, Media, User } from '../schemas';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { Turn } from './turn';
+import { AlertRepository } from '../repositories';
 
 /**
  * Silent checks that only the owner sees: recycled parchi photos, re-used UTRs and
@@ -20,7 +20,7 @@ export class GuardService implements FlowHandler {
   private readonly log = new Logger(GuardService.name);
 
   constructor(
-    @InjectModel('Alert') private readonly alerts: Model<Alert>,
+    private readonly alerts: AlertRepository,
     private readonly media: MediaService,
     private readonly ledger: LedgerService,
     private readonly dir: DirectoryService,

@@ -1,9 +1,9 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { normalizePhone } from '../common/util';
 import { Group } from '../schemas';
 import { ANY_COMPANY } from './tenancy';
+import { GroupRepository } from '../repositories';
 
 export const GROUP_PREFIX = 'g:';
 export const groupKey = (g: { _id: Types.ObjectId | string }) => `${GROUP_PREFIX}${String(g._id)}`;
@@ -17,7 +17,7 @@ export const isGroupKey = (k: string | null | undefined) => !!k && k.startsWith(
 export class GroupService implements OnModuleInit {
   private readonly members = new Map<string, Set<string>>();
 
-  constructor(@InjectModel('Group') readonly groups: Model<Group>) {}
+  constructor(readonly groups: GroupRepository) {}
 
   async onModuleInit() {
     const all = await this.groups.find({ active: true }, { members: 1 }).setOptions(ANY_COMPANY).lean();

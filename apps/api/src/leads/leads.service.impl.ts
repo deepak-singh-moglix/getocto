@@ -1,38 +1,21 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  HttpException,
-  HttpStatus,
-  Logger,
-  NotFoundException,
-  Param,
-  Patch,
-  Post,
-  Query,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import type { Request } from 'express';
-import { Model, Types } from 'mongoose';
-import { AdminGuard, Sess } from '../auth/auth.guards';
-import type { Session } from '../auth/auth.service';
-import { MessagingService } from '../core/messaging.service';
-import { Company, Lead, LEAD_STATUSES, LeadActivity, LeadStatus, User } from '../schemas';
-import { ANY_COMPANY } from '../core/tenancy';
-import { config } from '../config';
+import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Types } from 'mongoose';
 import type { Lead as LeadDto } from '@octo/shared';
+import type { Session } from '../auth/auth.service';
 import { Wire } from '../common/wire';
+import { config } from '../config';
+import { MessagingService } from '../core/messaging.service';
+import { ANY_COMPANY } from '../core/tenancy';
+import { CompanyRepository, LeadRepository, UserRepository } from '../repositories';
+import { Company, Lead, LEAD_STATUSES, LeadActivity, LeadStatus } from '../schemas';
+import { LeadsService } from './leads.service';
 
 const clip = (v: unknown, n: number) =>
   typeof v === 'string'
     ? v
-      .replace(/[\u0000-\u001f]+/g, ' ')
-      .trim()
-      .slice(0, n) || null
+        .replace(/[\u0000-\u001f]+/g, ' ')
+        .trim()
+        .slice(0, n) || null
     : null;
 const WINDOW_MS = 60 * 60_000;
 const MAX_PER_WINDOW = 5;
@@ -47,52 +30,40 @@ function mobile(raw: unknown): string | null {
 }
 
 /**
- * Demo requests from the website's contact page, and the sales pipeline the OCTO team works them
- * through (New → Contacted → Demo done → Won / Lost) with a timeline of notes, calls and follow-ups.
- * The team is alerted on WhatsApp (LEADS_NOTIFY_PHONE, comma-separated) for each new request.
+ * The sales pipeline the OCTO team works demo requests through (New → Contacted → Demo done →
+ * Won / Lost) with a timeline of notes, calls and follow-ups. The team is alerted on WhatsApp
+ * (LEADS_NOTIFY_PHONE, comma-separated) for each new request.
  */
-@Controller()
-export class LeadsController {
-  private readonly log = new Logger(LeadsController.name);
+@Injectable()
+export class LeadsServiceImpl implements LeadsService {
+  private readonly log = new Logger(LeadsServiceImpl.name);
   private readonly hits = new Map<string, number[]>();
 
   constructor(
-    @InjectModel('Lead') private readonly leads: Model<Lead>,
-    @InjectModel('Company') private readonly companies: Model<Company>,
-    @InjectModel('User') private readonly users: Model<User>,
+    private readonly leads: LeadRepository,
+    private readonly companies: CompanyRepository,
+    private readonly users: UserRepository,
     private readonly messaging: MessagingService,
-  ) { }
+  ) {}
 
-  @Post('leads')
-  @HttpCode(201)
-  async create(@Body() b: Record<string, unknown>, @Req() req: Request) {
+  async submit(b: Record<string, unknown>, ip: string): Promise<{ ok: true }> {
     // Bots fill the hidden "website" field; accept silently, store nothing.
     if (clip(b?.website, 200)) return { ok: true };
-    this.limit(req);
+    this.limit(ip);
     const lead = await this.save(b, 'Website form', clip(b?.source, 300));
     void this.notify(lead);
     return { ok: true };
   }
 
-  /* ── Admin: the pipeline ── */
-
-  @Get('admin/leads')
-  @UseGuards(AdminGuard)
-  async list(@Query('status') status?: string): Promise<Wire<LeadDto[]>> {
-    const q = status && LEAD_STATUSES.includes(status as LeadStatus) ? { status: status as LeadStatus } : {};
-    return this.leads.find(q).sort({ createdAt: -1 }).limit(1000).lean();
+  list(status?: string): Promise<Wire<LeadDto[]>> {
+    return this.leads.list(status && LEAD_STATUSES.includes(status as LeadStatus) ? (status as LeadStatus) : undefined);
   }
 
-  /** A lead the team heard about some other way (a call, a referral). */
-  @Post('admin/leads')
-  @UseGuards(AdminGuard)
-  async add(@Body() b: Record<string, unknown>, @Sess() s: Session): Promise<Wire<LeadDto>> {
+  async add(b: Record<string, unknown>, s: Session): Promise<Wire<LeadDto>> {
     return (await this.save(b, s.sub, clip(b?.source, 300) ?? 'Added by team')).toObject();
   }
 
-  @Patch('admin/leads/:id')
-  @UseGuards(AdminGuard)
-  async update(@Param('id') id: string, @Body() b: { status?: string; followUpAt?: string | null; note?: string }, @Sess() s: Session): Promise<Wire<LeadDto>> {
+  async update(id: string, b: { status?: string; followUpAt?: string | null; note?: string }, s: Session): Promise<Wire<LeadDto>> {
     const lead = await this.find(id);
     const add: LeadActivity[] = [];
     const $set: Partial<Lead> = {};
@@ -117,15 +88,10 @@ export class LeadsController {
       );
     }
     if (typeof b?.note === 'string') $set.note = b.note.slice(0, 1000);
-    return this.found(
-      await this.leads.findByIdAndUpdate(lead._id, { $set, ...(add.length ? { $push: { activity: { $each: add } } } : {}) }, { new: true }).lean(),
-    );
+    return this.found(await this.leads.apply(lead._id, $set, add));
   }
 
-  /** Log a note or a call on the lead's timeline. A call on a new lead moves it to Contacted. */
-  @Post('admin/leads/:id/activity')
-  @UseGuards(AdminGuard)
-  async activity(@Param('id') id: string, @Body() b: { kind?: string; text?: string }, @Sess() s: Session): Promise<Wire<LeadDto>> {
+  async addActivity(id: string, b: { kind?: string; text?: string }, s: Session): Promise<Wire<LeadDto>> {
     const lead = await this.find(id);
     const kind = b?.kind === 'CALL' ? 'CALL' : 'NOTE';
     const text = clip(b?.text, 1000);
@@ -136,18 +102,15 @@ export class LeadsController {
       $set.status = 'CONTACTED';
       add.push(this.act('STATUS', 'New → Contacted', s));
     }
-    return this.found(await this.leads.findByIdAndUpdate(lead._id, { $set, $push: { activity: { $each: add } } }, { new: true }).lean());
+    return this.found(await this.leads.apply(lead._id, $set, add));
   }
 
-  /** Mark the lead Won and link it to the customer company it became. */
-  @Post('admin/leads/:id/convert')
-  @UseGuards(AdminGuard)
-  async convert(@Param('id') id: string, @Body() b: { companyId?: string }, @Sess() s: Session): Promise<Wire<LeadDto>> {
+  async convert(id: string, companyId: string | undefined, s: Session): Promise<Wire<LeadDto>> {
     const lead = await this.find(id);
     let company: Company | null = null;
-    if (b?.companyId) {
-      if (!Types.ObjectId.isValid(b.companyId)) throw new BadRequestException();
-      company = await this.companies.findById(b.companyId).lean();
+    if (companyId) {
+      if (!Types.ObjectId.isValid(companyId)) throw new BadRequestException();
+      company = await this.companies.findById(companyId).lean();
     } else {
       // Same phone as an owner who already signed up on WhatsApp.
       const owner = await this.users.findOne({ phone: lead.phone, role: 'OWNER' }).setOptions(ANY_COMPANY).lean();
@@ -155,16 +118,9 @@ export class LeadsController {
     }
     if (!company) throw new NotFoundException('No customer found for this lead. Pick one.');
     return this.found(
-      await this.leads
-        .findByIdAndUpdate(
-          lead._id,
-          {
-            $set: { status: 'WON', companyId: company._id, followUpAt: null },
-            $push: { activity: this.act('CONVERTED', `Became customer: ${company.name}`, s) },
-          },
-          { new: true },
-        )
-        .lean(),
+      await this.leads.apply(lead._id, { status: 'WON', companyId: company._id, followUpAt: null }, [
+        this.act('CONVERTED', `Became customer: ${company.name}`, s),
+      ]),
     );
   }
 
@@ -211,10 +167,7 @@ export class LeadsController {
     return { at: new Date(), kind, text, by: s?.sub ?? 'admin' };
   }
 
-  private limit(req: Request) {
-    const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '')
-      .split(',')[0]
-      .trim();
+  private limit(ip: string) {
     const now = Date.now();
     const recent = (this.hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
     if (recent.length >= MAX_PER_WINDOW) throw new HttpException('Too many requests', HttpStatus.TOO_MANY_REQUESTS);

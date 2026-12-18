@@ -1,0 +1,92 @@
+/*
+ * One repository per collection (schemas/index.ts MODELS). Register new ones in REPOSITORIES.
+ */
+import { LeadRepository } from './lead.repository';
+import { CompanyRepository } from './company.repository';
+import { SiteRepository } from './site.repository';
+import { UserRepository } from './user.repository';
+import { DealerRepository } from './dealer.repository';
+import { TradeRepository } from './trade.repository';
+import { ConversationStateRepository } from './conversation-state.repository';
+import { GroupRepository } from './group.repository';
+import { MessageLogRepository } from './message-log.repository';
+import { MediaRepository } from './media.repository';
+import { LedgerEntryRepository } from './ledger-entry.repository';
+import { PayeeRepository } from './payee.repository';
+import { UpiPaymentRepository } from './upi-payment.repository';
+import { MaterialReceiptRepository } from './material-receipt.repository';
+import { DailyProgressRepository } from './daily-progress.repository';
+import { AlertRepository } from './alert.repository';
+import { WorkerRepository } from './worker.repository';
+import { AttendanceRepository } from './attendance.repository';
+import { WageSheetRepository } from './wage-sheet.repository';
+import { IndentRepository } from './indent.repository';
+import { TradeJobRepository } from './trade-job.repository';
+import { TransferRepository } from './transfer.repository';
+import { RentalRepository } from './rental.repository';
+import { RaBillRepository } from './ra-bill.repository';
+import { LlmCallRepository } from './llm-call.repository';
+import { LlmPromptRepository } from './llm-prompt.repository';
+
+import { DatabaseRepository } from './database.repository';
+
+export { BaseRepository } from './base.repository';
+export { DatabaseRepository } from './database.repository';
+export {
+  LeadRepository,
+  CompanyRepository,
+  SiteRepository,
+  UserRepository,
+  DealerRepository,
+  TradeRepository,
+  ConversationStateRepository,
+  GroupRepository,
+  MessageLogRepository,
+  MediaRepository,
+  LedgerEntryRepository,
+  PayeeRepository,
+  UpiPaymentRepository,
+  MaterialReceiptRepository,
+  DailyProgressRepository,
+  AlertRepository,
+  WorkerRepository,
+  AttendanceRepository,
+  WageSheetRepository,
+  IndentRepository,
+  TradeJobRepository,
+  TransferRepository,
+  RentalRepository,
+  RaBillRepository,
+  LlmCallRepository,
+  LlmPromptRepository,
+};
+
+export const REPOSITORIES = [
+  DatabaseRepository,
+  LeadRepository,
+  CompanyRepository,
+  SiteRepository,
+  UserRepository,
+  DealerRepository,
+  TradeRepository,
+  ConversationStateRepository,
+  GroupRepository,
+  MessageLogRepository,
+  MediaRepository,
+  LedgerEntryRepository,
+  PayeeRepository,
+  UpiPaymentRepository,
+  MaterialReceiptRepository,
+  DailyProgressRepository,
+  AlertRepository,
+  WorkerRepository,
+  AttendanceRepository,
+  WageSheetRepository,
+  IndentRepository,
+  TradeJobRepository,
+  TransferRepository,
+  RentalRepository,
+  RaBillRepository,
+  LlmCallRepository,
+  LlmPromptRepository,
+];

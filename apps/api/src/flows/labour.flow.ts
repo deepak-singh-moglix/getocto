@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { Interpretation, QueryPeriod } from '../common/types';
 import { fuzzyPick, inr, istDateKey, istDayRange, normName, titleCase } from '../common/util';
 import { DirectoryService, escapeRe } from '../core/directory.service';
@@ -13,6 +12,7 @@ import { SiteResolver } from './site.resolver';
 import { oid, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { previousWeek, wageWeek } from './wages';
+import { AttendanceRepository, LedgerEntryRepository, WorkerRepository } from '../repositories';
 
 /** Hafta settlements are written with this item label, so they are not counted as kharchi. */
 export const HAFTA_ITEM = 'Hafta settlement';
@@ -27,9 +27,9 @@ export const HAFTA_ITEM = 'Hafta settlement';
 @Injectable()
 export class LabourFlow implements FlowHandler {
   constructor(
-    @InjectModel('Worker') readonly workers: Model<Worker>,
-    @InjectModel('Attendance') readonly attendance: Model<Attendance>,
-    @InjectModel('LedgerEntry') private readonly entries: Model<LedgerEntry>,
+    readonly workers: WorkerRepository,
+    readonly attendance: AttendanceRepository,
+    private readonly entries: LedgerEntryRepository,
     private readonly dir: DirectoryService,
     private readonly sites: SiteResolver,
     private readonly ledger: LedgerService,

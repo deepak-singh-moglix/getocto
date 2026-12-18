@@ -1,11 +1,10 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { Sess, SessionGuard } from '../auth/auth.guards';
 import type { Session } from '../auth/auth.service';
 import { DashboardService } from './dashboard.service';
 import { PortalReportService } from './portal-report.service';
 import { PortalService } from './portal.service';
-import { WagesService } from '../flows/wages.service';
 import type {
   WageSheetView,
   AlertRow,
@@ -35,7 +34,6 @@ export class DashboardController {
     private readonly dash: DashboardService,
     private readonly portal: PortalService,
     private readonly reports: PortalReportService,
-    private readonly wages: WagesService,
   ) {}
 
   @Post('magic')
@@ -120,32 +118,21 @@ export class DashboardController {
   @Get('wages')
   @UseGuards(SessionGuard)
   async wageSheet(@Sess() s: Session, @Query('site') site: string, @Query('week') week?: string): Promise<Wire<WageSheetView>> {
-    const { company, sites } = await this.dash.user(dashUser(s));
-    const w = this.wages.week(company, week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? week : undefined);
-    return this.wages.view(await this.wages.load(this.wages.site(sites, site), w), this.wages.wageDay(company));
+    return this.portal.wageSheet(dashUser(s), site, week);
   }
 
   /** Owner approves the sheet (supervisors get it on WhatsApp) or marks it paid from their own pocket. */
   @Post('wages/:action')
   @UseGuards(SessionGuard)
   async wageAction(@Sess() s: Session, @Param('action') action: string, @Body() body: { site: string; week: string }): Promise<Wire<WageSheetView>> {
-    const { user, company, sites } = await this.dash.user(dashUser(s));
-    if (user.role !== 'OWNER') throw new ForbiddenException('Only the owner can approve or pay the hafta here');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(body?.week ?? '')) throw new BadRequestException('week: YYYY-MM-DD');
-    const site = this.wages.site(sites, body.site);
-    const w = this.wages.week(company, body.week);
-    if (action === 'approve') await this.wages.approve(user, site, w);
-    else if (action === 'pay') await this.wages.pay(user, site, w);
-    else throw new BadRequestException('approve or pay');
-    return this.wages.view(await this.wages.load(site, w), this.wages.wageDay(company));
+    return this.portal.wageAction(dashUser(s), action, body?.site, body?.week);
   }
 
   /** The weekday the hafta is paid on (0 = Sunday … 6 = Saturday). */
   @Post('settings/wage-day')
   @UseGuards(SessionGuard)
   async wageDay(@Sess() s: Session, @Body() body: { day: number }) {
-    const { user } = await this.dash.user(dashUser(s));
-    return { day: await this.wages.setWageDay(user, Number(body?.day)) };
+    return this.portal.setWageDay(dashUser(s), body?.day);
   }
 
   @Get('alerts')

@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { Button } from '../channels/channel.types';
 import { Interpretation } from '../common/types';
 import { normName } from '../common/util';
@@ -11,6 +10,7 @@ import { Dealer, Indent, MaterialReceipt } from '../schemas';
 import { SiteResolver } from './site.resolver';
 import { oid, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
+import { IndentRepository } from '../repositories';
 
 /**
  * Flow 12: material indent. Supervisor asks ("50 bori cement chahiye Rakesh se") → owner
@@ -20,7 +20,7 @@ import { FlowHandler, FlowRoutes } from './flow-registry';
 @Injectable()
 export class IndentFlow implements FlowHandler {
   constructor(
-    @InjectModel('Indent') readonly indents: Model<Indent>,
+    readonly indents: IndentRepository,
     private readonly dir: DirectoryService,
     private readonly sites: SiteResolver,
     private readonly messaging: MessagingService,
@@ -53,7 +53,13 @@ export class IndentFlow implements FlowHandler {
     if (!m?.items?.length) return turn.reply('Kya maal chahiye? Jaise: "50 bori cement chahiye Rakesh Traders se"');
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
-    const dealer = m.dealerName ? (await this.dir.upsertDealer(turn.company._id, m.dealerName)).dealer : null;
+    // The model sometimes drops the dealer; a known dealer named in full in the message still counts.
+    const said = normName(turn.msg.text ?? interp.transcript ?? '');
+    const dealerName =
+      m.dealerName ??
+      (said ? (await this.dir.companyDealers(turn.company._id)).find((d) => ` ${said} `.includes(` ${normName(d.name)} `))?.name : null) ??
+      null;
+    const dealer = dealerName ? (await this.dir.upsertDealer(turn.company._id, dealerName)).dealer : null;
     const number = (await this.indents.countDocuments({ companyId: turn.company._id })) + 1;
     const indent = await this.indents.create({
       companyId: turn.company._id,

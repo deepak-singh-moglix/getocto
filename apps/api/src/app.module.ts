@@ -6,12 +6,18 @@ import { join } from 'path';
 import { AiService } from './ai/ai.service';
 import { LlmAuditService } from './ai/llm-audit.service';
 import { LlmUsageService } from './ai/llm-usage.service';
+import { LlmUsageServiceImpl } from './ai/llm-usage.service.impl';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
+import { AuthServiceImpl } from './auth/auth.service.impl';
 import { WebChannelAdapter } from './channels/web/web.adapter';
 import { WebChannelController } from './channels/web/web.controller';
+import { WebChatService } from './channels/web/web-chat.service';
+import { WebChatServiceImpl } from './channels/web/web-chat.service.impl';
 import { WhatsAppAdapter } from './channels/whatsapp/whatsapp.adapter';
 import { WhatsAppController } from './channels/whatsapp/whatsapp.controller';
+import { WhatsAppWebhookService } from './channels/whatsapp/whatsapp-webhook.service';
+import { WhatsAppWebhookServiceImpl } from './channels/whatsapp/whatsapp-webhook.service.impl';
 import { findRepoRoot } from './common/util';
 import { config } from './config';
 import { DirectoryService } from './core/directory.service';
@@ -21,6 +27,8 @@ import { LedgerService } from './core/ledger.service';
 import { MediaService } from './core/media.service';
 import { MessagingService } from './core/messaging.service';
 import { DevController } from './dev/dev.controller';
+import { DevService } from './dev/dev.service';
+import { DevServiceImpl } from './dev/dev.service.impl';
 import { AdminFlow } from './flows/admin.flow';
 import { ExpenseFlow } from './flows/expense.flow';
 import { GuardService } from './flows/guard.service';
@@ -35,6 +43,7 @@ import { WagesService } from './flows/wages.service';
 import { SiteOpsFlow } from './flows/site-ops.flow';
 import { TradeFlow } from './flows/trade.flow';
 import { DashboardService } from './dashboard/dashboard.service';
+import { DashboardServiceImpl } from './dashboard/dashboard.service.impl';
 import { DashboardController } from './dashboard/dashboard.controller';
 import { MaterialFlow } from './flows/material.flow';
 import { ProgressFlow } from './flows/progress.flow';
@@ -48,12 +57,20 @@ import { SchedulerService } from './flows/scheduler.service';
 import { SiteResolver } from './flows/site.resolver';
 import { UpiFlow } from './flows/upi.flow';
 import { MODELS } from './schemas';
+import { REPOSITORIES } from './repositories';
 import { PublicController } from './public/public.controller';
-import { LeadsController } from './site/leads.controller';
+import { PublicService } from './public/public.service';
+import { PublicServiceImpl } from './public/public.service.impl';
+import { LeadsController } from './leads/leads.controller';
+import { LeadsService } from './leads/leads.service';
+import { LeadsServiceImpl } from './leads/leads.service.impl';
 import { PlatformController } from './platform/platform.controller';
 import { PlatformService } from './platform/platform.service';
+import { PlatformServiceImpl } from './platform/platform.service.impl';
 import { PortalReportService } from './dashboard/portal-report.service';
+import { PortalReportServiceImpl } from './dashboard/portal-report.service.impl';
 import { PortalService } from './dashboard/portal.service';
+import { PortalServiceImpl } from './dashboard/portal.service.impl';
 
 const ROOT = findRepoRoot();
 
@@ -100,10 +117,14 @@ const FLOW_HANDLER_CLASSES = [
     PlatformController,
   ],
   providers: [
-    PlatformService,
-    PortalService,
-    PortalReportService,
-    AuthService,
+    ...REPOSITORIES,
+    { provide: LeadsService, useClass: LeadsServiceImpl },
+    { provide: DevService, useClass: DevServiceImpl },
+    { provide: PublicService, useClass: PublicServiceImpl },
+    { provide: PlatformService, useClass: PlatformServiceImpl },
+    { provide: PortalService, useClass: PortalServiceImpl },
+    { provide: PortalReportService, useClass: PortalReportServiceImpl },
+    { provide: AuthService, useClass: AuthServiceImpl },
     EventsService,
     MediaService,
     MessagingService,
@@ -113,12 +134,14 @@ const FLOW_HANDLER_CLASSES = [
     BudgetService,
     WagesService,
     LlmAuditService,
-    LlmUsageService,
+    { provide: LlmUsageService, useClass: LlmUsageServiceImpl },
     AiService,
     WebChannelAdapter,
+    { provide: WebChatService, useClass: WebChatServiceImpl },
     WhatsAppAdapter,
+    { provide: WhatsAppWebhookService, useClass: WhatsAppWebhookServiceImpl },
     SiteResolver,
-    DashboardService,
+    { provide: DashboardService, useClass: DashboardServiceImpl },
     ReportService,
     ...FLOW_HANDLER_CLASSES,
     { provide: FLOW_HANDLERS, useFactory: (...flows: FlowHandler[]) => flows, inject: FLOW_HANDLER_CLASSES },

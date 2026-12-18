@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { ExpenseCategory, Interpretation } from '../common/types';
 import { inr, istDateKey, istDateLabel, istTime, looksLikeName, maskUtr, normName, OPTIONAL_PROMPT_MINUTES } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
@@ -12,6 +11,7 @@ import { itemsText } from '../common/util';
 import { GuardService } from './guard.service';
 import { oid, siteList, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
+import { MaterialReceiptRepository, PayeeRepository, UpiPaymentRepository } from '../repositories';
 
 /** A UPI screenshot this soon after a delivery entry is asked about ("is it for that material?"). */
 const MATERIAL_LINK_MINUTES = 5;
@@ -27,9 +27,9 @@ const TAG_OPTIONS: { cat: ExpenseCategory; title: string }[] = [
 @Injectable()
 export class UpiFlow implements FlowHandler {
   constructor(
-    @InjectModel('UpiPayment') private readonly payments: Model<UpiPayment>,
-    @InjectModel('Payee') private readonly payees: Model<Payee>,
-    @InjectModel('MaterialReceipt') private readonly receipts: Model<MaterialReceipt>,
+    private readonly payments: UpiPaymentRepository,
+    private readonly payees: PayeeRepository,
+    private readonly receipts: MaterialReceiptRepository,
     private readonly dir: DirectoryService,
     private readonly ledger: LedgerService,
     private readonly messaging: MessagingService,

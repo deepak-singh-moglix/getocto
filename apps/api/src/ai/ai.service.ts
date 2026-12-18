@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Interpretation } from '../common/types';
+import { mentionsName } from '../common/util';
 import { config } from '../config';
 import { AiContext, AiEngine, AiInput, LlmTrace } from './ai.types';
 import { LlmAuditService } from './llm-audit.service';
@@ -76,6 +77,13 @@ export class AiService {
    */
   private async guard(input: AiInput, ctx: AiContext, r: Interpretation): Promise<Interpretation> {
     const t = input.text?.trim() ?? '';
+    // The model sees the active site and the recent chat; a site counts as named only if this
+    // message says it. Otherwise the site resolver uses the active site and offers "Switch Site".
+    const said = input.audio ? r.transcript : t;
+    if (r.siteName && said && !input.images?.length && !mentionsName(said, r.siteName)) {
+      this.log.log(`${r.engine ?? 'engine'} named site "${r.siteName}" that "${said.slice(0, 60)}" does not mention; dropped`);
+      r = { ...r, siteName: null };
+    }
     // "arrey ye upi tag nhi tha" is a remark, not a request to see pending payments.
     if (r.intent === 'PENDING_TAGS' && t && !input.audio && !asksForPending(t)) {
       this.log.warn(`${r.engine ?? 'engine'} read "${t}" as PENDING_TAGS; not a pending request`);

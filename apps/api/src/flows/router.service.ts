@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { AiService } from '../ai/ai.service';
 import { bareContact } from '../ai/heuristic.engine';
 import { InboundMessage, OutboundMessage } from '../channels/channel.types';
@@ -19,6 +18,7 @@ import { LabourFlow } from './labour.flow';
 import { TradeFlow } from './trade.flow';
 import { MaterialFlow } from './material.flow';
 import { PendingIntent, Turn } from './turn';
+import { MessageLogRepository } from '../repositories';
 
 /** In a group, these are acted on even without "@octo": they are the site's bookkeeping. */
 const GROUP_ENTRY_INTENTS: Intent[] = [
@@ -72,7 +72,7 @@ export class RouterService {
   private readonly queues = new Map<string, Promise<void>>();
 
   constructor(
-    @InjectModel('MessageLog') private readonly logs: Model<MessageLog>,
+    private readonly logs: MessageLogRepository,
     private readonly dir: DirectoryService,
     private readonly media: MediaService,
     private readonly messaging: MessagingService,

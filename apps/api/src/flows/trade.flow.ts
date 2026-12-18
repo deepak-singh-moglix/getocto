@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { AiService } from '../ai/ai.service';
 import { InboundMessage, OutboundMessage } from '../channels/channel.types';
 import { inr, istDateKey, normName } from '../common/util';
@@ -11,6 +10,7 @@ import { MessagingService } from '../core/messaging.service';
 import { Company, DailyProgress, LedgerEntry, Media, Site, Trade, TradeJob } from '../schemas';
 import { oid, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
+import { DailyProgressRepository, LedgerEntryRepository, TradeJobRepository } from '../repositories';
 
 /** Payouts are booked with this item prefix, so they are not mistaken for advances. */
 const PAYOUT_ITEM = 'Trade payout';
@@ -24,9 +24,9 @@ const PAYOUT_ITEM = 'Trade payout';
 @Injectable()
 export class TradeFlow implements FlowHandler {
   constructor(
-    @InjectModel('TradeJob') readonly jobs: Model<TradeJob>,
-    @InjectModel('LedgerEntry') private readonly entries: Model<LedgerEntry>,
-    @InjectModel('DailyProgress') private readonly progress: Model<DailyProgress>,
+    readonly jobs: TradeJobRepository,
+    private readonly entries: LedgerEntryRepository,
+    private readonly progress: DailyProgressRepository,
     private readonly dir: DirectoryService,
     private readonly ai: AiService,
     private readonly media: MediaService,
@@ -51,6 +51,9 @@ export class TradeFlow implements FlowHandler {
     const say = (m: OutboundMessage | string) => this.messaging.send(trade.phone, typeof m === 'string' ? { kind: 'text', text: m } : m);
     const iid = msg.interactive?.id;
     if (iid === 'trade_hisaab') return this.statement(trade, say);
+    // An exact command needs no AI (QA: shortcuts only for buttons and one-line commands).
+    if (!media && /^\s*(mera\s+|my\s+)?(hisaa?b|khata|statement)(\s+(dikhao|batao|bhejo|do|chahiye))?\s*[?.!]*\s*$/i.test(msg.text ?? ''))
+      return this.statement(trade, say);
     const greet = !media && /^\s*(hi+|hello|hey|namaste|namaskar|ram ram|jai shree ram|ok|okay|thik hai|ji|haan)\s*[!.🙏]*\s*$/i.test(msg.text ?? '');
     if ((!msg.text && !media) || greet) return say(`🙏 Namaste ${trade.name}! Kaam ki photo, naap ya payment request yahan bhejein.`);
 

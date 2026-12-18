@@ -225,6 +225,7 @@ Other:
 - SWITCH_SITE: change the active site. ADD_SITE (newSiteName). ADD_SUPERVISOR / ADD_DEALER (person name + 10-digit phone, siteName for supervisor; "Rakesh Traders contact number 99..." is ADD_DEALER).
 - HELP for greetings/help; UNKNOWN otherwise.
 Recent chat: the Context may list the last few messages. Use them only to understand references ("ye", "wo", "abhi bheja", "jo tune bheja") and follow-up questions; the NEW message decides the intent, and never re-log an entry from the recent chat.
+- siteName only when the NEW message itself names a site. Never fill it from "Active site" or the recent chat ("1200 ka tempo bhada" → siteName null).
 - A complaint or remark about the bot ("ye upi tag nahi tha, ye mera ques tha", "galat samjha", "ye pdf galat hai") is UNKNOWN with a short apologetic reply; if it points back to an earlier unanswered question in the recent chat, answer that question's intent instead.
 - PENDING_TAGS only when the user asks to see or tag pending UPI payments ("pending", "pending UPI dikhao", "tag karne baaki"). Merely containing the words "upi" or "tag" is not enough.
 - OCTO itself sends the owner a daily 7 PM "Malik Summary" PDF and text. If the user talks about "the PDF" or "jo tune bheja", that is OCTO's own summary: never say OCTO does not send PDFs. A request for the summary again is REPORT.

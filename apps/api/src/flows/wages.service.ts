@@ -1,6 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { inr, istDateKey, istDayRange } from '../common/util';
 import type { Wire } from '../common/wire';
 import { DirectoryService } from '../core/directory.service';
@@ -10,6 +9,7 @@ import { Company, LedgerEntry, Site, User, WageLine, WageSheet } from '../schema
 import type { WageSheetView } from '@octo/shared';
 import { HAFTA_ITEM, LabourFlow } from './labour.flow';
 import { active, addDays, payable, previousWeek, SheetStatus, sheetText, total, wageLine, wageWeek, weekdayOf, weekLabel, WEEKDAYS } from './wages';
+import { LedgerEntryRepository, WageSheetRepository } from '../repositories';
 
 type Week = { from: string; to: string };
 type SiteRef = Pick<Site, '_id' | 'companyId' | 'name'>;
@@ -32,8 +32,8 @@ export interface Sheet {
 @Injectable()
 export class WagesService {
   constructor(
-    @InjectModel('WageSheet') private readonly sheets: Model<WageSheet>,
-    @InjectModel('LedgerEntry') private readonly entries: Model<LedgerEntry>,
+    private readonly sheets: WageSheetRepository,
+    private readonly entries: LedgerEntryRepository,
     private readonly labour: LabourFlow,
     private readonly dir: DirectoryService,
     private readonly ledger: LedgerService,

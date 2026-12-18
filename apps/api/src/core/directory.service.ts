@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { fuzzyPick, normalizePhone, titleCase } from '../common/util';
 import { AwaitingType, Company, ConversationState, Dealer, Site, Trade, User } from '../schemas';
 import { ANY_COMPANY } from './tenancy';
+import { CompanyRepository, ConversationStateRepository, DealerRepository, SiteRepository, TradeRepository, UserRepository } from '../repositories';
 
 export type Actor =
   | { kind: 'user'; user: User; company: Company; sites: Site[] }
@@ -15,12 +15,12 @@ export type Actor =
 @Injectable()
 export class DirectoryService {
   constructor(
-    @InjectModel('Company') readonly companies: Model<Company>,
-    @InjectModel('Site') readonly sites: Model<Site>,
-    @InjectModel('User') readonly users: Model<User>,
-    @InjectModel('Dealer') readonly dealers: Model<Dealer>,
-    @InjectModel('Trade') readonly trades: Model<Trade>,
-    @InjectModel('ConversationState') readonly states: Model<ConversationState>,
+    readonly companies: CompanyRepository,
+    readonly sites: SiteRepository,
+    readonly users: UserRepository,
+    readonly dealers: DealerRepository,
+    readonly trades: TradeRepository,
+    readonly states: ConversationStateRepository,
   ) {}
 
   /** Who is messaging: looked up by phone across all companies (a phone belongs to one). */

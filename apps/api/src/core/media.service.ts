@@ -1,7 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
 import { createHash } from 'crypto';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { Response } from 'express';
 import { resolve } from 'path';
 import sharp from 'sharp';
@@ -10,6 +9,7 @@ import { Media } from '../schemas';
 import { MediaMissingError, MediaStorage, storageFromConfig } from './media-storage';
 import { config } from '../config';
 import { ANY_COMPANY } from './tenancy';
+import { MediaRepository } from '../repositories';
 
 const EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -34,7 +34,7 @@ export class MediaService {
   /** Files saved in the last moments, so reading one back (to show it to the AI) needs no S3 trip. */
   private readonly recent = new Map<string, Buffer>();
 
-  constructor(@InjectModel('Media') private readonly media: Model<Media>) {
+  constructor(private readonly media: MediaRepository) {
     this.store = storageFromConfig(resolve(findRepoRoot(), config.media.dir));
     this.log.log(`Media storage: ${this.store.where}`);
   }

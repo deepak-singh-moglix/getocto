@@ -196,3 +196,16 @@ export function looksLikeName(text: string): boolean {
 
 /** "Inhe kya naam dein? — ya Skip": optional questions lapse after this, so a later message is read fresh. */
 export const OPTIONAL_PROMPT_MINUTES = 3;
+
+/**
+ * Whether the text itself names this (site) name: one of its words, or a close misspelling of one.
+ * "Sector 57 mein 300 chai" and "jhatikra" name a site; "1200 ka tempo bhada" names none.
+ */
+export function mentionsName(text: string | null | undefined, name: string | null | undefined): boolean {
+  if (!text || !name) return false;
+  const words = normName(text).split(' ').filter(Boolean);
+  const parts = normName(name)
+    .split(' ')
+    .filter((p) => p.length >= 3 || /^\d+$/.test(p));
+  return parts.some((p) => words.some((w) => w === p || nearWord(w, p)));
+}

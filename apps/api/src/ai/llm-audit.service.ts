@@ -1,12 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
 import { Cron } from '@nestjs/schedule';
 import { createHash } from 'crypto';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { Interpretation } from '../common/types';
 import { LlmCall, LlmCost, LlmPrompt, LlmUsage } from '../schemas';
 import { AiContext, AiInput, LlmTrace } from './ai.types';
 import { config } from '../config';
+import { LlmCallRepository, LlmPromptRepository } from '../repositories';
 
 export interface CallOutcome {
   engine: string;
@@ -34,8 +34,8 @@ export class LlmAuditService {
   private readonly knownPrompts = new Set<string>();
 
   constructor(
-    @InjectModel('LlmCall') private readonly calls: Model<LlmCall>,
-    @InjectModel('LlmPrompt') private readonly prompts: Model<LlmPrompt>,
+    private readonly calls: LlmCallRepository,
+    private readonly prompts: LlmPromptRepository,
   ) {}
 
   /** Fire and forget: errors are logged, never thrown. */

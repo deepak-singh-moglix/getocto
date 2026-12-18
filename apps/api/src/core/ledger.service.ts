@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
 import { randomUUID } from 'crypto';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { ExpenseItem } from '../common/types';
 import { round2 } from '../common/util';
 import { LedgerEntry } from '../schemas';
 import { EventsService } from './events.service';
+import { LedgerEntryRepository } from '../repositories';
 
 type Oid = Types.ObjectId;
 
@@ -17,7 +17,7 @@ type Oid = Types.ObjectId;
 @Injectable()
 export class LedgerService {
   constructor(
-    @InjectModel('LedgerEntry') readonly entries: Model<LedgerEntry>,
+    readonly entries: LedgerEntryRepository,
     private readonly events: EventsService,
   ) {}
 

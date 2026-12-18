@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { Interpretation } from '../common/types';
 import { fuzzyPick, inr, itemsText, normName, titleCase } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
@@ -9,6 +8,7 @@ import { Rental, Site, Transfer } from '../schemas';
 import { SiteResolver } from './site.resolver';
 import { oid, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
+import { RentalRepository, TransferRepository } from '../repositories';
 
 const DAY = 86_400_000;
 
@@ -31,8 +31,8 @@ export function rentAccrued(r: Pick<Rental, 'startedAt' | 'returnedAt' | 'qty' |
 @Injectable()
 export class SiteOpsFlow implements FlowHandler {
   constructor(
-    @InjectModel('Transfer') readonly transfers: Model<Transfer>,
-    @InjectModel('Rental') readonly rentals: Model<Rental>,
+    readonly transfers: TransferRepository,
+    readonly rentals: RentalRepository,
     private readonly dir: DirectoryService,
     private readonly sites: SiteResolver,
     private readonly messaging: MessagingService,

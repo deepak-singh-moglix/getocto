@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CATEGORY_LABEL, ExpenseCategory, Interpretation } from '../common/types';
+import { CATEGORY_LABEL, ExpenseCategory, Interpretation, ExpenseItem } from '../common/types';
 import { fuzzyPick, inr } from '../common/util';
 import { AiService } from '../ai/ai.service';
 import { DirectoryService } from '../core/directory.service';
@@ -46,8 +46,23 @@ export class ExpenseFlow implements FlowHandler {
           if (turn.media?.mimeType.startsWith('image/')) return false;
           const interp = await ctx.interpret('total amount and items of a blurry bill (parchi)');
           if (interp.intent === 'UNDO' || interp.intent === 'REPORT') return false;
-          const items =
-            interp.expense?.items ?? (interp.upi ? [{ category: 'OTHER' as const, item: interp.upi.payeeName ?? 'Parchi', amount: interp.upi.amount }] : []);
+          // The model may read "450 ka cement bori 1" as a delivery; with an amount it is the bill's total.
+          const mat = interp.material;
+          const items: ExpenseItem[] =
+            interp.expense?.items ??
+            (interp.upi
+              ? [{ category: 'OTHER' as const, item: interp.upi.payeeName ?? 'Parchi', amount: interp.upi.amount }]
+              : mat?.amount
+                ? [
+                    {
+                      category: 'MATERIAL' as const,
+                      item: mat.items?.map((i) => i.material).join(', ') || 'Material',
+                      qty: mat.items?.length === 1 ? mat.items[0].qty : null,
+                      unit: mat.items?.length === 1 ? mat.items[0].unit : null,
+                      amount: mat.amount,
+                    },
+                  ]
+                : []);
           if (!items.length) {
             await turn.reply('Amount nahi mila. Jaise: "3800 - beldar 3000, diesel 800" — ya "skip"');
             if (ctx.isSkip) await this.dir.setAwaiting(turn.user.phone, null);

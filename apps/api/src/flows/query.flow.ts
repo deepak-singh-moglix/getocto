@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { CATEGORY_LABEL, ExpenseCategory, Interpretation, QueryPeriod } from '../common/types';
 import { fuzzyPick, inr, istDateKey, istDayRange, normName, titleCase } from '../common/util';
 import { DirectoryService, escapeRe } from '../core/directory.service';
@@ -9,6 +8,7 @@ import { itemsText } from '../common/util';
 import { SiteOpsFlow } from './site-ops.flow';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
+import { LedgerEntryRepository, MaterialReceiptRepository, PayeeRepository, UpiPaymentRepository } from '../repositories';
 
 export const PERIOD_LABEL: Record<QueryPeriod, string> = {
   ALL: 'ab tak',
@@ -75,10 +75,10 @@ interface Line {
 export class QueryFlow implements FlowHandler {
   constructor(
     private readonly dir: DirectoryService,
-    @InjectModel('LedgerEntry') private readonly entries: Model<LedgerEntry>,
-    @InjectModel('UpiPayment') private readonly payments: Model<UpiPayment>,
-    @InjectModel('Payee') private readonly payees: Model<Payee>,
-    @InjectModel('MaterialReceipt') private readonly receipts: Model<MaterialReceipt>,
+    private readonly entries: LedgerEntryRepository,
+    private readonly payments: UpiPaymentRepository,
+    private readonly payees: PayeeRepository,
+    private readonly receipts: MaterialReceiptRepository,
     private readonly siteOps: SiteOpsFlow,
   ) {}
 

@@ -164,6 +164,23 @@ Channel adapter ──► RouterService.accept()  (dedupe on provider msg id, st
 - **Media** is stored on local disk (`MEDIA_DIR`). `MediaService` is the only place that touches storage; swap it for S3/R2 there.
 - **Scheduler** runs at 18:00 and 19:00 `Asia/Kolkata` via `@nestjs/schedule` (`SCHEDULER_ENABLED=false` turns it off).
 
+### Layers: controller → service → serviceImpl → repository
+
+Every HTTP endpoint and every database access follows the same four layers:
+
+| Layer | File | Does | Never |
+|---|---|---|---|
+| Controller | `leads/leads.controller.ts` | Reads the request (params, body, session) and calls one service method. | Business rules, database code. |
+| Service | `leads/leads.service.ts` | An `abstract class`: the interface the controller depends on, with the DTO types from `@octo/shared`. | Code. |
+| ServiceImpl | `leads/leads.service.impl.ts` | The logic. `implements LeadsService`. | Mongoose models (use repositories). |
+| Repository | `repositories/lead.repository.ts` | The only place a Mongoose model is injected. One per collection, on `BaseRepository`. | Business rules. |
+
+Wire a new service in `app.module.ts` with `{ provide: LeadsService, useClass: LeadsServiceImpl }`. Callers inject `LeadsService`, so an implementation can be swapped or mocked without touching them.
+
+`BaseRepository` passes the usual Mongoose operations straight through (`find`, `findOne`, `updateOne`, `aggregate`…, same chaining). A query used in several places, or one with a business meaning, gets a named method on its repository (see `LeadRepository.list` / `apply`). A new collection gets a schema in `schemas/`, an entry in `MODELS`, a repository file and an entry in `REPOSITORIES`.
+
+Chat flows (`flows/*.flow.ts`) are the WhatsApp counterpart of controllers: they are picked by intent through `FlowRegistry` and use repositories and the core services (`core/`) the same way.
+
 Key code: `apps/api/src/flows/router.service.ts` (entry point), `flows/*.flow.ts` (one per flow),
 `ai/openai-compat.engine.ts` (gateway) + `ai/prompt.ts` + `ai/heuristic.engine.ts` (fallback), `channels/` (web + WhatsApp adapters).
 

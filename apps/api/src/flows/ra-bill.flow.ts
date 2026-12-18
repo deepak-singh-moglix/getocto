@@ -1,6 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
 import PDFDocument from 'pdfkit';
 import sharp from 'sharp';
 import { CATEGORY_LABEL, ExpenseCategory, Interpretation } from '../common/types';
@@ -10,6 +8,7 @@ import { Attendance, Company, DailyProgress, LedgerEntry, MaterialReceipt, RaBil
 import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
+import { AttendanceRepository, DailyProgressRepository, LedgerEntryRepository, MaterialReceiptRepository, RaBillRepository } from '../repositories';
 
 const DAYS = 15;
 
@@ -40,11 +39,11 @@ export class RaBillFlow implements FlowHandler {
   private readonly log = new Logger(RaBillFlow.name);
 
   constructor(
-    @InjectModel('RaBill') private readonly bills: Model<RaBill>,
-    @InjectModel('DailyProgress') private readonly progress: Model<DailyProgress>,
-    @InjectModel('LedgerEntry') private readonly entries: Model<LedgerEntry>,
-    @InjectModel('MaterialReceipt') private readonly receipts: Model<MaterialReceipt>,
-    @InjectModel('Attendance') private readonly attendance: Model<Attendance>,
+    private readonly bills: RaBillRepository,
+    private readonly progress: DailyProgressRepository,
+    private readonly entries: LedgerEntryRepository,
+    private readonly receipts: MaterialReceiptRepository,
+    private readonly attendance: AttendanceRepository,
     private readonly sites: SiteResolver,
     private readonly media: MediaService,
   ) {}

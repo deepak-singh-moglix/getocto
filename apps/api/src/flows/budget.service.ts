@@ -1,6 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { Subscription } from 'rxjs';
 import type { BudgetView } from '@octo/shared';
 import { ExpenseCategory } from '../common/types';
@@ -11,6 +10,7 @@ import { EventsService } from '../core/events.service';
 import { MessagingService } from '../core/messaging.service';
 import { Alert, LedgerEntry, Site, SiteBudget } from '../schemas';
 import { alertKey, BudgetKey, BudgetLine, budgetLines, crossings, isEmpty, Level, LEVELS, project, withLine } from './budget';
+import { AlertRepository, LedgerEntryRepository, SiteRepository } from '../repositories';
 
 type Oid = Types.ObjectId;
 const DAY = 86_400_000;
@@ -30,9 +30,9 @@ export class BudgetService implements OnModuleDestroy {
   private readonly pending = new Set<Promise<void>>();
 
   constructor(
-    @InjectModel('Site') private readonly sites: Model<Site>,
-    @InjectModel('LedgerEntry') private readonly entries: Model<LedgerEntry>,
-    @InjectModel('Alert') private readonly alerts: Model<Alert>,
+    private readonly sites: SiteRepository,
+    private readonly entries: LedgerEntryRepository,
+    private readonly alerts: AlertRepository,
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
     events: EventsService,

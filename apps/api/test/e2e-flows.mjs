@@ -115,7 +115,11 @@ async function send(phone, { text, interactive, file, transcriptHint, group, con
   console.log(
     `\n${group ? '[group] ' : ''}${NAMES[phone] ?? phone} ▶ ${interactive ? `[tap: ${interactive.title}]` : ''}${file ? `[${file.type}] ` : ''}${contact ? `[contact card: ${contact.name} ${contact.phone}] ` : ''}${text ?? transcriptHint ?? ''}`,
   );
+  const outs = async () => (await history(group ?? phone)).filter((m) => m.direction === 'out').length;
+  const before = await outs();
   await j('/web/messages', { method: 'POST', body: fd }, await userToken(phone));
+  // A real AI model can take several seconds: wait for the first reply (up to 45 s), then settle.
+  for (let t = Date.now(); Date.now() - t < 45_000 && (await outs()) === before;) await sleep(400);
   await flush();
 }
 
@@ -703,15 +707,20 @@ async function wageSheets(owner, sup) {
   const me = await j('/dash/me', {}, owner);
   const jh = me.sites.find((s) => s.name === 'Jhatikara');
   let w = await j(`/dash/wages?site=${jh.id}`, {}, owner);
-  expect(
+  const sheetOk =
     w.status === 'APPROVED' &&
-      w.total === 700 &&
-      w.lines.some((l) => l.name === 'Mohan' && l.net === 700) &&
-      w.lines.some((l) => l.name === 'Shyam' && l.net === -900) &&
-      w.running &&
-      w.nextWeek === null,
-    'portal: this week approved, Rs. 700 owed',
-  );
+    w.total === 700 &&
+    w.lines.some((l) => l.name === 'Mohan' && l.net === 700) &&
+    w.lines.some((l) => l.name === 'Shyam' && l.net === -900) &&
+    // On pay day itself the week is over (not running); any other day it is still running.
+    w.running === new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10) < w.week.to &&
+    w.nextWeek === null;
+  expect(sheetOk, 'portal: this week approved, Rs. 700 owed');
+  if (!sheetOk)
+    console.log(
+      '   portal sheet:',
+      JSON.stringify({ status: w.status, total: w.total, running: w.running, week: w.week, nextWeek: w.nextWeek, lines: w.lines?.map((l) => [l.name, l.net]) }),
+    );
   const ws = await j(`/dash/wages?site=${jh.id}`, {}, sup);
   expect(ws.total === 700, 'supervisor can see their site sheet');
   const post = (path, token, body) =>

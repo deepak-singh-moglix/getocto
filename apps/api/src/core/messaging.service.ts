@@ -1,10 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
 import { ChannelAdapter, ChannelName, OutboundMessage } from '../channels/channel.types';
 import { ConversationState, MessageLog } from '../schemas';
 import { EventsService } from './events.service';
 import { config } from '../config';
+import { ConversationStateRepository, MessageLogRepository } from '../repositories';
 
 const WINDOW_MS = 24 * 3600 * 1000;
 
@@ -20,8 +19,8 @@ export class MessagingService {
   private readonly adapters = new Map<ChannelName, ChannelAdapter>();
 
   constructor(
-    @InjectModel('MessageLog') private readonly logs: Model<MessageLog>,
-    @InjectModel('ConversationState') private readonly states: Model<ConversationState>,
+    private readonly logs: MessageLogRepository,
+    private readonly states: ConversationStateRepository,
     private readonly events: EventsService,
   ) {}
 
