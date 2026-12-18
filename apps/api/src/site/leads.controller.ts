@@ -1,4 +1,20 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, HttpStatus, Logger, NotFoundException, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  Logger,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Request } from 'express';
 import { Model, Types } from 'mongoose';
@@ -11,14 +27,22 @@ import { config } from '../config';
 import type { Lead as LeadDto } from '@octo/shared';
 import { Wire } from '../common/wire';
 
-const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n) || null : null);
+const clip = (v: unknown, n: number) =>
+  typeof v === 'string'
+    ? v
+      .replace(/[\u0000-\u001f]+/g, ' ')
+      .trim()
+      .slice(0, n) || null
+    : null;
 const WINDOW_MS = 60 * 60_000;
 const MAX_PER_WINDOW = 5;
 export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = { NEW: 'New', CONTACTED: 'Contacted', DEMO: 'Demo done', WON: 'Won', LOST: 'Lost' };
 
 /** 10-digit Indian mobile (with or without +91) → stored form 91XXXXXXXXXX, else null. */
 function mobile(raw: unknown): string | null {
-  const d = String(raw ?? '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+  const d = String(raw ?? '')
+    .replace(/\D/g, '')
+    .replace(/^91(?=\d{10}$)/, '');
   return /^[6-9]\d{9}$/.test(d) ? `91${d}` : null;
 }
 
@@ -37,7 +61,7 @@ export class LeadsController {
     @InjectModel('Company') private readonly companies: Model<Company>,
     @InjectModel('User') private readonly users: Model<User>,
     private readonly messaging: MessagingService,
-  ) {}
+  ) { }
 
   @Post('leads')
   @HttpCode(201)
@@ -82,10 +106,20 @@ export class LeadsController {
       const at = b.followUpAt ? new Date(b.followUpAt) : null;
       if (at && isNaN(+at)) throw new BadRequestException('Bad follow-up date');
       $set.followUpAt = at;
-      add.push(this.act('FOLLOW_UP', at ? `Follow up on ${at.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}` : 'Follow-up cleared', s));
+      add.push(
+        this.act(
+          'FOLLOW_UP',
+          at
+            ? `Follow up on ${at.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}`
+            : 'Follow-up cleared',
+          s,
+        ),
+      );
     }
     if (typeof b?.note === 'string') $set.note = b.note.slice(0, 1000);
-    return this.found(await this.leads.findByIdAndUpdate(lead._id, { $set, ...(add.length ? { $push: { activity: { $each: add } } } : {}) }, { new: true }).lean());
+    return this.found(
+      await this.leads.findByIdAndUpdate(lead._id, { $set, ...(add.length ? { $push: { activity: { $each: add } } } : {}) }, { new: true }).lean(),
+    );
   }
 
   /** Log a note or a call on the lead's timeline. A call on a new lead moves it to Contacted. */
@@ -124,7 +158,10 @@ export class LeadsController {
       await this.leads
         .findByIdAndUpdate(
           lead._id,
-          { $set: { status: 'WON', companyId: company._id, followUpAt: null }, $push: { activity: this.act('CONVERTED', `Became customer: ${company.name}`, s) } },
+          {
+            $set: { status: 'WON', companyId: company._id, followUpAt: null },
+            $push: { activity: this.act('CONVERTED', `Became customer: ${company.name}`, s) },
+          },
           { new: true },
         )
         .lean(),
@@ -175,7 +212,9 @@ export class LeadsController {
   }
 
   private limit(req: Request) {
-    const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
+    const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '')
+      .split(',')[0]
+      .trim();
     const now = Date.now();
     const recent = (this.hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
     if (recent.length >= MAX_PER_WINDOW) throw new HttpException('Too many requests', HttpStatus.TOO_MANY_REQUESTS);
