@@ -177,7 +177,7 @@ Every HTTP endpoint and every database access follows the same four layers:
 
 Wire a new service in `app.module.ts` with `{ provide: LeadsService, useClass: LeadsServiceImpl }`. Callers inject `LeadsService`, so an implementation can be swapped or mocked without touching them.
 
-`BaseRepository` passes the usual Mongoose operations straight through (`find`, `findOne`, `updateOne`, `aggregate`…, same chaining). A query used in several places, or one with a business meaning, gets a named method on its repository (see `LeadRepository.list` / `apply`). A new collection gets a schema in `schemas/`, an entry in `MODELS`, a repository file and an entry in `REPOSITORIES`.
+Callers never write a Mongo filter. Every read and update is a named method on the collection's repository, written with `this.model`: `siteRepo.activeOf(companyId)`, `entries.search(companyId, { kind: 'EXPENSE', siteIds, from, to })`, `sheets.claimForPayment(…)`. The companyId filter sits next to its collection. `BaseRepository` passes only `create` and `insertMany` straight through. If a query is missing, add a method to the repository rather than reaching for the model. Each repository's methods for the platform admin (every company) are grouped at the end of its file and use `ANY_COMPANY`. A new collection gets a schema in `schemas/`, an entry in `MODELS`, a repository file and an entry in `REPOSITORIES`. Services keep their repositories `private`: no `this.dir.users.find(…)` from outside.
 
 Chat flows (`flows/*.flow.ts`) are the WhatsApp counterpart of controllers: they are picked by intent through `FlowRegistry` and use repositories and the core services (`core/`) the same way.
 

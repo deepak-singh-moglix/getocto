@@ -24,4 +24,25 @@ export class LeadRepository extends BaseRepository<Lead> {
   apply(id: Types.ObjectId, $set: Partial<Lead>, activity: LeadActivity[] = []) {
     return this.model.findByIdAndUpdate(id, { $set, ...(activity.length ? { $push: { activity: { $each: activity } } } : {}) }, { new: true }).lean();
   }
+
+  byId(id: Types.ObjectId | string) {
+    return this.model.findById(id).lean();
+  }
+
+  /* Platform admin. */
+
+  /** Every lead with its last 20 activities. */
+  allWithRecentActivity() {
+    return this.model.find({}, { activity: { $slice: -20 } }).lean();
+  }
+
+  /** Leads that became customers (which company each turned into). */
+  converted() {
+    return this.model.find({ companyId: { $ne: null } }, { companyId: 1, name: 1, source: 1 }).lean();
+  }
+
+  /** The lead a company came from. */
+  ofCompany(companyId: Types.ObjectId | string) {
+    return this.model.findOne({ companyId }).lean();
+  }
 }

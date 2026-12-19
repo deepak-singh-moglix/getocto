@@ -33,8 +33,8 @@ export class SiteOpsFlow implements FlowHandler {
   constructor(
     private readonly userRepo: UserRepository,
     private readonly siteRepo: SiteRepository,
-    readonly transfers: TransferRepository,
-    readonly rentals: RentalRepository,
+    private readonly transfers: TransferRepository,
+    private readonly rentals: RentalRepository,
     private readonly dir: DirectoryService,
     private readonly sites: SiteResolver,
     private readonly messaging: MessagingService,
@@ -116,17 +116,14 @@ export class SiteOpsFlow implements FlowHandler {
 
   private async load(turn: Turn, id: string) {
     if (!Types.ObjectId.isValid(id)) return null;
-    return this.transfers.findOne({ _id: oid(id), companyId: turn.company._id }).lean();
+    return this.transfers.inCompany(turn.company._id, oid(id));
   }
 
   async received(turn: Turn, id: string, note: string | null = null) {
     const t = await this.load(turn, id);
     if (!t) return turn.reply('Transfer nahi mila.');
     if (t.status === 'RECEIVED' && !note) return turn.reply('Ye transfer pehle hi receive ho chuka hai.');
-    await this.transfers.updateOne(
-      { _id: t._id, companyId: t.companyId },
-      { $set: { status: 'RECEIVED', receivedBy: turn.user._id, receivedAt: new Date(), ...(note ? { note } : {}) } },
-    );
+    await this.transfers.update(t.companyId, t._id, { status: 'RECEIVED', receivedBy: turn.user._id, receivedAt: new Date(), ...(note ? { note } : {}) });
     const [from, to] = await Promise.all([this.siteRepo.inCompany(t.companyId, t.fromSiteId), this.siteRepo.inCompany(t.companyId, t.toSiteId)]);
     const msg = note
       ? `⚠️ *Transfer mein kami:* ${itemsText(t)} (${from?.name} → ${to?.name})\n${turn.user.name}: "${note}"`
@@ -154,7 +151,7 @@ export class SiteOpsFlow implements FlowHandler {
   /** Net transfers for a site and material (for "Jhatikara mein cement kitna laga"). */
   async netFor(site: Pick<Site, '_id' | 'companyId'>, matRe: RegExp | null) {
     const siteId = site._id;
-    const rows = await this.transfers.find({ companyId: site.companyId, $or: [{ fromSiteId: siteId }, { toSiteId: siteId }] }).lean();
+    const rows = await this.transfers.ofSite(site.companyId, siteId);
     const out: string[] = [];
     for (const r of rows) {
       const items = r.items.filter((i) => !matRe || matRe.test(i.material ?? ''));
@@ -194,9 +191,12 @@ export class SiteOpsFlow implements FlowHandler {
 
   async rentalReturn(turn: Turn, interp: Interpretation, id?: string) {
     let r: Rental | null = null;
-    if (id && Types.ObjectId.isValid(id)) r = await this.rentals.findOne({ _id: oid(id), companyId: turn.company._id, returnedAt: null }).lean();
+    if (id && Types.ObjectId.isValid(id)) r = await this.rentals.outInCompany(turn.company._id, oid(id));
     if (!r) {
-      const open = await this.rentals.find({ companyId: turn.company._id, returnedAt: null, siteId: { $in: turn.sites.map((s) => s._id) } }).lean();
+      const open = await this.rentals.out(
+        turn.company._id,
+        turn.sites.map((s) => s._id),
+      );
       const named = this.dir.matchSite(interp.siteName, turn.sites);
       const pool = named ? open.filter((x) => String(x.siteId) === String(named._id)) : open;
       r =
@@ -209,7 +209,7 @@ export class SiteOpsFlow implements FlowHandler {
         );
     }
     const now = new Date();
-    await this.rentals.updateOne({ _id: r._id, companyId: r.companyId }, { $set: { returnedAt: now } });
+    await this.rentals.update(r.companyId, r._id, { returnedAt: now });
     const days = rentDays({ ...r, returnedAt: now });
     const total = rentAccrued({ ...r, returnedAt: now });
     const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
@@ -220,7 +220,7 @@ export class SiteOpsFlow implements FlowHandler {
 
   /** Weekly (Monday) nudge to the owner: what each open rental has accrued. */
   async nudge(companyId: Types.ObjectId) {
-    const open = await this.rentals.find({ companyId, returnedAt: null }).lean();
+    const open = await this.rentals.out(companyId);
     if (!open.length) return 0;
     const owner = await this.dir.owner(companyId);
     if (!owner) return 0;
@@ -242,12 +242,12 @@ export class SiteOpsFlow implements FlowHandler {
         },
         { rentalId: String(r._id) },
       );
-      await this.rentals.updateOne({ _id: r._id, companyId: r.companyId }, { $set: { lastNudgedAt: new Date() } });
+      await this.rentals.update(r.companyId, r._id, { lastNudgedAt: new Date() });
     }
     return open.length;
   }
 
   openRentals(companyId: Types.ObjectId) {
-    return this.rentals.find({ companyId, returnedAt: null }).lean();
+    return this.rentals.out(companyId);
   }
 }

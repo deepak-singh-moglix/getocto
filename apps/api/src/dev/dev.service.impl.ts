@@ -10,7 +10,6 @@ import { DirectoryService } from '../core/directory.service';
 import { EventsService } from '../core/events.service';
 import { GroupService, groupKey } from '../core/group.service';
 import { LedgerService } from '../core/ledger.service';
-import { ANY_COMPANY } from '../core/tenancy';
 import { ReportService } from '../flows/report.service';
 import { JobName, SchedulerService } from '../flows/scheduler.service';
 import {
@@ -27,12 +26,14 @@ import {
   ConversationStateRepository,
   TradeRepository,
   UserRepository,
+  GroupRepository,
 } from '../repositories';
 import { DevService, WhatsAppGroupInput } from './dev.service';
 
 @Injectable()
 export class DevServiceImpl implements DevService {
   constructor(
+    private readonly groupRepo: GroupRepository,
     private readonly userRepo: UserRepository,
     private readonly tradeRepo: TradeRepository,
     private readonly stateRepo: ConversationStateRepository,
@@ -77,7 +78,7 @@ export class DevServiceImpl implements DevService {
       this.dealerRepo.allWithPhone(),
       this.siteRepo.all(),
       this.stateRepo.all(),
-      this.groups.groups.find({ active: true }).setOptions(ANY_COMPANY).lean(),
+      this.groupRepo.allActive(),
     ]);
     const cname = (id: any) => companies.find((c) => String(c._id) === String(id))?.name ?? '';
     const sname = (ids: any[]) => sites.filter((s) => ids.some((i) => String(i) === String(s._id))).map((s) => s.name);

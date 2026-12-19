@@ -49,11 +49,7 @@ export class LlmAuditService {
     const system = trace.system ?? '';
     const promptVersion = createHash('sha1').update(system).digest('hex').slice(0, 10);
     if (system && !this.knownPrompts.has(promptVersion)) {
-      await this.prompts.updateOne(
-        { version: promptVersion },
-        { $setOnInsert: { version: promptVersion, text: system, chars: system.length, firstUsedAt: new Date() } },
-        { upsert: true },
-      );
+      await this.prompts.remember(promptVersion, system);
       this.knownPrompts.add(promptVersion);
     }
     const a = o.ctx.audit ?? {};
@@ -96,8 +92,8 @@ export class LlmAuditService {
   async trimRaw() {
     if (!config.schedulerEnabled) return;
     const before = new Date(Date.now() - RAW_DAYS * 864e5);
-    const r = await this.calls.updateMany({ createdAt: { $lt: before }, raw: { $ne: null } }, { $set: { raw: null } });
-    if (r.modifiedCount) this.log.log(`llm_calls: cleared raw bodies of ${r.modifiedCount} calls older than ${RAW_DAYS} days`);
+    const n = await this.calls.clearRawBefore(before);
+    if (n) this.log.log(`llm_calls: cleared raw bodies of ${n} calls older than ${RAW_DAYS} days`);
   }
 }
 

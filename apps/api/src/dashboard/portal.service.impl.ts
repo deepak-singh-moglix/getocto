@@ -25,6 +25,8 @@ import {
   UpiPaymentRepository,
   WorkerRepository,
   UserRepository,
+  TransferRepository,
+  RentalRepository,
 } from '../repositories';
 
 /** ₹1,23,456 (portal text). */
@@ -45,6 +47,8 @@ const label = (c?: string | null) => (c ? (CATEGORY_LABEL[c as ExpenseCategory] 
 @Injectable()
 export class PortalServiceImpl implements PortalService {
   constructor(
+    private readonly rentalRepo: RentalRepository,
+    private readonly transferRepo: TransferRepository,
     private readonly userRepo: UserRepository,
     private readonly dash: DashboardService,
     private readonly wages: WagesService,
@@ -241,12 +245,9 @@ export class PortalServiceImpl implements PortalService {
       this.tradeJobs.onSites(cid, [sid], r.start, r.end),
       this.dir.companyTrades(cid),
       this.indents.onSite(cid, sid, r.start, r.end),
-      this.siteOps.transfers
-        .find({ companyId: cid, $or: [{ fromSiteId: sid }, { toSiteId: sid }], createdAt: inRange })
-        .sort({ createdAt: -1 })
-        .lean(),
-      this.siteOps.rentals.find({ companyId: cid, siteId: sid, $or: [{ returnedAt: null }, { returnedAt: { $gte: r.start } }] }).lean(),
-      this.raBills.find({ companyId: cid, siteId: sid }).sort({ number: -1 }).lean(),
+      this.transferRepo.ofSite(cid, sid, r.start, r.end),
+      this.rentalRepo.onSiteSince(cid, sid, r.start),
+      this.raBills.ofSite(cid, sid),
     ]);
     const who = (id: unknown) => people.find((p) => idStr(p._id) === idStr(id))?.name ?? '—';
     const siteName = (id: unknown) => sites.find((s) => idStr(s._id) === idStr(id))?.name ?? '—';

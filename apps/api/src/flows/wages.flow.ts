@@ -8,6 +8,7 @@ import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
 import { previousWeek, sheetText, total } from './wages';
 import { sheetMessage, WagesService } from './wages.service';
+import { WorkerRepository } from '../repositories';
 
 /** Words that ask for the whole site's sheet, not one worker. */
 const SHEET_WORDS = new Set(['sheet', 'sab', 'sabka', 'sabki', 'sabhi', 'saare', 'sare', 'list', 'site', 'all', 'puri', 'poori']);
@@ -20,6 +21,7 @@ const SHEET_WORDS = new Set(['sheet', 'sab', 'sabka', 'sabki', 'sabhi', 'saare',
 @Injectable()
 export class WagesFlow implements FlowHandler {
   constructor(
+    private readonly workers: WorkerRepository,
     private readonly wages: WagesService,
     private readonly labour: LabourFlow,
     private readonly sites: SiteResolver,
@@ -48,7 +50,7 @@ export class WagesFlow implements FlowHandler {
       : [];
     const isSite = !!asked && turn.sites.some((s) => normName(s.name) === normName(asked));
     if (words.length && !isSite) {
-      const workers = await this.labour.workers.find({ companyId: turn.company._id, active: true }).lean();
+      const workers = await this.workers.activeOf(turn.company._id);
       if (fuzzyPick(words.join(' '), workers, (w) => [w.name])) return this.labour.hafta(turn, interp);
     }
     const res = await this.sites.resolve(turn, isSite ? { ...interp, siteName: asked } : interp, forcedSiteId);

@@ -61,13 +61,7 @@ export class WebChatServiceImpl implements WebChatService {
       const d = dealers.find((x) => x.phone === phone);
       return d ? { phone, name: d.name, role: 'DEALER' as const } : { phone, name: `+${phone}`, role: 'UNKNOWN' as const };
     };
-    const lasts = await this.logs
-      .aggregate([
-        { $match: { phone: { $in: [s.phone, ...groups.map(groupKey)] } } },
-        { $sort: { createdAt: -1 } },
-        { $group: { _id: '$phone', m: { $first: '$$ROOT' } } },
-      ])
-      .exec();
+    const lasts = await this.logs.lastOf([s.phone, ...groups.map(groupKey)]);
     const last = (k: string) => lasts.find((x) => x._id === k)?.m ?? null;
     return {
       sites: sites.map((x) => ({ id: String(x._id), name: x.name })),
@@ -171,11 +165,7 @@ export class WebChatServiceImpl implements WebChatService {
     const p = conv && isGroupKey(conv) ? conv : s.kind === 'user' ? s.phone : isGroupKey(phone) ? phone! : normalizePhone(phone ?? '');
     if (!p) throw new BadRequestException('phone required');
     if (!this.canRead(s, p)) throw new ForbiddenException();
-    const rows = await this.logs
-      .find({ phone: p })
-      .sort({ createdAt: -1, _id: -1 })
-      .limit(Math.min(+limit || 300, 1000))
-      .lean();
+    const rows = await this.logs.history(p, Math.min(+limit || 300, 1000));
     return rows.reverse();
   }
 
@@ -205,9 +195,8 @@ export class WebChatServiceImpl implements WebChatService {
     if (!m) throw new NotFoundException();
     if (s.kind === 'user' && m.phone !== s.phone) {
       // Media someone else uploaded is visible only if it was sent into this user's chat.
-      const oid = new Types.ObjectId(id);
       const convs = [s.phone, ...(await this.groups.forPhone(s.phone)).map(groupKey)];
-      const shown = await this.logs.exists({ phone: { $in: convs }, $or: [{ mediaId: oid }, { 'payload.headerMediaId': id }, { 'payload.mediaId': id }] });
+      const shown = await this.logs.mediaShownIn(convs, id);
       // The owner sees every photo / bill of their company (dashboard gallery).
       const owner = !shown && m.companyId ? await this.userRepo.isActiveOwner(m.companyId, s.phone) : null;
       if (!shown && !owner) throw new NotFoundException();

@@ -26,7 +26,7 @@ export class TradeFlow implements FlowHandler {
   constructor(
     private readonly tradeRepo: TradeRepository,
     private readonly siteRepo: SiteRepository,
-    readonly jobs: TradeJobRepository,
+    private readonly jobs: TradeJobRepository,
     private readonly entries: LedgerEntryRepository,
     private readonly progress: DailyProgressRepository,
     private readonly dir: DirectoryService,

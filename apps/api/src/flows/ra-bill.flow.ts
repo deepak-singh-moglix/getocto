@@ -100,7 +100,7 @@ export class RaBillFlow implements FlowHandler {
       this.entries.search(site.companyId, { siteIds: [site._id], kind: 'EXPENSE', excludePersonal: true, from }),
       this.receipts.search(site.companyId, { siteIds: [site._id], status: 'VERIFIED', from }, { oldest: true }),
       this.attendance.search(site.companyId, { siteIds: [site._id], fromKey }),
-      this.bills.find({ companyId: site.companyId, siteId: site._id }).lean(),
+      this.bills.ofSite(site.companyId, site._id),
     ]);
     const byCat = new Map<string, number>();
     for (const e of spendRows) byCat.set(e.category ?? 'OTHER', (byCat.get(e.category ?? 'OTHER') ?? 0) + e.amount);

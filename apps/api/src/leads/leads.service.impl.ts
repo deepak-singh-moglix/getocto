@@ -157,7 +157,7 @@ export class LeadsServiceImpl implements LeadsService {
 
   private async find(id: string) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException();
-    const lead = await this.leads.findById(id).lean();
+    const lead = await this.leads.byId(id);
     if (!lead) throw new NotFoundException();
     return lead;
   }

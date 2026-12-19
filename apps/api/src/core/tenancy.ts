@@ -8,8 +8,8 @@ import { config } from '../config';
  * company (it has a companyId) must say which company it is for: `companyId` in the filter
  * (or in the first $match of an aggregate). Queries that are cross-company on purpose say so:
  *
- *   this.sites.find({ _id }).setOptions(ANY_COMPANY)              // e.g. platform admin, scheduler
- *   this.users.aggregate([...]).option(ANY_COMPANY)
+ *   this.model.find({ _id }).setOptions(ANY_COMPANY)              // in a repository: platform admin, sign-in
+ *   this.model.aggregate([...]).option(ANY_COMPANY)
  *
  * TENANT_GUARD: strict (throw; default in dev and tests) · warn (log to error.log; default in
  * production) · off.

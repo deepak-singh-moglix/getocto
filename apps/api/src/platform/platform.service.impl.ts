@@ -7,7 +7,6 @@ import { GroupService } from '../core/group.service';
 import { LedgerService } from '../core/ledger.service';
 import { periodRange } from '../flows/query.flow';
 import { Alert, Attendance, DailyProgress, Lead, LedgerEntry, MaterialReceipt, MessageLog, TradeJob, UpiPayment } from '../schemas';
-import { ANY_COMPANY } from '../core/tenancy';
 import type { LeadStatus } from '@octo/shared';
 import {
   AlertRepository,
@@ -24,6 +23,7 @@ import {
   SiteRepository,
   TradeRepository,
   UserRepository,
+  GroupRepository,
 } from '../repositories';
 import { PlatformService } from './platform.service';
 
@@ -38,6 +38,7 @@ const idStr = (v: unknown) => String(v);
 @Injectable()
 export class PlatformServiceImpl implements PlatformService {
   constructor(
+    private readonly groupRepo: GroupRepository,
     private readonly userRepo: UserRepository,
     private readonly tradeRepo: TradeRepository,
     private readonly siteRepo: SiteRepository,
@@ -63,7 +64,7 @@ export class PlatformServiceImpl implements PlatformService {
       this.userRepo.allPhones(),
       this.dealerRepo.allWithPhone(),
       this.tradeRepo.allPhones(),
-      this.groups.groups.find({}, { companyId: 1 }).setOptions(ANY_COMPANY).lean(),
+      this.groupRepo.allCompanyIds(),
     ]);
     const map = new Map<string, Set<string>>();
     const add = (key: string | null | undefined, cid: unknown) => {
@@ -81,19 +82,7 @@ export class PlatformServiceImpl implements PlatformService {
     const map = await this.phoneMap();
     const since30 = new Date(Date.now() - 30 * DAY);
     const since7 = new Date(Date.now() - 7 * DAY);
-    const rows = await this.messages.aggregate([
-      { $match: { phone: { $in: [...map.keys()] } } },
-      {
-        $group: {
-          _id: '$phone',
-          lastIn: { $max: { $cond: [{ $eq: ['$direction', 'in'] }, '$createdAt', null] } },
-          in7: { $sum: { $cond: [{ $and: [{ $eq: ['$direction', 'in'] }, { $gte: ['$createdAt', since7] }] }, 1, 0] } },
-          in30: { $sum: { $cond: [{ $and: [{ $eq: ['$direction', 'in'] }, { $gte: ['$createdAt', since30] }] }, 1, 0] } },
-          out30: { $sum: { $cond: [{ $and: [{ $eq: ['$direction', 'out'] }, { $gte: ['$createdAt', since30] }] }, 1, 0] } },
-          templates30: { $sum: { $cond: [{ $and: [{ $eq: ['$type', 'template'] }, { $gte: ['$createdAt', since30] }] }, 1, 0] } },
-        },
-      },
-    ]);
+    const rows = await this.messages.activity([...map.keys()], since7, since30);
     const out = new Map<string, { lastIn: Date | null; in7: number; in30: number; out30: number; templates30: number }>();
     for (const r of rows) {
       for (const cid of map.get(r._id) ?? []) {
@@ -120,7 +109,7 @@ export class PlatformServiceImpl implements PlatformService {
     const week = periodRange('WEEK', now).from!;
     const month = periodRange('MONTH', now).from!;
     const [leads, companies, owners, supervisors, dealers, trades, sites, activity, spend, msgToday, msgIn7, openAlerts] = await Promise.all([
-      this.leads.find({}, { activity: { $slice: -20 } }).lean(),
+      this.leads.allWithRecentActivity(),
       this.companyRepo.all(),
       this.userRepo.countByRole('OWNER'),
       this.userRepo.countByRole('SUPERVISOR'),
@@ -129,8 +118,8 @@ export class PlatformServiceImpl implements PlatformService {
       this.siteRepo.countActiveAll(),
       this.activityByCompany(),
       this.spendByCompany(month),
-      this.messages.countDocuments({ createdAt: { $gte: today.start } }),
-      this.messages.countDocuments({ direction: 'in', createdAt: { $gte: new Date(Date.now() - 7 * DAY) } }),
+      this.messages.countSince(today.start),
+      this.messages.countSince(new Date(Date.now() - 7 * DAY), true),
       this.alerts.countOpenAll(),
     ]);
 
@@ -147,10 +136,7 @@ export class PlatformServiceImpl implements PlatformService {
     const series = Array.from({ length: weeks }, (_, i) => ({ week: istDateKey(new Date(start.getTime() + i * 7 * DAY)), leads: 0, signups: 0, messages: 0 }));
     for (const l of leads) if (l.createdAt >= start) series[bucket(l.createdAt)]!.leads++;
     for (const c of companies) if (c.createdAt >= start) series[bucket(c.createdAt)]!.signups++;
-    const msgWeeks = await this.messages.aggregate([
-      { $match: { direction: 'in', createdAt: { $gte: start } } },
-      { $group: { _id: { $floor: { $divide: [{ $subtract: ['$createdAt', start] }, 7 * DAY] } }, n: { $sum: 1 } } },
-    ]);
+    const msgWeeks = await this.messages.inboundPerWeek(start);
     for (const m of msgWeeks) if (series[m._id]) series[m._id]!.messages = m.n;
 
     const quiet = companies
@@ -224,7 +210,7 @@ export class PlatformServiceImpl implements PlatformService {
       this.activityByCompany(),
       this.spendByCompany(month),
       this.alerts.openCountByCompany(),
-      this.leads.find({ companyId: { $ne: null } }, { companyId: 1, name: 1, source: 1 }).lean(),
+      this.leads.converted(),
     ]);
     const count = <T extends { companyId: unknown }>(xs: T[], cid: string) => xs.filter((x) => idStr(x.companyId) === cid).length;
     return companies.map((c) => {
@@ -265,7 +251,7 @@ export class PlatformServiceImpl implements PlatformService {
         this.siteRepo.ofCompany(cid),
         this.dealerRepo.ofCompany(cid),
         this.tradeRepo.ofCompany(cid),
-        this.groups.groups.find({ companyId: cid, active: true }).setOptions(ANY_COMPANY).lean(),
+        this.groupRepo.activeOf(cid),
         this.entries.spendBySiteCategory(cid, month, month),
         this.ledger.wallets(cid),
         this.receipts.statusCountsBySite(cid),
@@ -274,7 +260,7 @@ export class PlatformServiceImpl implements PlatformService {
         this.alerts.latest(cid, 20),
         this.payments.pendingCount(cid),
         this.tradeJobs.toVerifyCount(cid),
-        this.leads.findOne({ companyId: cid }).lean(),
+        this.leads.ofCompany(cid),
         this.activityByCompany(),
       ],
     );
@@ -287,22 +273,12 @@ export class PlatformServiceImpl implements PlatformService {
       ...trades.map((t) => t.phone),
       ...groups.map((g) => `g:${g._id}`),
     ] as string[];
-    const daily = await this.messages.aggregate([
-      { $match: { phone: { $in: keys }, direction: 'in', createdAt: { $gte: istDayRange(istDateKey(since14)).start } } },
-      { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Kolkata' } }, n: { $sum: 1 } } },
-    ]);
+    const daily = await this.messages.inboundPerDay(keys, istDayRange(istDateKey(since14)).start);
     const days = Array.from({ length: 14 }, (_, i) => istDateKey(new Date(since14.getTime() + i * DAY))).map((d) => ({
       day: d,
       messages: daily.find((x: any) => x._id === d)?.n ?? 0,
     }));
-    const lastByPhone = new Map(
-      (
-        await this.messages.aggregate([
-          { $match: { phone: { $in: keys }, direction: 'in' } },
-          { $group: { _id: '$phone', last: { $max: '$createdAt' }, n: { $sum: 1 } } },
-        ])
-      ).map((r: any) => [r._id, r]),
-    );
+    const lastByPhone = new Map((await this.messages.lastInbound(keys)).map((r: any) => [r._id, r]));
 
     const label = (c: string) => CATEGORY_LABEL[c as ExpenseCategory] ?? c ?? 'Other';
     const uname = (uid: unknown) => users.find((u) => idStr(u._id) === idStr(uid))?.name ?? '—';

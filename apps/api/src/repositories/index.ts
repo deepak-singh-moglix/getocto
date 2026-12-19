@@ -32,6 +32,12 @@ import { DatabaseRepository } from './database.repository';
 
 export { BaseRepository } from './base.repository';
 export { DatabaseRepository } from './database.repository';
+export type { EntryQuery, EntryOrder, SiteCategorySpend, Wallet } from './ledger-entry.repository';
+export type { ReceiptQuery } from './material-receipt.repository';
+export type { ProgressQuery, ProgressAdd } from './daily-progress.repository';
+export type { HaazriMark } from './attendance.repository';
+export type { SheetApproval } from './wage-sheet.repository';
+export type { CallFilter, CallTotals, CallGroup } from './llm-call.repository';
 export {
   LeadRepository,
   CompanyRepository,

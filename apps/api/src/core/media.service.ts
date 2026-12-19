@@ -8,7 +8,6 @@ import { findRepoRoot } from '../common/util';
 import { Media } from '../schemas';
 import { MediaMissingError, MediaStorage, storageFromConfig } from './media-storage';
 import { config } from '../config';
-import { ANY_COMPANY } from './tenancy';
 import { MediaRepository } from '../repositories';
 
 const EXT: Record<string, string> = {
@@ -68,7 +67,7 @@ export class MediaService {
    * show a file check access themselves (web.controller GET media/:id).
    */
   async get(id: string | Types.ObjectId) {
-    return this.media.findById(id).setOptions(ANY_COMPANY).lean();
+    return this.media.byId(id);
   }
 
   async read(m: Pick<Media, 'storageKey'>): Promise<Buffer> {
@@ -103,7 +102,7 @@ export class MediaService {
   }
 
   async setMeta(id: Types.ObjectId, patch: Partial<Pick<Media, 'kind' | 'companyId'>>) {
-    await this.media.updateOne({ _id: id }, { $set: patch }).setOptions(ANY_COMPANY);
+    await this.media.update(id, patch);
   }
 
   /**
@@ -138,17 +137,7 @@ export class MediaService {
   async findLookalike(m: Media, kinds: string[], withinDays = 120): Promise<Media | null> {
     if (!m.companyId) return null;
     const since = new Date(Date.now() - withinDays * 86_400_000);
-    const candidates = await this.media
-      .find({
-        companyId: m.companyId,
-        _id: { $ne: m._id },
-        kind: { $in: kinds },
-        createdAt: { $gte: since },
-        $or: [{ sha256: m.sha256 }, { dhash: { $ne: null } }],
-      })
-      .sort({ createdAt: -1 })
-      .limit(2000)
-      .lean();
+    const candidates = await this.media.lookalikeCandidates(m, kinds, since);
     for (const c of candidates) {
       if (c.sha256 === m.sha256) return c;
       if (m.dhash && c.dhash && MediaService.hamming(m.dhash, c.dhash) <= 4) return c;

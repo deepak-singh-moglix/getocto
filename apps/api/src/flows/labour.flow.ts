@@ -27,8 +27,8 @@ export const HAFTA_ITEM = 'Hafta settlement';
 @Injectable()
 export class LabourFlow implements FlowHandler {
   constructor(
-    readonly workers: WorkerRepository,
-    readonly attendance: AttendanceRepository,
+    private readonly workers: WorkerRepository,
+    private readonly attendance: AttendanceRepository,
     private readonly entries: LedgerEntryRepository,
     private readonly dir: DirectoryService,
     private readonly sites: SiteResolver,

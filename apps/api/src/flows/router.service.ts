@@ -97,7 +97,7 @@ export class RouterService {
    * Returns the inbound log (or null for a duplicate delivery).
    */
   async accept(msg: InboundMessage, extras: Extras = {}) {
-    const existing = await this.logs.findOne({ channel: msg.channel, externalId: msg.externalId, direction: 'in' }).lean();
+    const existing = await this.logs.inbound(msg.channel, msg.externalId);
     if (existing) return null;
 
     let group: Group | null = null;
@@ -174,7 +174,7 @@ export class RouterService {
     const conv = group ? groupKey(group) : msg.from;
     this.events.emit({ type: 'typing', phone: conv, on: true });
     try {
-      await this.logs.updateOne({ _id: log._id }, { $set: { status: 'read' } });
+      await this.logs.update(log._id, { status: 'read' });
       this.events.emit({ type: 'message', message: { ...log, status: 'read' } });
       if (group) await this.dispatchGroup(msg, log, media, extras, group);
       else await this.dispatch(msg, log, media, extras);
@@ -258,7 +258,7 @@ export class RouterService {
     }
 
     const interp = await this.interpret(turn, media, extras);
-    await this.logs.updateOne({ _id: log._id }, { $set: { 'meta.interpretation': interp } });
+    await this.logs.update(log._id, { 'meta.interpretation': interp });
     this.events.emit({ type: 'message', message: { ...log, status: 'read', meta: { ...(log.meta ?? {}), interpretation: interp } } });
 
     const isImage = !!media?.mimeType.startsWith('image/');
@@ -375,7 +375,7 @@ export class RouterService {
     if (await this.preRoute(turn)) return;
 
     const interp = await this.interpret(turn, media, extras);
-    await this.logs.updateOne({ _id: log._id }, { $set: { 'meta.interpretation': interp } });
+    await this.logs.update(log._id, { 'meta.interpretation': interp });
     this.events.emit({ type: 'message', message: { ...log, status: 'read', meta: { ...(log.meta ?? {}), interpretation: interp } } });
     return this.route(turn, interp);
   }
@@ -447,11 +447,7 @@ export class RouterService {
   private async recentChat(turn: Turn): Promise<string[]> {
     const conv = turn.group ? groupKey(turn.group) : turn.msg.from;
     const since = new Date(Date.now() - 30 * 60_000);
-    const rows = await this.logs
-      .find({ phone: conv, _id: { $ne: turn.logId }, createdAt: { $gte: since } }, { direction: 1, type: 1, text: 1, payload: 1, meta: 1 })
-      .sort({ _id: -1 })
-      .limit(6)
-      .lean();
+    const rows = await this.logs.recent(conv, since, turn.logId, 6);
     return rows.reverse().map((r) => {
       const who = r.direction === 'in' ? 'User' : 'OCTO';
       const what =
