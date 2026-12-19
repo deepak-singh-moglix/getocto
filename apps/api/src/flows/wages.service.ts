@@ -54,16 +54,10 @@ export class WagesService {
 
   /** The sheet for one site and week: the saved one if approved/paid, else worked out now. */
   async load(site: SiteRef, week: Week): Promise<Sheet> {
-    let saved = await this.sheets.findOne({ companyId: site.companyId, siteId: site._id, weekTo: week.to }).lean();
+    let saved = await this.sheets.forWeek(site.companyId, site._id, week.to);
     // A paid sheet whose payment was undone goes back to approved.
     if (saved?.status === 'PAID' && saved.groupId && !(await this.entries.isGroupActive(site.companyId, saved.groupId))) {
-      saved = await this.sheets
-        .findOneAndUpdate(
-          { _id: saved._id, companyId: site.companyId, status: 'PAID' },
-          { $set: { status: 'APPROVED', groupId: null, paidBy: null, paidAt: null } },
-          { new: true },
-        )
-        .lean();
+      saved = await this.sheets.reopen(site.companyId, saved._id);
     }
     const running = istDateKey() < week.to;
     if (saved) return { site, week, lines: saved.lines, status: saved.status, running, saved };
@@ -74,10 +68,7 @@ export class WagesService {
   private async compute(site: SiteRef, week: Week): Promise<WageLine[]> {
     const workers = await this.labour.siteWorkers(site);
     // An advance bigger than last paid week's wages is taken off this week.
-    const last = await this.sheets
-      .findOne({ companyId: site.companyId, siteId: site._id, status: 'PAID', weekTo: { $lt: week.from } })
-      .sort({ weekTo: -1 })
-      .lean();
+    const last = await this.sheets.lastPaidBefore(site.companyId, site._id, week.from);
     const carry = (id: Types.ObjectId) => Math.min(0, last?.lines.find((l) => String(l.workerId) === String(id))?.net ?? 0);
     const from = istDayRange(week.from).start;
     const to = istDayRange(week.to).end;
@@ -99,11 +90,7 @@ export class WagesService {
     const cur = await this.load(site, week);
     if (cur.status === 'PAID') return cur;
     const lines = cur.saved ? await this.compute(site, week) : cur.lines;
-    await this.sheets.updateOne(
-      { companyId: site.companyId, siteId: site._id, weekTo: week.to, status: { $ne: 'PAID' } },
-      { $set: { weekFrom: week.from, lines, total: total(lines), status: 'APPROVED', approvedBy: user._id, approvedAt: new Date() } },
-      { upsert: true },
-    );
+    await this.sheets.approve(site.companyId, site._id, week.to, { weekFrom: week.from, lines, total: total(lines), approvedBy: user._id });
     const sheet = await this.load(site, week);
     const sups = (await this.dir.companySupervisors(site.companyId)).filter((u) => u.siteIds.some((id) => String(id) === String(site._id)));
     if (total(sheet.lines) > 0) for (const s of sups) await this.send(s, sheet, `Malik ne approve kiya, kul ${inr(total(sheet.lines))}`);
@@ -119,21 +106,18 @@ export class WagesService {
     if (cur.status === 'PAID') return { sheet: cur, groupId: null, amount: 0 };
     if (user.role !== 'OWNER' && cur.status !== 'APPROVED') throw new ForbiddenException('Pehle Malik hafta approve karein.');
     if (!cur.saved) {
-      await this.sheets.updateOne(
-        { companyId: site.companyId, siteId: site._id, weekTo: week.to },
-        { $setOnInsert: { weekFrom: week.from, lines: cur.lines, total: total(cur.lines), status: 'APPROVED', approvedBy: user._id, approvedAt: new Date() } },
-        { upsert: true },
-      );
+      await this.sheets.approveIfUnsaved(site.companyId, site._id, week.to, {
+        weekFrom: week.from,
+        lines: cur.lines,
+        total: total(cur.lines),
+        approvedBy: user._id,
+      });
       cur = await this.load(site, week);
     }
     const lines = payable(cur.lines);
     if (!lines.length) throw new BadRequestException('Is hafte kisi ko kuch dena baaki nahi.');
     // Claim it, so two taps (or owner and supervisor together) pay once.
-    const claimed = await this.sheets.findOneAndUpdate(
-      { _id: cur.saved!._id, companyId: site.companyId, status: 'APPROVED' },
-      { $set: { status: 'PAID', paidBy: user._id, paidAt: new Date() } },
-      { new: true },
-    );
+    const claimed = await this.sheets.claimForPayment(site.companyId, cur.saved!._id, user._id);
     if (!claimed) return { sheet: await this.load(site, week), groupId: null, amount: 0 };
     // Booked inside its own week, so next week's sheet does not count it as paid again.
     const weekEnd = istDayRange(week.to).end.getTime() - 1;
@@ -149,10 +133,10 @@ export class WagesService {
         occurredAt: new Date(Math.min(Date.now(), weekEnd)),
       });
     } catch (e) {
-      await this.sheets.updateOne({ _id: claimed._id, companyId: site.companyId }, { $set: { status: 'APPROVED', paidBy: null, paidAt: null } });
+      await this.sheets.releaseClaim(site.companyId, claimed._id);
       throw e;
     }
-    await this.sheets.updateOne({ _id: claimed._id, companyId: site.companyId }, { $set: { groupId } });
+    await this.sheets.setGroup(site.companyId, claimed._id, groupId);
     const amount = total(lines);
     if (user.role !== 'OWNER') {
       const owner = await this.dir.owner(site.companyId);

@@ -54,7 +54,7 @@ export class LabourFlow implements FlowHandler {
   /* ───────── Workers ───────── */
 
   async workerNames(companyId: Types.ObjectId) {
-    return (await this.workers.find({ companyId, active: { $ne: false } }, { name: 1 }).lean()).map((w) => w.name);
+    return (await this.workers.names(companyId)).map((w) => w.name);
   }
 
   async addWorker(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
@@ -63,11 +63,11 @@ export class LabourFlow implements FlowHandler {
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
     const kind = titleCase(w.kind || 'Labour');
-    const all = await this.workers.find({ companyId: turn.company._id, active: true }).lean();
+    const all = await this.workers.activeOf(turn.company._id);
     const existing = fuzzyPick(w.name, all, (x) => [x.name]);
     const same = existing && normName(existing.name) === normName(w.name) ? existing : null;
     if (same) {
-      await this.workers.updateOne({ _id: same._id, companyId: same.companyId }, { $set: { dailyRate: Number(w.dailyRate), kind, siteId: res.site._id } });
+      await this.workers.update(same.companyId, same._id, { dailyRate: Number(w.dailyRate), kind, siteId: res.site._id });
     } else {
       await this.workers.create({ companyId: turn.company._id, siteId: res.site._id, name: titleCase(w.name), kind, dailyRate: Number(w.dailyRate) });
     }
@@ -77,7 +77,7 @@ export class LabourFlow implements FlowHandler {
   }
 
   siteWorkers(site: Pick<Site, '_id' | 'companyId'>) {
-    return this.workers.find({ companyId: site.companyId, siteId: site._id, active: true }).sort({ name: 1 }).lean();
+    return this.workers.onSite(site.companyId, site._id);
   }
 
   /* ───────── 9 AM haazri ───────── */
@@ -119,15 +119,13 @@ export class LabourFlow implements FlowHandler {
     const isPhoto = !!turn.media?.mimeType.startsWith('image/');
     if (isPhoto) await this.media.setMeta(turn.media!._id, { kind: 'HAAZRI' });
 
-    const update: any = {
-      $set: { reportedBy: turn.user._id },
-    };
-    const head = a.headCount ?? (present.length || null);
-    if (head) update.$set.headCount = head;
-    if (present.length) update.$addToSet = { present: { $each: present } };
-    if (isPhoto) update.$push = { mediaIds: turn.media!._id };
-    if (turn.msg.location) update.$set.location = turn.msg.location;
-    const doc = await this.attendance.findOneAndUpdate({ companyId: turn.company._id, siteId: site._id, dateKey }, update, { upsert: true, new: true }).lean();
+    const doc = await this.attendance.mark(turn.company._id, site._id, dateKey, {
+      reportedBy: turn.user._id,
+      headCount: a.headCount ?? (present.length || null),
+      present,
+      mediaId: isPhoto ? turn.media!._id : null,
+      location: turn.msg.location,
+    });
     if (turn.state.awaiting?.type === 'HAAZRI') await this.dir.setAwaiting(turn.user.phone, null);
 
     const names = workers.filter((w) => doc.present.some((p) => String(p) === String(w._id))).map((w) => w.name);
@@ -159,11 +157,7 @@ export class LabourFlow implements FlowHandler {
     const siteId = turn.state.awaiting?.type === 'HAAZRI' ? turn.state.awaiting.data?.siteId : turn.state.activeSiteId;
     const site = turn.sites.find((s) => String(s._id) === String(siteId)) ?? (turn.sites.length === 1 ? turn.sites[0] : undefined);
     if (!site || !turn.msg.location) return turn.reply('📍 Location mili. Haazri ke liye pehle labour ki photo bhejein.');
-    await this.attendance.updateOne(
-      { companyId: turn.company._id, siteId: site._id, dateKey: istDateKey() },
-      { $set: { location: turn.msg.location, reportedBy: turn.user._id } },
-      { upsert: true },
-    );
+    await this.attendance.setLocation(turn.company._id, site._id, istDateKey(), turn.msg.location, turn.user._id);
     return turn.reply(`📍 ${site.name} ki aaj ki haazri ke saath location save ho gayi.`);
   }
 
@@ -179,18 +173,14 @@ export class LabourFlow implements FlowHandler {
     const keys = (d: Date | null) => (d ? istDateKey(d) : null);
     const fromKey = keys(from);
     const toKey = to ? istDateKey(new Date(to.getTime() - 1)) : istDateKey();
-    const days = await this.attendance.countDocuments({
-      companyId,
-      present: worker._id,
-      ...(fromKey ? { dateKey: { $gte: fromKey, $lte: toKey } } : { dateKey: { $lte: toKey } }),
-    });
+    const days = await this.attendance.daysPresent(companyId, worker._id, toKey, fromKey);
     const first = normName(worker.name).split(' ')[0];
     const re = new RegExp(`(^|[^a-z])${escapeRe(first)}`, 'i');
     const all = await this.entries.search(companyId, { kind: 'EXPENSE', naming: { re, inItem: false }, from, to });
     // "Raju Plumber" (a trade) or "Raju Kumar" (another worker) are not this Raju.
     const others = [
       ...(await this.dir.companyTrades(companyId)).map((t) => t.name),
-      ...(await this.workers.find({ companyId, _id: { $ne: worker._id } }).lean()).map((w) => w.name),
+      ...(await this.workers.othersThan(companyId, worker._id)).map((w) => w.name),
     ]
       .map(normName)
       .filter((n) => n !== normName(worker.name));
@@ -214,7 +204,7 @@ export class LabourFlow implements FlowHandler {
 
   async hafta(turn: Turn, interp: Interpretation) {
     const asked = interp.query?.name ?? interp.worker?.name ?? interp.person?.name;
-    const all = await this.workers.find({ companyId: turn.company._id, active: true }).lean();
+    const all = await this.workers.activeOf(turn.company._id);
     const worker = asked ? fuzzyPick(asked, all, (w) => [w.name]) : null;
     if (!worker) {
       return turn.reply(
@@ -245,7 +235,7 @@ export class LabourFlow implements FlowHandler {
 
   /** [₹X diye]: the hafta was paid in cash; book it so the next hafta starts clean. */
   async pay(turn: Turn, workerId: string, amount: number) {
-    const worker = await this.workers.findOne({ _id: oid(workerId), companyId: turn.company._id }).lean();
+    const worker = await this.workers.inCompany(turn.company._id, oid(workerId));
     if (!worker || !(amount > 0)) return turn.reply('Worker nahi mila.');
     const siteId = worker.siteId ?? turn.sites[0]?._id;
     if (!siteId) return turn.reply('Site nahi mili.');
@@ -269,7 +259,7 @@ export class LabourFlow implements FlowHandler {
 
   /** For the summary/dashboard: today's head count per site. */
   today(companyId: Types.ObjectId, dateKey = istDateKey()) {
-    return this.attendance.find({ companyId, dateKey }).lean();
+    return this.attendance.onDay(companyId, dateKey);
   }
 
   dayRange(dateKey: string) {

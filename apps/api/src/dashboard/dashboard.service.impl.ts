@@ -184,7 +184,7 @@ export class DashboardServiceImpl implements DashboardService {
       status: i.status,
     }));
     const trades = await this.dir.companyTrades(company._id);
-    const jobs = await this.tradeJobs.find({ companyId: company._id, status: { $in: ['PENDING_VERIFY', 'VERIFIED'] } }).lean();
+    const jobs = await this.tradeJobs.open(company._id);
     const tradeRows = trades.map((t) => {
       const mine = jobs.filter((j) => String(j.tradeId) === String(t._id));
       return {

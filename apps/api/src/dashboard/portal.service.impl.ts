@@ -119,13 +119,11 @@ export class PortalServiceImpl implements PortalService {
       this.entries.imprestBySite(cid, siteIds, r.start, r.end),
       this.ledger.wallets(cid),
       this.receipts.search(cid, { siteIds, from: r.start, to: r.end }),
-      this.attendance
-        .find({ companyId: cid, siteId: { $in: siteIds }, dateKey: { $gte: r.from, $lte: r.to } }, { siteId: 1, dateKey: 1, headCount: 1, present: 1 })
-        .lean(),
+      this.attendance.search(cid, { siteIds, fromKey: r.from, toKey: r.to }),
       this.progress.search(cid, { siteIds }),
       owner ? this.payments.pendingCount(cid) : 0,
       owner ? this.alerts.latest(cid, 5, true) : [],
-      this.tradeJobs.countDocuments({ companyId: cid, siteId: { $in: siteIds }, status: 'PENDING_VERIFY' }),
+      this.tradeJobs.toVerifyCount(cid, siteIds),
       owner ? this.indents.awaitingApprovalCount(cid) : 0,
     ]);
     const myWallets = wallets.filter((w: any) => siteIds.some((s) => idStr(s) === idStr(w.siteId)) && (owner || idStr(w.holderId) === idStr(user._id)));
@@ -237,13 +235,10 @@ export class PortalServiceImpl implements PortalService {
       this.entries.search(cid, { siteIds: [sid], from: r.start, to: r.end, ...(owner ? {} : { madeOrHeldBy: user._id }) }, { limit: 1000 }),
       this.ledger.wallets(cid),
       this.receipts.search(cid, { siteIds: [sid], from: r.start, to: r.end }),
-      this.attendance
-        .find({ companyId: cid, siteId: sid, dateKey: { $gte: r.from, $lte: r.to } })
-        .sort({ dateKey: -1 })
-        .lean(),
-      this.workers.find({ companyId: cid, active: true, $or: [{ siteId: sid }, { siteId: null }] }).lean(),
+      this.attendance.search(cid, { siteIds: [sid], fromKey: r.from, toKey: r.to }),
+      this.workers.availableTo(cid, sid),
       this.progress.search(cid, { siteIds: [sid], fromKey: r.from, toKey: r.to }),
-      this.tradeJobs.find({ companyId: cid, siteId: sid, createdAt: inRange }).sort({ createdAt: -1 }).lean(),
+      this.tradeJobs.onSites(cid, [sid], r.start, r.end),
       this.dir.companyTrades(cid),
       this.indents.onSite(cid, sid, r.start, r.end),
       this.siteOps.transfers
@@ -468,11 +463,8 @@ export class PortalServiceImpl implements PortalService {
     const { company, sites } = await this.dash.user(phone);
     const ids = sites.map((s) => s._id);
     const [att, jobs, trades] = await Promise.all([
-      this.attendance.find({ companyId: company._id, siteId: { $in: ids }, dateKey: { $gte: r.from, $lte: r.to } }).lean(),
-      this.tradeJobs
-        .find({ companyId: company._id, siteId: { $in: ids }, createdAt: { $gte: r.start, $lt: r.end } })
-        .sort({ createdAt: -1 })
-        .lean(),
+      this.attendance.search(company._id, { siteIds: ids, fromKey: r.from, toKey: r.to }),
+      this.tradeJobs.onSites(company._id, ids, r.start, r.end),
       this.dir.companyTrades(company._id),
     ]);
     const tradeOf = (id: unknown) => trades.find((t) => idStr(t._id) === idStr(id));
