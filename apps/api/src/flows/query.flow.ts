@@ -3,11 +3,12 @@ import { Types } from 'mongoose';
 import { CATEGORY_LABEL, ExpenseCategory, Interpretation, QueryPeriod } from '../common/types';
 import { fuzzyPick, inr, istDateKey, istDayRange, normName, titleCase } from '../common/util';
 import { DirectoryService, escapeRe } from '../core/directory.service';
-import { ReceiptStatus, Site } from '../schemas';
+import { Site } from '../schemas';
 import { itemsText } from '../common/util';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { LedgerEntryRepository, MaterialReceiptRepository, PayeeRepository, UpiPaymentRepository, UserRepository, TransferRepository } from '../repositories';
+import { MODE_LABEL, Line, NO_SITES, nameStartRe, tallyMaterials, materialSummary, paymentSummary } from './query.text';
 
 export const PERIOD_LABEL: Record<QueryPeriod, string> = {
   ALL: 'ab tak',
@@ -53,17 +54,6 @@ export function periodRange(p: QueryPeriod, now = new Date()): { from: Date | nu
 /** "kitna kharcha / expense hua": asks for spend, not for who was paid. */
 const SPEND_WORD = /\b(kharch|kharcha|kharche|kharchaa|expense|expenses|spend|spent|lagat)\b/i;
 
-const MODE_LABEL: Record<Line['mode'], string> = { CASH: 'Cash', UPI: 'UPI', IMPREST: 'Imprest', UNTAGGED: 'UPI' };
-
-interface Line {
-  at: Date;
-  amount: number;
-  mode: 'CASH' | 'UPI' | 'IMPREST' | 'UNTAGGED';
-  by: string;
-  what: string;
-  site?: string;
-}
-
 /**
  * Questions about money already recorded: "ab tak Ramu ko kitne bheje?".
  * Sums cash expenses and UPI payments whose payee / item names the person, plus imprest if
@@ -95,112 +85,67 @@ export class QueryFlow implements FlowHandler {
     const period = interp.query?.period ?? 'ALL';
     const { from, to } = periodRange(period);
     const companyId = turn.company._id;
-    const { groupSite, scopeSites, scope } = this.scopeOf(turn, interp);
-    if (!scopeSites.length) {
-      await turn.reply('Aapki koi site nahi hai, isliye hisaab nahi dikha sakte.');
-      return;
-    }
+    const { scopeSites, scope } = this.scopeOf(turn, interp);
+    if (!scopeSites.length) return turn.reply(NO_SITES);
     const siteIds = scopeSites.map((s) => s._id);
     const when$ = PERIOD_LABEL[period];
-    const wordRe = (raw?: string | null) => {
-      const w =
-        normName(raw ?? '')
-          .split(' ')
-          .filter((x) => x.length >= 3)[0] ?? normName(raw ?? '');
-      return w ? new RegExp(`(^|[^a-z])${escapeRe(w)}`, 'i') : null;
-    };
 
     // Dealer: prefer a known dealer's full name ("rakesh" → "Rakesh Traders").
     const asked = interp.query?.name?.trim() || null;
-    const dealers = asked ? await this.dir.companyDealers(companyId) : [];
-    const dealer = asked ? fuzzyPick(asked, dealers, (d) => [d.name]) : null;
+    const dealer = asked ? fuzzyPick(asked, await this.dir.companyDealers(companyId), (d) => [d.name]) : null;
     const dealerName = dealer?.name ?? asked;
-    const dealerRe = wordRe(dealerName);
-    const matRe = wordRe(interp.query?.material);
-
+    const dealerRe = nameStartRe(dealerName);
+    const matRe = nameStartRe(interp.query?.material);
     const rows = await this.receipts.search(companyId, {
       siteIds,
       from,
       to,
       ...(dealer || dealerRe ? { dealer: { id: dealer?._id, name: dealerRe ?? undefined } } : {}),
     });
+    const { tally, used } = tallyMaterials(rows, matRe);
 
-    // Per material + unit. With a material filter, only matching lines count.
-    const tally = new Map<string, { material: string; unit: string; qty: number; deliveries: number }>();
-    const used: typeof rows = [];
-    for (const r of rows) {
-      const items = r.items.filter((i) => !matRe || matRe.test(i.material ?? ''));
-      if (!items.length) continue;
-      used.push({ ...r, items });
-      for (const i of items) {
-        const material = titleCase(i.material ?? 'Maal');
-        const unit = (i.unit ?? '').toLowerCase();
-        const key = `${normName(material)}|${unit}`;
-        const t = tally.get(key) ?? { material, unit, qty: 0, deliveries: 0 };
-        t.qty += i.qty ?? 0;
-        t.deliveries += 1;
-        tally.set(key, t);
-      }
-    }
-
-    const who = dealerName ? `*${dealerName}* se` : '';
+    const who = dealerName ? `*${dealerName}* se ` : '';
     const what = interp.query?.material ? titleCase(interp.query.material) : 'maal';
     if (!used.length) {
       const spent = matRe ? await this.materialSpend(companyId, siteIds, matRe, from, to) : null;
-      if (spent?.sum) {
-        await turn.reply(
+      if (spent?.sum)
+        return turn.reply(
           `📦 ${when$} ${what}${scope}\nDelivery (challan) ka record nahi hai.\n💸 ${what} par kharcha (bills): *${inr(spent.sum)}* (${spent.n})`,
         );
-        return;
-      }
-      await turn.reply(
-        `🔎 ${who ? `${who} ` : ''}${when$} koi ${what} receive nahi hua${scope}.\nMaal aane par bhejein, jaise "200 bori cement aaya Rakesh Traders se".`,
-      );
-      return;
+      return turn.reply(`🔎 ${who}${when$} koi ${what} receive nahi hua${scope}.\nMaal aane par bhejein, jaise "200 bori cement aaya Rakesh Traders se".`);
     }
 
-    const STATUS: Record<ReceiptStatus, string> = {
-      VERIFIED: '✅ confirmed',
-      PENDING_DEALER: '⏳ dealer confirm baaki',
-      AWAITING_DEALER_PHONE: '⏳ dealer number baaki',
-      DISPUTED: '⚠️ disputed',
-    };
-    const count = (st: ReceiptStatus[]) => used.filter((r) => st.includes(r.status)).length;
-    const qty = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, ''));
-    const lines = [...tally.values()]
-      .sort((a, b) => b.deliveries - a.deliveries)
-      .map(
-        (t) =>
-          `• ${t.material}: *${t.qty ? `${qty(t.qty)}${t.unit ? ` ${t.unit}` : ''}` : 'qty nahi likhi'}* (${t.deliveries} ${t.deliveries === 1 ? 'delivery' : 'deliveries'})`,
-      );
-    const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
-    const recent = used.slice(0, 5).map((r) => `${day(r.createdAt)} · ${itemsText(r)}${dealerName ? '' : ` · ${r.dealerName}`} · ${STATUS[r.status]}`);
-    const status = `✅ ${count(['VERIFIED'])} confirmed · ⏳ ${count(['PENDING_DEALER', 'AWAITING_DEALER_PHONE'])} pending · ⚠️ ${count(['DISPUTED'])} disputed`;
+    const extra = await this.materialExtras(companyId, scopeSites, { dealerName, dealerRe, matRe, what, from, to });
+    await turn.reply(`📦 ${who}${when$} ${what}${scope}\n${materialSummary(tally, used, !!dealerName)}${extra}`);
+  }
 
-    // For a dealer, money paid to them too (cash entries naming them + their UPI payments).
-    let paid = '';
-    if (dealerRe) {
-      const upiPaymentIds = await this.payments.idsPaidTo(companyId, { name: dealerRe });
-      const money = await this.entries.search(companyId, { kind: 'EXPENSE', siteIds, naming: { re: dealerRe, upiPaymentIds } });
+  /**
+   * What goes under a material answer: for a dealer, money paid to them (cash entries naming
+   * them + their UPI); for a material, money spent on it (bills); for one site, transfers.
+   */
+  private async materialExtras(
+    companyId: Types.ObjectId,
+    scopeSites: Pick<Site, '_id' | 'companyId'>[],
+    q: { dealerName: string | null; dealerRe: RegExp | null; matRe: RegExp | null; what: string; from: Date | null; to: Date | null },
+  ) {
+    const siteIds = scopeSites.map((s) => s._id);
+    let out = '';
+    if (q.dealerRe) {
+      const upiPaymentIds = await this.payments.idsPaidTo(companyId, { name: q.dealerRe });
+      const money = await this.entries.search(companyId, { kind: 'EXPENSE', siteIds, naming: { re: q.dealerRe, upiPaymentIds } });
       const sum = money.reduce((a, b) => a + b.amount, 0);
-      paid = `\n\n💸 ${dealerName} ko payment ab tak: ${sum ? `*${inr(sum)}*` : 'koi record nahi'}`;
+      out = `\n\n💸 ${q.dealerName} ko payment ab tak: ${sum ? `*${inr(sum)}*` : 'koi record nahi'}`;
     }
-
     // "cement kitna laga": money spent on that material too (parchi/UPI entries naming it).
-    if (matRe && !dealerRe) {
-      const spent = await this.materialSpend(companyId, siteIds, matRe, from, to);
-      if (spent.sum) paid = `\n\n💸 ${what} par kharcha (bills): *${inr(spent.sum)}* (${spent.n})`;
+    if (q.matRe && !q.dealerRe) {
+      const spent = await this.materialSpend(companyId, siteIds, q.matRe, q.from, q.to);
+      if (spent.sum) out = `\n\n💸 ${q.what} par kharcha (bills): *${inr(spent.sum)}* (${spent.n})`;
     }
-
-    // One site: material moved in/out by inter-site transfers too.
-    if (scopeSites.length === 1 && !dealerRe) {
-      const moved = await this.netFor(scopeSites[0], matRe);
-      if (moved.length) paid += `\n\n🚚 Transfers:\n${moved.slice(0, 5).join('\n')}`;
+    if (scopeSites.length === 1 && !q.dealerRe) {
+      const moved = await this.netFor(scopeSites[0], q.matRe);
+      if (moved.length) out += `\n\n🚚 Transfers:\n${moved.slice(0, 5).join('\n')}`;
     }
-
-    await turn.reply(
-      `📦 ${who ? `${who} ` : ''}${when$} ${what}${scope}\n${lines.join('\n')}\n${status}\n\n_Recent:_\n${recent.join('\n')}${used.length > 5 ? `\n…aur ${used.length - 5}` : ''}${paid}`,
-    );
+    return out;
   }
 
   async payeeTotal(turn: Turn, interp: Interpretation) {
@@ -209,29 +154,35 @@ export class QueryFlow implements FlowHandler {
     if (!asked && (interp.query?.category || interp.query?.item || SPEND_WORD.test(turn.msg.text ?? ''))) return this.expenseTotal(turn, interp);
     if (!asked) return this.everyone(turn, interp.query?.period ?? 'ALL', interp);
     const period = interp.query?.period ?? 'ALL';
-    const { from, to } = periodRange(period);
-    const companyId = turn.company._id;
-
     const { groupSite, scopeSites, scope } = this.scopeOf(turn, interp);
-    if (!scopeSites.length) {
-      await turn.reply('Aapki koi site nahi hai, isliye hisaab nahi dikha sakte.');
-      return;
-    }
-    const siteIds = scopeSites.map((s) => s._id);
-    const siteName = (id: any) => scopeSites.find((s) => String(s._id) === String(id))?.name;
-
+    if (!scopeSites.length) return turn.reply(NO_SITES);
     // Match on any word of the name, at a word start ("Ramu" ↔ "RAMU KUMAR", "Ramu hafta").
-    const first =
-      normName(asked)
-        .split(' ')
-        .filter((w) => w.length >= 3)[0] ?? normName(asked);
-    if (!first) {
-      await turn.reply('Naam samajh nahi aaya. Jaise: "ab tak Ramu ko kitne diye?"');
-      return;
-    }
-    const re = new RegExp(`(^|[^a-z])${escapeRe(first)}`, 'i');
+    const re = nameStartRe(asked);
+    if (!re) return turn.reply('Naam samajh nahi aaya. Jaise: "ab tak Ramu ko kitne diye?"');
 
-    // Payees the owner labelled with this name ("Ramu mistri") count too.
+    const { lines, engineer } = await this.paymentsTo(turn.company._id, asked, re, scopeSites, periodRange(period), !groupSite);
+    const who = engineer?.name ?? asked;
+    const when$ = PERIOD_LABEL[period];
+    if (!lines.length) return turn.reply(`🔎 ${who} ke naam se ${when$} koi payment nahi mila${scope}.\nEntry mein naam likhein, jaise "Ramu ko 2000 diye".`);
+    const total = lines.reduce((a, b) => a + b.amount, 0);
+    await turn.reply(`💸 *${who}* ko ${when$}: *${inr(total)}*${scope}\n${paymentSummary(lines)}`);
+  }
+
+  /**
+   * Every payment to a name: expenses naming them (one line per ledger group), payees the
+   * owner labelled with the name, imprest if they are an engineer, and, outside a site group,
+   * UPI screenshots not yet tagged to a site.
+   */
+  private async paymentsTo(
+    companyId: Types.ObjectId,
+    asked: string,
+    re: RegExp,
+    scopeSites: Pick<Site, '_id' | 'name'>[],
+    { from, to }: { from: Date | null; to: Date | null },
+    withUntagged: boolean,
+  ) {
+    const siteIds = scopeSites.map((s) => s._id);
+    const siteName = (id: unknown) => scopeSites.find((s) => String(s._id) === String(id))?.name;
     const payeeIds = await this.payees.idsNamed(companyId, re);
     const upiIdsForPayees = await this.payments.idsPaidTo(companyId, { payeeIds });
     const expenseRows = await this.entries.search(companyId, {
@@ -242,35 +193,28 @@ export class QueryFlow implements FlowHandler {
       to,
       naming: { re, upiPaymentIds: upiIdsForPayees },
     });
-
-    // An engineer with this name: cash handed over as imprest.
     const engineers = await this.dir.companySupervisors(companyId);
-    const engineer = fuzzyPick(asked, engineers, (e) => [e.name]);
-    const engineerHit = engineer && re.test(engineer.name) ? engineer : null;
-    const imprestRows = engineerHit ? await this.entries.search(companyId, { kind: 'IMPREST', holderId: engineerHit._id, siteIds, from, to }) : [];
-
-    // UPI screenshots not yet tagged to a site: no site, so only outside a site group.
-    const untagged = groupSite ? [] : await this.payments.pendingPaidTo(companyId, re, payeeIds, from, to);
-
+    const match = fuzzyPick(asked, engineers, (e) => [e.name]);
+    const engineer = match && re.test(match.name) ? match : null;
+    const imprestRows = engineer ? await this.entries.search(companyId, { kind: 'IMPREST', holderId: engineer._id, siteIds, from, to }) : [];
+    const untagged = withUntagged ? await this.payments.pendingPaidTo(companyId, re, payeeIds, from, to) : [];
     const people = await this.userRepo.ofCompany(companyId);
-    const nameOf = (id: any) => people.find((u) => String(u._id) === String(id))?.name ?? '—';
+    const nameOf = (id: unknown) => people.find((u) => String(u._id) === String(id))?.name ?? '—';
 
     // One line per ledger group (a voice note with two items is one payment).
     const byGroup = new Map<string, Line>();
     for (const e of expenseRows) {
       const g = byGroup.get(e.groupId);
-      if (g) {
-        g.amount += e.amount;
-        continue;
-      }
-      byGroup.set(e.groupId, {
-        at: e.occurredAt,
-        amount: e.amount,
-        mode: e.mode,
-        by: nameOf(e.holderId ?? e.createdBy),
-        what: CATEGORY_LABEL[e.category as ExpenseCategory] ?? e.item ?? '',
-        site: siteName(e.siteId),
-      });
+      if (g) g.amount += e.amount;
+      else
+        byGroup.set(e.groupId, {
+          at: e.occurredAt,
+          amount: e.amount,
+          mode: e.mode,
+          by: nameOf(e.holderId ?? e.createdBy),
+          what: CATEGORY_LABEL[e.category as ExpenseCategory] ?? e.item ?? '',
+          site: siteName(e.siteId),
+        });
     }
     const lines: Line[] = [
       ...byGroup.values(),
@@ -284,28 +228,7 @@ export class QueryFlow implements FlowHandler {
       })),
       ...untagged.map((p) => ({ at: p.paidAt, amount: p.amount, mode: 'UNTAGGED' as const, by: nameOf(p.submittedBy), what: 'UPI (site tag baaki)' })),
     ].sort((a, b) => b.at.getTime() - a.at.getTime());
-
-    const who = engineerHit?.name ?? asked;
-    const when$ = PERIOD_LABEL[period];
-    if (!lines.length) {
-      await turn.reply(`🔎 ${who} ke naam se ${when$} koi payment nahi mila${scope}.\nEntry mein naam likhein, jaise "Ramu ko 2000 diye".`);
-      return;
-    }
-
-    const sum = (m: Line['mode']) => lines.filter((l) => l.mode === m).reduce((a, b) => a + b.amount, 0);
-    const count = (m: Line['mode']) => lines.filter((l) => l.mode === m).length;
-    const total = lines.reduce((a, b) => a + b.amount, 0);
-    const parts: string[] = [];
-    if (count('CASH')) parts.push(`• Cash: ${inr(sum('CASH'))} (${count('CASH')})`);
-    if (count('UPI')) parts.push(`• UPI: ${inr(sum('UPI'))} (${count('UPI')})`);
-    if (count('IMPREST')) parts.push(`• Site cash (imprest): ${inr(sum('IMPREST'))} (${count('IMPREST')})`);
-    if (count('UNTAGGED')) parts.push(`• UPI, site tag baaki: ${inr(sum('UNTAGGED'))} (${count('UNTAGGED')})`);
-
-    const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
-    const recent = lines.slice(0, 5).map((l) => `${day(l.at)} · ${inr(l.amount)} · ${MODE_LABEL[l.mode]} · ${l.by}${l.what ? ` · ${l.what}` : ''}`);
-    const more = lines.length > 5 ? `\n…aur ${lines.length - 5} entries` : '';
-
-    await turn.reply(`💸 *${who}* ko ${when$}: *${inr(total)}*${scope}\n${parts.join('\n')}\n\n_Recent:_\n${recent.join('\n')}${more}`);
+    return { lines, engineer };
   }
 
   /**

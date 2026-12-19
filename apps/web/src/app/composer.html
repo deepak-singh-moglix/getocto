@@ -1,0 +1,74 @@
+@if (draft(); as d) {
+  <div class="draft">
+    <div class="draft-head">
+      <b>{{ d.kind === 'image' ? 'Send photo' : 'Send voice note' }}</b>
+      <button class="x" (click)="discard()">✕</button>
+    </div>
+    @if (d.kind === 'image') {
+      <img [src]="d.url" alt="preview" />
+      <input [(ngModel)]="d.caption" placeholder="Add a caption… (needed when the AI can't read photos)" (keydown.enter)="sendDraft()" />
+      <label class="chk"><input type="checkbox" [(ngModel)]="d.forwarded" /> Forwarded from a site group</label>
+    } @else {
+      <audio [src]="d.url" controls></audio>
+      <label class="lbl">Transcript hint ({{ d.seconds?.toFixed(1) }}s) — used when the AI can't hear audio</label>
+      <textarea [(ngModel)]="d.transcript" rows="2" placeholder="Type what you said, if the browser didn't catch it"></textarea>
+    }
+    <button class="send-draft" (click)="sendDraft()" [disabled]="busy()">Send ➤</button>
+  </div>
+}
+
+@if (contactForm()) {
+  <div class="draft">
+    <div class="draft-head">
+      <b>📇 Share contact card</b>
+      <button class="x" (click)="contactForm.set(false)">✕</button>
+    </div>
+    <input [(ngModel)]="cName" placeholder="Name (e.g. Raju Plumber)" />
+    <input [(ngModel)]="cPhone" placeholder="Mobile number" inputmode="tel" (keydown.enter)="sendContact()" />
+    <button class="send-draft" (click)="sendContact()" [disabled]="busy() || !contactOk()">Send contact ➤</button>
+  </div>
+}
+
+@if (quick().length && !draft()) {
+  <div class="quick">
+    @for (q of quick(); track q) {
+      <button (click)="text = q">{{ q }}</button>
+    }
+  </div>
+}
+
+<div class="bar">
+  <div class="attach-wrap">
+    <button class="icon" title="Attach" (click)="menu.set(!menu())">📎</button>
+    @if (menu()) {
+      <div class="menu">
+        <label>🖼️ Photo from device<input type="file" accept="image/*" (change)="pickFile($event)" hidden /></label>
+        <button (click)="sample('upi')">🧾 Sample UPI screenshot</button>
+        <button (click)="sample('upi2')">🧾 Sample UPI (repeat payee)</button>
+        <button (click)="sample('parchi')">📄 Sample kachchi parchi</button>
+        <button (click)="sample('challan')">🚚 Sample challan</button>
+        <button (click)="sample('site')">🏗️ Sample site photo</button>
+        <button (click)="openContact()">📇 Share contact</button>
+      </div>
+    }
+  </div>
+
+  @if (recording()) {
+    <div class="rec">
+      <span class="dot"></span> Recording {{ recSeconds() }}s
+      <span class="live">{{ liveTranscript() }}</span>
+    </div>
+    <button class="icon" title="Cancel" (click)="cancelRec()">✕</button>
+    <button class="send" title="Stop" (click)="stopRec()">■</button>
+  } @else {
+    <input class="text" [(ngModel)]="text" placeholder="Type a message (Hinglish works)" (keydown.enter)="sendText()" />
+    @if (text.trim()) {
+      <button class="send" (click)="sendText()" [disabled]="busy()">➤</button>
+    } @else {
+      <button class="send" title="Record a voice note" (click)="startRec()">🎤</button>
+    }
+  }
+</div>
+@if (error()) {
+  <div class="error">{{ error() }}</div>
+}

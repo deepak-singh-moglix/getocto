@@ -15,7 +15,8 @@
     "build": "npm run build -w @octo/web && npm run build -w @octo/api",
     "start": "npm run start:prod -w @octo/api",
     "test:e2e": "npm run test:e2e -w @octo/api",
-    "test": "npm test -w @octo/api",
+    "test": "node scripts/size-check.mjs && npm test -w @octo/api",
+    "size:update": "node scripts/size-check.mjs --update",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

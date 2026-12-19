@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
-import PDFDocument from 'pdfkit';
+import { PDF_AMBER, PDF_MUTED, PDF_RED, PdfReport, pdfText } from '../common/pdf';
 import { CATEGORY_LABEL, ExpenseCategory } from '../common/types';
 import { inr, isGreeting, istDateKey, istDateLabel, istDayRange, istTime, maskUtr, round2 } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
@@ -147,139 +147,76 @@ export function statusLabel(s: string) {
   return s === 'VERIFIED' ? '✅ Confirmed' : s === 'DISPUTED' ? '⚠️ Disputed' : '⏳ Pending';
 }
 
+/** The owner's daily summary as a one-file PDF. */
 function renderPdf(s: DailySummary): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 36, info: { Title: `OCTO Malik Summary ${s.dateKey}` } });
-    const chunks: Buffer[] = [];
-    doc.on('data', (c) => chunks.push(c));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-
-    const W = doc.page.width - 72;
-    const ink = '#1f2a37';
-    const muted = '#6b7280';
-    const brand = '#0f766e';
-
-    // Header band
-    doc.rect(0, 0, doc.page.width, 70).fill(brand);
-    doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(20).text('OCTO', 36, 22);
-    doc.font('Helvetica').fontSize(10).text('Malik Summary', 36, 46);
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(13)
-      .text(s.companyName, 200, 22, { width: W - 164, align: 'right' });
-    doc
-      .font('Helvetica')
-      .fontSize(10)
-      .text(`${s.dateLabel}  ·  generated ${istTime(s.generatedAt)}`, 200, 42, { width: W - 164, align: 'right' });
-
-    // KPI row
-    let y = 86;
-    const kpis = [
+  const pdf = new PdfReport(`OCTO Malik Summary ${s.dateKey}`);
+  pdf.banner({ title: 'OCTO', sub: 'Malik Summary' }, { title: s.companyName, sub: `${s.dateLabel}  ·  generated ${istTime(s.generatedAt)}` }, 70);
+  const m = s.materialCounts;
+  pdf.kpis(
+    [
       ['Total spend', inr(s.totals.all)],
       ['Cash', inr(s.totals.cash)],
       ['UPI', inr(s.totals.upi)],
-      ['Material', `${s.materialCounts.VERIFIED} ok · ${s.materialCounts.PENDING} pend · ${s.materialCounts.DISPUTED} disp`],
-    ];
-    const kw = W / kpis.length;
-    kpis.forEach(([k, v], i) => {
-      const x = 36 + i * kw;
-      doc.roundedRect(x + 2, y, kw - 4, 44, 4).fill('#f1f5f9');
-      doc
-        .fillColor(muted)
-        .font('Helvetica')
-        .fontSize(8)
-        .text(k.toUpperCase(), x + 10, y + 8, { width: kw - 20 });
-      doc
-        .fillColor(ink)
-        .font('Helvetica-Bold')
-        .fontSize(i === 3 ? 9 : 13)
-        .text(v, x + 10, y + 21, { width: kw - 20 });
-    });
-    y += 58;
-
-    const heading = (t: string) => {
-      doc.fillColor(brand).font('Helvetica-Bold').fontSize(11).text(t, 36, y);
-      y = doc.y + 2;
-      doc
-        .moveTo(36, y)
-        .lineTo(36 + W, y)
-        .lineWidth(0.5)
-        .strokeColor('#cbd5e1')
-        .stroke();
-      y += 5;
-    };
-    const line = (t: string, opts: { color?: string; bold?: boolean; indent?: number; size?: number } = {}) => {
-      if (y > doc.page.height - 60) return;
-      doc
-        .fillColor(opts.color ?? ink)
-        .font(opts.bold ? 'Helvetica-Bold' : 'Helvetica')
-        .fontSize(opts.size ?? 9);
-      doc.text(t, 36 + (opts.indent ?? 0), y, { width: W - (opts.indent ?? 0) });
-      y = doc.y + 2;
-    };
-
-    heading('1. Site-wise spend & imprest');
-    for (const site of s.sites) {
-      line(`${site.name}   —   ${inr(site.cash + site.upi)}  (Cash ${inr(site.cash)}, UPI ${inr(site.upi)})`, { bold: true });
-      if (site.byCategory.length)
-        line(site.byCategory.map((c) => `${CATEGORY_LABEL[c.category as ExpenseCategory] ?? c.category}: ${inr(c.amount)}`).join('    '), {
-          indent: 10,
-          color: muted,
-        });
-      for (const w of site.wallets)
-        line(`Engineer ${w.engineer}: given today ${inr(w.givenToday)}, spent today ${inr(w.spentToday)}, cash in hand ${inr(w.balance)}`, { indent: 10 });
-      y += 3;
-    }
-
-    heading('2. Material received');
-    const mats = s.sites.flatMap((x) => x.materials.map((m) => ({ ...m, site: x.name })));
-    const paid = s.sites.flatMap((x) => x.materialPaid.map((m) => ({ ...m, site: x.name })));
-    if (!mats.length && !paid.length) line('No deliveries logged today.', { color: muted });
-    for (const m of mats) {
-      const st = m.status === 'VERIFIED' ? 'CONFIRMED' : m.status === 'DISPUTED' ? 'DISPUTED' : 'PENDING';
-      line(`[${st}]  ${m.site}: ${m.text} — ${m.dealer} (${m.at})`, { color: m.status === 'DISPUTED' ? '#b91c1c' : ink });
-    }
-    for (const m of paid)
-      line(`[PAID, NO DELIVERY ENTRY]  ${m.site}: ${pdfSafe(m.item)} ${inr(m.amount)}${m.to ? ` to ${pdfSafe(m.to)}` : ''}`, { color: '#b45309' });
-    y += 3;
-
-    heading('3. Work progress & labour');
-    for (const site of s.sites) {
-      const p = site.progress;
-      if (!p) {
-        line(`${site.name}: no update received`, { color: muted });
-        continue;
-      }
-      line(`${site.name}: ${pdfSafe(p.work.join('; ')) || 'No written update (photos only)'}`, { bold: true });
-      line(`Labour: ${pdfSafe(p.labour) || '—'}   ·   Photos: ${p.photos}`, { indent: 10, color: muted });
-    }
-    y += 3;
-
-    heading('4. UPI payments waiting for your tag');
-    if (!s.pendingUpi.length) line('None — all payments tagged.', { color: muted });
-    for (const p of s.pendingUpi.slice(0, 10)) line(`${inr(p.amount)} to ${p.payee}  (UTR ${p.utr}, ${p.at})`);
-    if (s.pendingUpi.length > 10) line(`+${s.pendingUpi.length - 10} more`, { color: muted });
-
-    if (s.alerts.length) {
-      y += 3;
-      heading('Private alerts');
-      for (const a of s.alerts.slice(0, 5)) line(a.replace(/[^\x20-\x7E]/g, '').trim(), { color: '#b45309' });
-    }
-
-    doc
-      .fillColor(muted)
-      .font('Helvetica')
-      .fontSize(8)
-      .text('Prepared with OCTO  ·  WhatsApp-first site ledger', 36, doc.page.height - 40, { width: W, align: 'center' });
-    doc.end();
-  });
+      ['Material', `${m.VERIFIED} ok · ${m.PENDING} pend · ${m.DISPUTED} disp`],
+    ],
+    { height: 44, valueSize: 11 },
+  );
+  spendSection(pdf, s);
+  materialSection(pdf, s);
+  progressSection(pdf, s);
+  upiSection(pdf, s);
+  return pdf.finish(() => 'Prepared with OCTO  ·  WhatsApp-first site ledger');
 }
 
-/** The PDF's built-in font has no "—" or "₹"-style glyphs beyond Latin-1; keep text readable. */
-function pdfSafe(t: string): string {
-  return (t ?? '')
-    .replace(/[—–]/g, '-')
-    .replace(/[^\x20-\xFF]/g, '')
-    .trim();
+function spendSection(pdf: PdfReport, s: DailySummary) {
+  pdf.heading('1. Site-wise spend & imprest');
+  for (const site of s.sites) {
+    pdf.line(`${site.name}   —   ${inr(site.cash + site.upi)}  (Cash ${inr(site.cash)}, UPI ${inr(site.upi)})`, { bold: true });
+    if (site.byCategory.length)
+      pdf.line(site.byCategory.map((c) => `${CATEGORY_LABEL[c.category as ExpenseCategory] ?? c.category}: ${inr(c.amount)}`).join('    '), {
+        indent: 10,
+        color: PDF_MUTED,
+      });
+    for (const w of site.wallets)
+      pdf.line(`Engineer ${w.engineer}: given today ${inr(w.givenToday)}, spent today ${inr(w.spentToday)}, cash in hand ${inr(w.balance)}`, { indent: 10 });
+    pdf.space(3);
+  }
+}
+
+function materialSection(pdf: PdfReport, s: DailySummary) {
+  pdf.heading('2. Material received');
+  const mats = s.sites.flatMap((x) => x.materials.map((m) => ({ ...m, site: x.name })));
+  const paid = s.sites.flatMap((x) => x.materialPaid.map((m) => ({ ...m, site: x.name })));
+  if (!mats.length && !paid.length) pdf.line('No deliveries logged today.', { color: PDF_MUTED });
+  for (const m of mats) {
+    const st = m.status === 'VERIFIED' ? 'CONFIRMED' : m.status === 'DISPUTED' ? 'DISPUTED' : 'PENDING';
+    pdf.line(`[${st}]  ${m.site}: ${m.text} — ${m.dealer} (${m.at})`, { color: m.status === 'DISPUTED' ? PDF_RED : undefined });
+  }
+  for (const m of paid) pdf.line(`[PAID, NO DELIVERY ENTRY]  ${m.site}: ${m.item} ${inr(m.amount)}${m.to ? ` to ${m.to}` : ''}`, { color: PDF_AMBER });
+  pdf.space(3);
+}
+
+function progressSection(pdf: PdfReport, s: DailySummary) {
+  pdf.heading('3. Work progress & labour');
+  for (const site of s.sites) {
+    const p = site.progress;
+    if (!p) {
+      pdf.line(`${site.name}: no update received`, { color: PDF_MUTED });
+      continue;
+    }
+    pdf.line(`${site.name}: ${pdfText(p.work.join('; ')) || 'No written update (photos only)'}`, { bold: true });
+    pdf.line(`Labour: ${pdfText(p.labour) || '—'}   ·   Photos: ${p.photos}`, { indent: 10, color: PDF_MUTED });
+  }
+  pdf.space(3);
+}
+
+function upiSection(pdf: PdfReport, s: DailySummary) {
+  pdf.heading('4. UPI payments waiting for your tag');
+  if (!s.pendingUpi.length) pdf.line('None — all payments tagged.', { color: PDF_MUTED });
+  for (const p of s.pendingUpi.slice(0, 10)) pdf.line(`${inr(p.amount)} to ${p.payee}  (UTR ${p.utr}, ${p.at})`);
+  if (s.pendingUpi.length > 10) pdf.line(`+${s.pendingUpi.length - 10} more`, { color: PDF_MUTED });
+  if (!s.alerts.length) return;
+  pdf.space(3);
+  pdf.heading('Private alerts');
+  for (const a of s.alerts.slice(0, 5)) pdf.line(a, { color: PDF_AMBER });
 }

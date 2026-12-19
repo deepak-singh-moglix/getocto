@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import PDFDocument from 'pdfkit';
 import sharp from 'sharp';
 import { CATEGORY_LABEL, ExpenseCategory, Interpretation } from '../common/types';
 import { inr, istDateKey, itemsText } from '../common/util';
+import { PDF_MUTED, PdfReport } from '../common/pdf';
 import { MediaService } from '../core/media.service';
 import { Company, Site } from '../schemas';
 import { SiteResolver } from './site.resolver';
@@ -169,139 +169,51 @@ export class RaBillFlow implements FlowHandler {
 
 /** Plain ASCII for the PDF's built-in fonts (no ₹ glyph in Helvetica). */
 const rs = (n: number) => `Rs ${Math.round(n).toLocaleString('en-IN')}`;
-const ascii = (s: string) =>
-  s
-    .replace(/[^\x20-\x7E]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+const fmt = (x: Date) => x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
+/** The client-ready RA bill: claim boxes, work done, cost, verified material, photos. */
 function render(d: RaData): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 36, bufferPages: true, info: { Title: `RA Bill ${d.number} - ${d.site}` } });
-    const chunks: Buffer[] = [];
-    doc.on('data', (c) => chunks.push(c));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-    const W = doc.page.width - 72;
-    const ink = '#1f2a37';
-    const muted = '#6b7280';
-    const brand = '#0f766e';
-    const fmt = (x: Date) => x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
-
-    doc.rect(0, 0, doc.page.width, 78).fill(brand);
-    doc
-      .fillColor('#fff')
-      .font('Helvetica-Bold')
-      .fontSize(18)
-      .text(ascii(d.company), 36, 20, { width: W * 0.6 });
-    doc.font('Helvetica').fontSize(10).text('Running Account (RA) Bill', 36, 46);
-    doc.font('Helvetica-Bold').fontSize(14).text(`RA-${d.number}`, 36, 20, { width: W, align: 'right' });
-    doc
-      .font('Helvetica')
-      .fontSize(10)
-      .text(`${ascii(d.site)}  |  ${fmt(d.from)} - ${fmt(d.to)}`, 36, 42, { width: W, align: 'right' });
-
-    let y = 96;
-    const heading = (t: string) => {
-      if (y > doc.page.height - 120) {
-        doc.addPage();
-        y = 40;
-      }
-      doc.fillColor(brand).font('Helvetica-Bold').fontSize(11).text(t, 36, y);
-      y = doc.y + 2;
-      doc
-        .moveTo(36, y)
-        .lineTo(36 + W, y)
-        .lineWidth(0.5)
-        .strokeColor('#cbd5e1')
-        .stroke();
-      y += 6;
-    };
-    const line = (t: string, o: { bold?: boolean; color?: string; indent?: number } = {}) => {
-      if (y > doc.page.height - 60) {
-        doc.addPage();
-        y = 40;
-      }
-      doc
-        .fillColor(o.color ?? ink)
-        .font(o.bold ? 'Helvetica-Bold' : 'Helvetica')
-        .fontSize(9.5)
-        .text(ascii(t), 36 + (o.indent ?? 0), y, { width: W - (o.indent ?? 0) });
-      y = doc.y + 2;
-    };
-
-    // Claim summary
-    const boxes: [string, string][] = [
+  const pdf = new PdfReport(`RA Bill ${d.number} - ${d.site}`);
+  pdf.banner({ title: d.company, sub: 'Running Account (RA) Bill' }, { title: `RA-${d.number}`, sub: `${d.site}  |  ${fmt(d.from)} - ${fmt(d.to)}` }, 78);
+  pdf.kpis(
+    [
       ['Previous claim', rs(d.previousClaim)],
       ['This claim', rs(d.currentClaim)],
       ['Cumulative', rs(d.previousClaim + d.currentClaim)],
-    ];
-    const bw = W / 3;
-    boxes.forEach(([k, v], i) => {
-      const x = 36 + i * bw;
-      doc.roundedRect(x + 2, y, bw - 4, 48, 4).fill(i === 1 ? '#ecfdf5' : '#f1f5f9');
-      doc
-        .fillColor(muted)
-        .font('Helvetica')
-        .fontSize(8)
-        .text(k.toUpperCase(), x + 12, y + 9);
-      doc
-        .fillColor(ink)
-        .font('Helvetica-Bold')
-        .fontSize(14)
-        .text(v, x + 12, y + 23);
-    });
-    y += 60;
-    if (d.claimBasis === 'cost')
-      line('This claim is based on the cost recorded at site for the period (labour, material, equipment and other heads).', { color: muted });
-    y += 4;
+    ],
+    { height: 48, valueSize: 14, highlight: 1 },
+  );
+  if (d.claimBasis === 'cost')
+    pdf.line('This claim is based on the cost recorded at site for the period (labour, material, equipment and other heads).', { color: PDF_MUTED });
+  pdf.space(4);
 
-    heading('1. Work done (milestones)');
-    if (!d.work.length) line('No progress updates recorded in this period.', { color: muted });
-    for (const w of d.work) {
-      line(`${w.date}: ${w.items.join('; ') || '-'}`, { bold: true });
-      if (w.labour) line(`Labour: ${w.labour}`, { indent: 12, color: muted });
-    }
-    y += 4;
+  pdf.heading('1. Work done (milestones)');
+  if (!d.work.length) pdf.line('No progress updates recorded in this period.', { color: PDF_MUTED });
+  for (const w of d.work) {
+    pdf.line(`${w.date}: ${w.items.join('; ') || '-'}`, { bold: true });
+    if (w.labour) pdf.line(`Labour: ${w.labour}`, { indent: 12, color: PDF_MUTED });
+  }
+  pdf.space(4);
 
-    heading('2. Cost summary for the period');
-    for (const s of d.spend) line(`${s.category.padEnd(24, ' ')} ${rs(s.amount)}`);
-    line(`Total: ${rs(d.spendTotal)}${d.manDays ? `   |   Labour man-days: ${d.manDays}` : ''}`, { bold: true });
-    y += 4;
+  pdf.heading('2. Cost summary for the period');
+  pdf.table(
+    [
+      { h: 'Head', w: 0.7 },
+      { h: 'Amount', w: 0.3, right: true },
+    ],
+    [...d.spend.map((x) => [x.category, rs(x.amount)]), ['Total', rs(d.spendTotal)]],
+  );
+  if (d.manDays) pdf.line(`Labour man-days: ${d.manDays}`, { color: PDF_MUTED });
+  pdf.space(4);
 
-    heading('3. Material received (dealer-verified)');
-    if (!d.materials.length) line('No verified deliveries in this period.', { color: muted });
-    for (const m of d.materials) line(`${m.date}: ${m.text} - ${m.dealer}`);
-    y += 4;
+  pdf.heading('3. Material received (dealer-verified)');
+  if (!d.materials.length) pdf.line('No verified deliveries in this period.', { color: PDF_MUTED });
+  for (const m of d.materials) pdf.line(`${m.date}: ${m.text} - ${m.dealer}`);
+  pdf.space(4);
 
-    if (d.photos.length) {
-      heading('4. Site photos');
-      const pw = (W - 12) / 2;
-      const ph = pw * 0.66;
-      d.photos.forEach((p, i) => {
-        const col = i % 2;
-        if (col === 0 && y + ph > doc.page.height - 50) {
-          doc.addPage();
-          y = 40;
-        }
-        try {
-          doc.image(p, 36 + col * (pw + 12), y, { fit: [pw, ph], align: 'center', valign: 'center' });
-        } catch {
-          /* unreadable image */
-        }
-        if (col === 1 || i === d.photos.length - 1) y += ph + 10;
-      });
-    }
-
-    const range = doc.bufferedPageRange();
-    for (let i = range.start; i < range.start + range.count; i++) {
-      doc.switchToPage(i);
-      doc
-        .fillColor(muted)
-        .font('Helvetica')
-        .fontSize(8)
-        .text('Prepared with OCTO  |  WhatsApp-first site ledger', 36, doc.page.height - 34, { width: W, align: 'center', lineBreak: false });
-    }
-    doc.end();
-  });
+  if (d.photos.length) {
+    pdf.heading('4. Site photos');
+    pdf.photos(d.photos);
+  }
+  return pdf.finish(() => 'Prepared with OCTO  |  WhatsApp-first site ledger');
 }

@@ -1,7 +1,8 @@
+import { isGroupEntry } from './group-chatter';
 import { Injectable, Logger } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { AiService } from '../ai/ai.service';
-import { bareContact } from '../ai/heuristic.engine';
+import { bareContact } from '../ai/heuristic.parse';
 import { InboundMessage, OutboundMessage } from '../channels/channel.types';
 import { Intent, Interpretation } from '../common/types';
 import { istDateKey } from '../common/util';
@@ -262,14 +263,9 @@ export class RouterServiceImpl implements RouterService {
     await this.logs.update(log._id, { 'meta.interpretation': interp });
     this.events.emit({ type: 'message', message: { ...log, status: 'read', meta: { ...(log.meta ?? {}), interpretation: interp } } });
 
+    // Plain chatter: stay quiet unless it is an entry (group-chatter.ts).
     const isImage = !!media?.mimeType.startsWith('image/');
-    if (!mentioned) {
-      // Plain chatter: stay quiet unless it is an entry. Unreadable photos are left alone.
-      if (!GROUP_ENTRY_INTENTS.includes(interp.intent) && !(interp.intent === 'PAYEE_TOTAL' && interp.query?.name)) return;
-      if (isImage && interp.intent === 'UNKNOWN') return;
-      if (interp.intent === 'EXPENSE' && !isImage && !this.looksLikeMoney(turn.msg.text ?? '', interp)) return;
-      if (interp.intent === 'PROGRESS_UPDATE' && !isImage && !this.looksLikeProgress(turn.msg.text ?? '', interp)) return;
-    }
+    if (!mentioned && !isGroupEntry(interp, turn.msg.text ?? '', isImage, GROUP_ENTRY_INTENTS)) return;
     if (interp.intent === 'HELP') return this.admin.groupHelp(turn);
     if (PRIVATE_INTENTS.includes(interp.intent)) {
       const priv: Turn = { ...turn, group: null, sites: turn.sites, reply: turn.replyPrivate! };
@@ -280,25 +276,6 @@ export class RouterServiceImpl implements RouterService {
       return turn.reply(`🔒 ${turn.user.name} ji, jawab aapki personal chat mein bhej diya.`);
     }
     return this.route(turn, interp);
-  }
-
-  /** Group chatter guard: "kal 100 log aayenge" is not a ₹100 expense. */
-  private looksLikeMoney(text: string, interp: Interpretation) {
-    const t = text.toLowerCase();
-    const known = interp.expense?.items.some((i) => i.category !== 'OTHER');
-    return (
-      !!known ||
-      /₹|\brs\.?\b|rupa?y|rupees?|\/-|\b\d+\s*(k|hazar|hazaar)\b|\b(diye|diya|dia|bheje|bheja|paid|kharch|kharcha|bill|payment)\b|\d+\s*(ka|ki|ke)\b/.test(t)
-    );
-  }
-
-  /** Group chatter guard: "kal slab casting hai" is a plan, not work done. */
-  private looksLikeProgress(text: string, interp: Interpretation) {
-    const p = interp.progress;
-    if (p?.mistriCount || p?.beldarCount || p?.otherLabourCount) return true;
-    return /\b(complete|completed|ho gaya|ho gayi|ho gaye|hogaya|hogyi|ho gya|ho gyi|hua|hui|hue|done|finish|finished|khatam|poora|pura|lag gaya|lag gayi|ban gaya|ban gayi|dal gaya|dal gayi)\b/i.test(
-      text,
-    );
   }
 
   private async dispatch(msg: InboundMessage, log: MessageLog, media: Media | null, extras: Extras) {

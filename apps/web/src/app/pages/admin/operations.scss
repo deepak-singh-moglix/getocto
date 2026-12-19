@@ -1,0 +1,130 @@
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+.stat {
+  padding: 16px 18px;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  border-right: 1px solid var(--o-border);
+}
+.stat:last-child {
+  border-right: 0;
+}
+.k {
+  font-size: 12px;
+  color: var(--o-text-2);
+  font-weight: 500;
+}
+.v {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.hint {
+  font-size: 12px;
+  color: var(--o-text-3);
+}
+.hint.block {
+  display: block;
+  font-weight: 400;
+}
+.job {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.when {
+  font-family: var(--o-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--o-primary-ink);
+  background: var(--o-primary-soft);
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.job .body {
+  flex: 1;
+  display: grid;
+  font-size: 13.5px;
+}
+.job .body .o-muted {
+  font-size: 12.5px;
+}
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.stack p {
+  margin: 0;
+  font-size: 13.5px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.grow {
+  flex: 1;
+  min-width: min(180px, 100%);
+}
+.toggle {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  cursor: pointer;
+  font-size: 13.5px;
+}
+.toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.sw {
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--o-border-strong);
+  position: relative;
+  flex: none;
+  margin-top: 1px;
+  transition: background 0.15s;
+}
+.sw::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.toggle input:checked + .sw {
+  background: var(--o-primary);
+}
+.toggle input:checked + .sw::after {
+  transform: translateX(16px);
+}
+.toggle input:focus-visible + .sw {
+  outline: 2px solid var(--o-primary);
+  outline-offset: 2px;
+}
+.danger-zone {
+  border-color: color-mix(in srgb, var(--o-danger) 35%, var(--o-border));
+}
+.script {
+  margin: 0;
+  padding: 14px 18px 16px 38px;
+  display: grid;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--o-text-2);
+}
+.script b {
+  color: var(--o-text);
+}

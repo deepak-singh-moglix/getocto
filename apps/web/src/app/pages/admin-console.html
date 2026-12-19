@@ -1,0 +1,91 @@
+<div class="scrim" (click)="drawer.set(false)"></div>
+<aside class="nav">
+  <div class="brand">
+    <img src="/favicon.svg" alt="" />
+    <div class="brand-text">
+      <b>OCTO</b>
+      <span>Admin portal</span>
+    </div>
+  </div>
+
+  <nav>
+    @for (group of groups; track group.title) {
+      <div class="section">{{ group.title }}</div>
+      @for (item of group.items; track item.path) {
+        <a [routerLink]="item.path" routerLinkActive="active" [title]="item.label">
+          <octo-icon [name]="item.icon" />
+          <span class="label">{{ item.label }}</span>
+          @if (item.badge?.(); as n) {
+            <span class="count">{{ n }}</span>
+          }
+        </a>
+      }
+    }
+  </nav>
+
+  <div class="nav-foot">
+    <div class="status" [title]="'AI reader: ' + (store.info()?.aiEngine ?? '…')">
+      <octo-icon name="cpu" [size]="16" />
+      <span class="label">{{ engineLabel() }}</span>
+    </div>
+    <div class="me">
+      <span class="avatar">A</span>
+      <div class="label who">
+        <b>Administrator</b>
+        <span>admin</span>
+      </div>
+      <button class="icon-btn" title="Sign out" (click)="signOut()"><octo-icon name="logout" [size]="17" /></button>
+    </div>
+  </div>
+</aside>
+
+<div class="main">
+  <header class="top">
+    <button class="icon-btn" title="Menu" aria-label="Menu" (click)="menu()"><octo-icon name="menu" /></button>
+    <div class="crumbs">
+      <span class="muted">{{ companyScoped() ? (store.company()?.name ?? 'No company') : 'OCTO' }}</span>
+      <span class="sep">/</span>
+      <b>{{ title() }}</b>
+    </div>
+
+    <div class="top-right">
+      @if (!companyScoped()) {
+      } @else if (store.companies().length > 1) {
+        <label class="company">
+          <octo-icon name="building" [size]="16" />
+          <select [value]="store.companyId() ?? ''" (change)="store.setCompany($any($event.target).value)">
+            @for (c of store.companies(); track c.id) {
+              <option [value]="c.id">{{ c.name }}</option>
+            }
+          </select>
+        </label>
+      } @else if (store.company(); as c) {
+        <span class="company static"><octo-icon name="building" [size]="16" /> {{ c.name }}</span>
+      }
+      <span class="live" [class.on]="store.connected()"> <span class="o-dot"></span>{{ store.connected() ? 'Live' : 'Reconnecting…' }} </span>
+      <button class="icon-btn" [title]="ui.theme() === 'dark' ? 'Light mode' : 'Dark mode'" (click)="ui.toggleTheme()">
+        <octo-icon [name]="ui.theme() === 'dark' ? 'sun' : 'moon'" />
+      </button>
+    </div>
+  </header>
+
+  <main [class.full]="fullBleed()">
+    <router-outlet />
+  </main>
+</div>
+
+@if (ui.toast(); as t) {
+  <div class="o-toast" [class.error]="t.error" role="status"><octo-icon [name]="t.error ? 'alert' : 'check'" [size]="17" />{{ t.text }}</div>
+}
+@if (ui.confirmReq(); as c) {
+  <div class="o-modal-backdrop" (click)="ui.closeConfirm(false)">
+    <div class="o-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <h3>{{ c.title }}</h3>
+      <p>{{ c.message }}</p>
+      <div class="o-actions">
+        <button class="o-btn" (click)="ui.closeConfirm(false)">Cancel</button>
+        <button class="o-btn" [class.primary]="!c.danger" [class.danger]="c.danger" (click)="ui.closeConfirm(true)">{{ c.confirmLabel }}</button>
+      </div>
+    </div>
+  </div>
+}

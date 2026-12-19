@@ -1,0 +1,15 @@
+{
+  "files": {
+    "apps/api/src/dashboard/portal.service.impl.ts": 595,
+    "apps/api/src/flows/router.service.impl.ts": 577
+  },
+  "functions": {
+    "apps/api/src/config.ts build": 103,
+    "apps/api/src/dashboard/dashboard.service.impl.ts DashboardServiceImpl.summary": 94,
+    "apps/api/src/flows/query.flow.ts QueryFlow.everyone": 84,
+    "apps/api/src/flows/upi.flow.ts UpiFlow.capture": 103,
+    "apps/api/src/platform/platform.service.impl.ts PlatformServiceImpl.stats": 95,
+    "apps/api/src/platform/platform.service.impl.ts PlatformServiceImpl.customer": 124,
+    "apps/api/src/site/site.middleware.ts siteMiddleware": 114
+  }
+}

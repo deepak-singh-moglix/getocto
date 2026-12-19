@@ -1,0 +1,84 @@
+<section class="hero">
+  <div class="hero-brand">
+    <img src="/favicon.svg" alt="" />
+    <span>OCTO</span>
+  </div>
+  <div class="hero-copy">
+    <h2>Site finance, straight from WhatsApp.</h2>
+    <p>Engineers send voice notes, bills and UPI screenshots. OCTO turns them into a verified ledger the owner can trust.</p>
+    <ul>
+      <li>
+        <octo-icon name="ledger" [size]="18" /><span><b>Append-only ledger</b> with imprest wallets per engineer and site</span>
+      </li>
+      <li>
+        <octo-icon name="shield" [size]="18" /><span><b>Fraud signals</b>: duplicate bills, reused UTRs, rate spikes</span>
+      </li>
+      <li>
+        <octo-icon name="truck" [size]="18" /><span><b>Dealer-verified deliveries</b> confirmed on WhatsApp</span>
+      </li>
+      <li>
+        <octo-icon name="clock" [size]="18" /><span><b>Daily owner summary</b> as a PDF at 7 PM</span>
+      </li>
+    </ul>
+  </div>
+  <div class="hero-foot">© {{ year }} OCTO · Operations Console</div>
+</section>
+
+<section class="panel">
+  <form class="form" (ngSubmit)="submit()" novalidate>
+    <div class="mobile-brand"><img src="/favicon.svg" alt="" /> OCTO</div>
+    <div class="head">
+      <h1>Sign in to the console</h1>
+      <p>Administrator access to data, scheduler and conversations.</p>
+    </div>
+
+    @if (error()) {
+      <div class="err" role="alert"><octo-icon name="alert" [size]="16" /> {{ error() }}</div>
+    }
+
+    <label class="field">
+      <span>Username</span>
+      <span class="input">
+        <octo-icon name="user" [size]="16" />
+        <input name="u" [(ngModel)]="username" autocomplete="username" required />
+      </span>
+    </label>
+
+    <label class="field">
+      <span>Password</span>
+      <span class="input">
+        <octo-icon name="lock" [size]="16" />
+        <input
+          name="p"
+          [type]="show() ? 'text' : 'password'"
+          [(ngModel)]="password"
+          autocomplete="current-password"
+          required
+          autofocus
+          (keyup)="caps.set($any($event).getModifierState?.('CapsLock') ?? false)"
+        />
+        <button type="button" class="peek" (click)="show.set(!show())" [attr.aria-label]="show() ? 'Hide password' : 'Show password'">
+          <octo-icon [name]="show() ? 'eye-off' : 'eye'" [size]="16" />
+        </button>
+      </span>
+      @if (caps()) {
+        <span class="caps">Caps Lock is on</span>
+      }
+    </label>
+
+    <button type="submit" class="o-btn primary submit" [disabled]="busy() || !username || !password">
+      @if (busy()) {
+        <span class="spin"></span> Signing in…
+      } @else {
+        Sign in <octo-icon name="arrow" [size]="16" />
+      }
+    </button>
+
+    <div class="note">
+      <octo-icon name="shield" [size]="14" /><span>Credentials are set by <code>ADMIN_USERNAME</code> / <code>ADMIN_PASSWORD</code> on the server.</span>
+    </div>
+
+    <div class="divider"><span>or</span></div>
+    <a class="o-btn alt" routerLink="/login"><octo-icon name="chat" [size]="16" /> Open the WhatsApp simulator</a>
+  </form>
+</section>

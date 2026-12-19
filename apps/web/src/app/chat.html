@@ -1,0 +1,107 @@
+@if (store.activePerson(); as p) {
+  <header class="head">
+    @if (backable()) {
+      <button class="back" aria-label="Back to conversations" (click)="back.emit()">←</button>
+    }
+    <span class="avatar" [attr.data-role]="p.role">{{ initials(p.name) }}</span>
+    <div class="who">
+      <div class="name">
+        {{ p.name }} <span class="as">{{ p.role === 'GROUP' ? '· group with OCTO' : '→ chatting with OCTO' }}</span>
+      </div>
+      <div class="sub">
+        @if (store.typing()[p.phone]) {
+          <span class="typing">OCTO is typing…</span>
+        } @else if (p.role === 'GROUP') {
+          {{ p.channel === 'whatsapp' ? 'WhatsApp group' : 'Simulator group' }}
+          @if (p.sites.length) {
+            · 📍 {{ p.sites[0] }}
+          }
+          · {{ memberNames(p) }}
+        } @else {
+          {{ roleLabel[p.role] }} · +{{ p.phone }}
+          @if (p.sites.length) {
+            · {{ p.sites.join(', ') }}
+          }
+        }
+      </div>
+    </div>
+    @if (p.role === 'GROUP' && p.channel === 'whatsapp') {
+      <div class="window open">
+        @if (p.inviteLink) {
+          <a [href]="p.inviteLink" target="_blank">Invite link ↗</a>
+        } @else if (p.externalId) {
+          <button (click)="invite(p.phone)">Get invite link</button>
+        } @else {
+          waiting for Meta…
+        }
+      </div>
+    } @else if (p.role !== 'GROUP') {
+      <div class="window" [class.open]="store.windowOpen(p.phone)">
+        {{ store.windowOpen(p.phone) ? '24h window open' : 'Window closed → templates' }}
+        @if (store.windowOpen(p.phone)) {
+          <button (click)="store.expireWindow(p.phone)" title="Pretend the last message was 25h ago">expire</button>
+        }
+      </div>
+    }
+  </header>
+
+  <div class="scroll" #scroller>
+    <div class="day">Monitoring {{ p.name }} ↔ OCTO. Same bot logic WhatsApp will use.</div>
+    @for (m of store.activeMessages(); track m._id) {
+      <octo-bubble
+        [msg]="m"
+        [brain]="store.showBrain()"
+        [token]="store.token"
+        [sender]="p.role === 'GROUP' ? (m.direction === 'out' ? 'OCTO' : (m.meta?.senderName ?? '+' + m.meta?.from)) : null"
+        (tap)="readonly()"
+        (openList)="sheet.set($event)"
+      />
+    }
+    @if (store.typing()[p.phone]) {
+      <div class="dots"><span></span><span></span><span></span></div>
+    }
+  </div>
+
+  <footer class="ro">
+    @if (p.role === 'GROUP') {
+      <span>👁️ Read-only view of the group. Open it as a member to post.</span>
+      @for (mem of (p.members ?? []).slice(0, 3); track mem.phone) {
+        <button (click)="store.openAs(mem.phone)">As {{ mem.name }} ↗</button>
+      }
+    } @else {
+      <span>👁️ Read-only view of {{ p.name }}'s chat.</span>
+      <button (click)="store.openAs(p.phone)">Open chat as {{ p.name }} ↗</button>
+    }
+  </footer>
+
+  @if (hint()) {
+    <div class="toast">{{ hint() }}</div>
+  }
+  @if (sheet(); as s) {
+    <div class="backdrop" (click)="sheet.set(null)">
+      <div class="sheet" (click)="$event.stopPropagation()">
+        <div class="sheet-head">
+          <button (click)="sheet.set(null)">✕</button>
+          <b>{{ s.payload?.buttonLabel }}</b>
+        </div>
+        @for (sec of s.payload?.sections ?? []; track sec.title) {
+          <div class="sec">{{ sec.title }}</div>
+          @for (r of sec.rows; track r.id) {
+            <button class="opt" (click)="readonly()">
+              <span>{{ r.title }}</span>
+              @if (r.description) {
+                <small>{{ r.description }}</small>
+              }
+            </button>
+          }
+        }
+      </div>
+    </div>
+  }
+} @else {
+  <div class="placeholder">
+    <img class="big" src="/favicon.svg" alt="OCTO" />
+    <h2>Conversation monitor</h2>
+    <p>Pick someone on the left to see their WhatsApp thread with OCTO. Load the demo company from Operations if the list is empty.</p>
+  </div>
+}

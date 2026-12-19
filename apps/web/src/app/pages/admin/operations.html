@@ -1,0 +1,179 @@
+<div class="o-page">
+  <div class="o-page-head">
+    <div>
+      <h1>Tools</h1>
+      <p>System status, scheduled jobs, WhatsApp policy and demo data.</p>
+    </div>
+  </div>
+
+  <section class="o-card">
+    <div class="o-card-head">
+      <octo-icon name="activity" [size]="17" />
+      <h3>System status</h3>
+    </div>
+    <div class="status-grid">
+      <div class="stat">
+        <span class="k">Live updates</span>
+        <span class="o-badge" [class.success]="store.connected()" [class.danger]="!store.connected()"
+          ><span class="o-dot"></span>{{ store.connected() ? 'Connected' : 'Reconnecting' }}</span
+        >
+      </div>
+      <div class="stat">
+        <span class="k">AI reader</span>
+        <span class="o-badge" [class.success]="cloudAi()" [class.warn]="!cloudAi()">{{ store.info()?.aiEngine ?? '…' }}</span>
+        <span class="hint">{{
+          cloudAi()
+            ? store.info()?.aiReadsImages
+              ? 'Reads text, voice and photos'
+              : 'Reads text and voice; photos need a caption'
+            : 'Offline rule-based reader. Set LLM_API_KEY.'
+        }}</span>
+      </div>
+      <div class="stat">
+        <span class="k">WhatsApp Cloud API</span>
+        <span class="o-badge" [class.success]="store.info()?.whatsapp" [class.warn]="!store.info()?.whatsapp">{{
+          store.info()?.whatsapp ? 'Configured' : 'Web simulator only'
+        }}</span>
+        <span class="hint">{{ store.info()?.whatsapp ? 'Webhook at /api/whatsapp/webhook' : 'Set WA_PHONE_NUMBER_ID and WA_ACCESS_TOKEN' }}</span>
+      </div>
+      <div class="stat">
+        <span class="k">Business date (IST)</span>
+        <span class="v">{{ store.info()?.today ?? '…' }}</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="o-grid two">
+    <section class="o-card">
+      <div class="o-card-head">
+        <octo-icon name="clock" [size]="17" />
+        <h3>Scheduled jobs</h3>
+        <span class="o-sub">Run automatically, Asia/Kolkata</span>
+      </div>
+      <div class="o-list">
+        @for (j of jobs; track j.id) {
+          <div class="job">
+            <span class="when">{{ j.time }}</span>
+            <div class="body">
+              <b>{{ j.title }}</b><span class="o-muted">{{ j.desc }}</span>
+            </div>
+            <button class="o-btn sm" (click)="run(j.id, j.title)" [disabled]="running() === j.id || !store.companyId()">
+              <octo-icon name="play" [size]="13" /> {{ running() === j.id ? 'Running…' : 'Run now' }}
+            </button>
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="o-card">
+      <div class="o-card-head">
+        <octo-icon name="whatsapp" [size]="17" />
+        <h3>WhatsApp policy</h3>
+      </div>
+      <div class="o-card-body stack">
+        <p class="o-muted">
+          Inside 24 hours of a user's last message OCTO replies free-form. Outside it, only pre-approved <b>templates</b> can be sent (amber border in the
+          chat). A reply re-opens the window.
+        </p>
+        <div class="row">
+          <select class="o-select grow" [value]="expirePhone()" (change)="expirePhone.set($any($event.target).value)">
+            <option value="">Choose a person…</option>
+            @for (p of openWindows(); track p.phone) {
+              <option [value]="p.phone">{{ p.name }} (+{{ p.phone }})</option>
+            }
+          </select>
+          <button class="o-btn" [disabled]="!expirePhone()" (click)="expire()"><octo-icon name="timer" [size]="15" /> Close window</button>
+        </div>
+        <span class="hint">Simulates the last message arriving 25 h ago, to test template fallback. {{ openWindows().length }} open window(s).</span>
+      </div>
+    </section>
+
+    <section class="o-card">
+      <div class="o-card-head">
+        <octo-icon name="whatsapp" [size]="17" />
+        <h3>WhatsApp site group</h3>
+        <span class="o-sub">Groups API · max 8 people</span>
+      </div>
+      <div class="o-card-body stack">
+        <p class="o-muted">
+          Creates a real WhatsApp group owned by the OCTO number for <b>{{ store.company()?.name ?? '—' }}</b>. Meta sends the group id and invite link by
+          webhook; share the link with the team. Needs an Official Business Account and the <code>group_lifecycle_update</code> webhook field.
+        </p>
+        <div class="row">
+          <input class="o-input grow" placeholder="Group name, e.g. Jhatikara Site Team" [value]="waName()" (input)="waName.set($any($event.target).value)" />
+          <select class="o-select" [value]="waSite()" (change)="waSite.set($any($event.target).value)">
+            <option value="">No fixed site</option>
+            @for (s of companySites(); track s) {
+              <option [value]="s">{{ s }}</option>
+            }
+          </select>
+          <button class="o-btn" [disabled]="!waName().trim() || busy() || !store.info()?.whatsapp" (click)="createWaGroup()">
+            <octo-icon name="play" [size]="15" /> Create
+          </button>
+        </div>
+        @if (!store.info()?.whatsapp) {
+          <span class="hint">WhatsApp is not configured on this server.</span>
+        }
+        @for (g of waGroups(); track g.phone) {
+          <span class="hint"
+            >• {{ g.name }} — {{ g.inviteLink ? g.inviteLink : g.externalId ? 'ready (fetch link in Conversations)' : 'waiting for Meta webhook…' }}</span
+          >
+        }
+      </div>
+    </section>
+
+    <section class="o-card">
+      <div class="o-card-head">
+        <octo-icon name="eye" [size]="17" />
+        <h3>Display</h3>
+      </div>
+      <div class="o-card-body stack">
+        <label class="toggle">
+          <input type="checkbox" [checked]="store.showBrain()" (change)="store.toggleBrain()" />
+          <span class="sw"></span>
+          <span><b>Show AI interpretation</b><span class="hint block">Adds the parsed intent and amounts under each message in Conversations.</span></span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" [checked]="ui.theme() === 'dark'" (change)="ui.toggleTheme()" />
+          <span class="sw"></span>
+          <span><b>Dark mode</b><span class="hint block">Saved on this browser.</span></span>
+        </label>
+      </div>
+    </section>
+
+    <section class="o-card danger-zone">
+      <div class="o-card-head">
+        <octo-icon name="database" [size]="17" />
+        <h3>Demo data</h3>
+        <span class="o-sub">Disabled in production unless DEV_TOOLS=true</span>
+      </div>
+      <div class="o-card-body stack">
+        <p class="o-muted">
+          The demo creates <b>Marbella Infra</b>: owner Harshit, sites Jhatikara and Sector 57, engineers Sunil and Vikas, dealers Rakesh Traders and Shiv
+          Shakti.
+        </p>
+        <div class="row">
+          <button class="o-btn primary" (click)="seed()" [disabled]="busy()"><octo-icon name="sprout" [size]="16" /> Load demo company</button>
+          <button class="o-btn danger" (click)="reset()" [disabled]="busy()"><octo-icon name="trash" [size]="16" /> Erase all data</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="o-card">
+    <div class="o-card-head">
+      <octo-icon name="play" [size]="17" />
+      <h3>Walkthrough script</h3>
+      <span class="o-sub">Open each person with “Chat as” from People & sites</span>
+    </div>
+    <ol class="script">
+      <li><b>Harshit</b> “Sunil ko 20000 diye Jhatikara ke liye”</li>
+      <li><b>Sunil</b> voice note “Aaj 5 beldar aaye 3000 rupaye, aur 800 ka JCB diesel laga”, then “3000 nahi 3500 tha”</li>
+      <li><b>Harshit</b> sends the sample UPI screenshot → run the 7 PM unknown-payee job → tag Material · Jhatikara → “Sariya Dealer”</li>
+      <li><b>Harshit</b> sends the sample UPI again (same payee) → auto-tagged</li>
+      <li><b>Sunil</b> sends the sample challan → <b>Rakesh Traders</b> taps Confirm</li>
+      <li>Run the 6 PM job → <b>Sunil</b> sends progress and two site photos</li>
+      <li><b>Harshit</b> “Report” → PDF summary</li>
+    </ol>
+  </section>
+</div>

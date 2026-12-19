@@ -43,6 +43,20 @@ The one exception is `EventsService`, a plain event bus.
 - **Who injects a flow.** Dashboards, controllers and services never inject a flow. Two exceptions: a flow may call another flow's chat step (`labour.hafta(turn, ...)`), and the scheduler calls the flows' prompts and nudges.
 - **Single-caller helpers.** A helper only one flow uses becomes a `private` method of that flow, using the repository directly.
 
+## Size and shape
+
+- **Limits.** A `.ts` file stays at 500 lines or fewer, and a function at 80 or fewer. `npm test` enforces both (`scripts/size-check.mjs`).
+- **Known exceptions.** The files and functions already over a limit are listed in `scripts/size-baseline.json`. They may shrink but never grow, and nothing new joins the list. Split the code instead of raising a number.
+- **After shrinking one,** run `npm run size:update` so the smaller size becomes the new ceiling.
+- **How to split a long function.**
+  - Load the data once (`loadSite`, `loadOverview`), then write one builder per section of the output (`siteMaterials`, `siteLabour`).
+  - For rule chains, use an ordered list of small stage functions (`STAGES` in `ai/heuristic.engine.ts`).
+  - Pull shared steps out into named helpers (`nameStartRe`, `paymentSummary` in `flows/query.flow.ts`).
+- **PDFs** are drawn with `PdfReport` from `common/pdf.ts` (banner, KPI strip, heading, line, table, photos, footer). Don't call pdfkit directly.
+- **Web components.**
+  - One component per file. Pages lazy-load from `app.routes.ts` by their own file.
+  - When a template or its styles pass about 100 lines, move them to `x.html` / `x.scss` (`templateUrl`, `styleUrl`).
+
 ## Before every commit
 
 Run from the repo root:
@@ -53,7 +67,7 @@ npm test
 node apps/api/test/tenancy.mjs
 ```
 
-- `npm test` runs the unit tests, the build, the rule checks and the route table check (`test/flow-routes.cjs`).
+- `npm test` runs the size check, the unit tests, the build, the rule checks and the route table check (`test/flow-routes.cjs`).
 - For changes to flows or services, also restart the local server (`octo-local`, port 3100) and run the end-to-end chat test in the background:
 
 ```bash

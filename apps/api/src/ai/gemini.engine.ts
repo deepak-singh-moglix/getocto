@@ -1,6 +1,6 @@
 import { Interpretation } from '../common/types';
 import { AiContext, AiEngine, AiInput, LlmTrace, SYSTEM_PLACEHOLDER, geminiUsage, omitted } from './ai.types';
-import { paidToOf, preNormalize } from './heuristic.engine';
+import { paidToOf, preNormalize } from './heuristic.parse';
 import { contextOf, extractJson, normalizeInterpretation } from './openai-compat.engine';
 import { SCHEMA, SYSTEM } from './prompt';
 

@@ -1,7 +1,8 @@
 // The offline rule-based reader: what OCTO understands when the AI model is down.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { bareContact, HeuristicEngine, paidToOf, preNormalize } from '../../src/ai/heuristic.engine';
+import { HeuristicEngine } from '../../src/ai/heuristic.engine';
+import { bareContact, paidToOf, preNormalize } from '../../src/ai/heuristic.parse';
 import type { AiContext } from '../../src/ai/ai.types';
 
 const ctx = (role: AiContext['role'] = 'SUPERVISOR'): AiContext => ({

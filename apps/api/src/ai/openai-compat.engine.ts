@@ -2,7 +2,8 @@ import { Logger } from '@nestjs/common';
 import { EXPENSE_CATEGORIES, Interpretation } from '../common/types';
 import { AiContext, AiEngine, AiInput, LlmTrace, SYSTEM_PLACEHOLDER, omitted, openAiUsage } from './ai.types';
 import { INTENTS, SCHEMA, SYSTEM } from './prompt';
-import { HeuristicEngine, paidToOf, preNormalize } from './heuristic.engine';
+import { HeuristicEngine } from './heuristic.engine';
+import { paidToOf, preNormalize } from './heuristic.parse';
 
 export interface OpenAICompatConfig {
   baseUrl: string;

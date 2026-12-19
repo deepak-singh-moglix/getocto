@@ -1,0 +1,206 @@
+<div class="phone">
+  @if (store.active() === null) {
+    <!-- ───────── Chat list ───────── -->
+    <header>
+      <div class="who">
+        <div class="name list-title">Chats</div>
+        <div class="sub">{{ store.me()?.name ?? 'New number' }} · +{{ store.me()?.phone }}</div>
+      </div>
+      <button class="menu-btn" (click)="menu.set(!menu())" title="Menu">⋮</button>
+      @if (menu()) {
+        <div class="menu">
+          @if (store.me(); as me) {
+            <div class="me">
+              <b>{{ me.name ?? 'New number' }}</b>
+              <span>+{{ me.phone }} · {{ roleLabel[me.role] }}</span>
+              @if (me.company) {
+                <span>{{ me.company }}</span>
+              }
+            </div>
+          }
+          <button (click)="logout()">Log out</button>
+        </div>
+      }
+    </header>
+    <div class="list" (click)="menu.set(false)">
+      @for (c of store.chats(); track c.key) {
+        <button class="row" (click)="store.open(c.key)">
+          @if (c.kind === 'direct') {
+            <img class="avatar" src="/favicon.svg" alt="OCTO" />
+          } @else {
+            <span class="avatar grp">{{ initials(c.name) }}</span>
+          }
+          <span class="mid">
+            <span class="line1">
+              <span class="cname">{{ c.kind === 'direct' ? 'OCTO' : c.name }}</span>
+              @if (c.last) {
+                <span class="time">{{ time(c.last.createdAt) }}</span>
+              }
+            </span>
+            <span class="line2">
+              @if (store.typingBy()[c.key]) {
+                <span class="typing">OCTO is typing…</span>
+              } @else {
+                <span class="preview">{{ preview(c) }}</span>
+              }
+              @if (store.unread()[c.key]) {
+                <span class="badge">{{ store.unread()[c.key] }}</span>
+              }
+            </span>
+          </span>
+        </button>
+      }
+      @if (store.me()?.role === 'OWNER' || store.me()?.role === 'SUPERVISOR') {
+        <div class="tip">
+          Tip: make a site group with your engineers — OCTO records every kharcha posted there, and answers when you write <b>&#64;octo</b>.
+        </div>
+      }
+    </div>
+    @if (store.me()?.role === 'OWNER' || store.me()?.role === 'SUPERVISOR') {
+      <button class="fab" (click)="openNewGroup()" title="New group">＋ New group</button>
+    }
+  } @else {
+    <!-- ───────── Thread ───────── -->
+    <header>
+      <button class="back" (click)="store.open(null)" title="Chats">←</button>
+      @if (store.isGroup()) {
+        <span class="avatar grp sm" (click)="info.set(true)">{{ initials(store.activeChat()?.name ?? '') }}</span>
+      } @else {
+        <img class="avatar sm" src="/favicon.svg" alt="OCTO" />
+      }
+      <div class="who" (click)="store.isGroup() && info.set(true)" [class.clickable]="store.isGroup()">
+        @if (store.activeChat(); as c) {
+          <div class="name">
+            @if (c.kind === 'direct') {
+              OCTO <span class="verified" title="Business account">✔</span>
+            } @else {
+              {{ c.name }}
+            }
+          </div>
+          <div class="sub">
+            @if (store.typing()) {
+              <span class="typing">OCTO is typing…</span>
+            } @else if (c.kind === 'group') {
+              {{ memberLine(c) }}
+            } @else {
+              {{ store.connected() ? 'online' : 'connecting…' }}
+            }
+          </div>
+        }
+      </div>
+    </header>
+
+    <div class="scroll" #scroller>
+      <div class="enc">
+        @if (store.isGroup()) {
+          🔒 OCTO is in this group. Entries posted here go to the site ledger; ask with &#64;octo.
+        } @else {
+          🔒 Messages to OCTO are recorded in your site ledger.
+        }
+      </div>
+      @if (!store.messages().length && !store.isGroup()) {
+        <div class="hello">Say <b>Hi</b> to get started 👋</div>
+      }
+      @for (m of store.messages(); track m._id) {
+        <octo-bubble [msg]="m" [token]="store.token" [sender]="senderOf(m)" [theirs]="theirs(m)" (tap)="tap($event)" (openList)="sheet.set($event)" />
+      }
+      @if (store.typing()) {
+        <div class="dots"><span></span><span></span><span></span></div>
+      }
+    </div>
+
+    <octo-composer [role]="store.me()?.role ?? 'UNKNOWN'" />
+  }
+
+  <!-- List picker -->
+  @if (sheet(); as s) {
+    <div class="backdrop" (click)="sheet.set(null)">
+      <div class="sheet" (click)="$event.stopPropagation()">
+        <div class="sheet-head">
+          <button (click)="sheet.set(null)">✕</button>
+          <b>{{ s.payload?.buttonLabel }}</b>
+        </div>
+        @for (sec of s.payload?.sections ?? []; track sec.title) {
+          <div class="sec">{{ sec.title }}</div>
+          @for (r of sec.rows; track r.id) {
+            <button class="opt" (click)="pick(r)">
+              <span>{{ r.title }}</span>
+              @if (r.description) {
+                <small>{{ r.description }}</small>
+              }
+            </button>
+          }
+        }
+      </div>
+    </div>
+  }
+
+  <!-- New group -->
+  @if (newGroup()) {
+    <div class="backdrop" (click)="newGroup.set(false)">
+      <form class="sheet form" (click)="$event.stopPropagation()" (ngSubmit)="create()">
+        <div class="sheet-head">
+          <button type="button" (click)="newGroup.set(false)">✕</button>
+          <b>New group</b>
+        </div>
+        <label>Group name <input name="gname" [(ngModel)]="gName" placeholder="e.g. Jhatikara Site Team" required /></label>
+        <label>
+          Site (entries in this group go to it)
+          <select name="gsite" [(ngModel)]="gSite">
+            <option [ngValue]="null">— No fixed site —</option>
+            @for (s of store.sites(); track s.id) {
+              <option [ngValue]="s.id">{{ s.name }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Members' phone numbers (one per line or comma separated)
+          <textarea name="gmembers" [(ngModel)]="gMembers" rows="3" placeholder="9999000002&#10;9999000003"></textarea>
+        </label>
+        <p class="note">You and OCTO are added automatically. On real WhatsApp, members join by invite link (max 8 people).</p>
+        @if (formError()) {
+          <div class="err">{{ formError() }}</div>
+        }
+        <button class="primary" type="submit" [disabled]="busy()">Create group</button>
+      </form>
+    </div>
+  }
+
+  <!-- Group info -->
+  @if (info() && store.activeChat(); as c) {
+    <div class="backdrop" (click)="info.set(false)">
+      <div class="sheet form" (click)="$event.stopPropagation()">
+        <div class="sheet-head">
+          <button (click)="info.set(false)">✕</button>
+          <b>{{ c.name }}</b>
+        </div>
+        @if (c.site) {
+          <div class="note">
+            📍 Site: <b>{{ c.site }}</b>
+          </div>
+        }
+        <div class="sec">{{ (c.members?.length ?? 0) + 1 }} participants</div>
+        <div class="member">
+          <img class="avatar xs" src="/favicon.svg" alt="" /><span><b>OCTO</b><small>Business · bot</small></span>
+        </div>
+        @for (p of c.members ?? []; track p.phone) {
+          <div class="member">
+            <span class="avatar xs" [attr.data-role]="p.role">{{ initials(p.name) }}</span>
+            <span
+              ><b>{{ p.phone === store.me()?.phone ? 'You' : p.name }}</b
+              ><small>+{{ p.phone }} · {{ roleLabel[p.role] }}</small></span
+            >
+          </div>
+        }
+        <div class="add">
+          <input [(ngModel)]="addPhone" placeholder="Add member: 10-digit phone" />
+          <button (click)="add(c)" [disabled]="busy()">Add</button>
+        </div>
+        @if (formError()) {
+          <div class="err">{{ formError() }}</div>
+        }
+        <button class="danger" (click)="leave(c)">Exit group</button>
+      </div>
+    </div>
+  }
+</div>
