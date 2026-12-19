@@ -1,12 +1,109 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
+import { ANY_COMPANY } from '../core/tenancy';
 import { MaterialReceipt } from '../schemas';
 import { BaseRepository } from './base.repository';
 
+type Ref = Types.ObjectId | string;
+type Filter = Record<string, any>;
+
+/** Which deliveries to read. Unset fields don't filter. Dates are when the delivery was logged. */
+export interface ReceiptQuery {
+  siteIds?: Ref[];
+  from?: Date | null;
+  to?: Date | null;
+  status?: MaterialReceipt['status'];
+  /** From this dealer: linked by id, or (with `name`) a typed dealer name that matches. */
+  dealer?: { id?: Ref; name?: RegExp };
+}
+
+/** Material deliveries (challans), confirmed or disputed by the dealer. */
 @Injectable()
 export class MaterialReceiptRepository extends BaseRepository<MaterialReceipt> {
   constructor(@InjectModel('MaterialReceipt') model: Model<MaterialReceipt>) {
     super(model);
+  }
+
+  inCompany(companyId: Ref, id: Ref) {
+    return this.model.findOne({ _id: id, companyId }).lean();
+  }
+
+  /** The delivery as an editable document. */
+  docInCompany(companyId: Ref, id: Ref) {
+    return this.model.findOne({ _id: id, companyId });
+  }
+
+  /** A delivery from a dealer's signed link: the link names the delivery, the delivery names the company. */
+  byIdAnyCompany(id: Ref) {
+    return this.model.findById(id).setOptions(ANY_COMPANY).lean();
+  }
+
+  update(companyId: Ref, id: Ref, $set: Partial<MaterialReceipt>) {
+    return this.model.updateOne({ _id: id, companyId }, { $set });
+  }
+
+  /** Puts an amount on a delivery; returns the updated delivery. */
+  setAmount(companyId: Ref, id: Ref, amount: number) {
+    return this.model.findOneAndUpdate({ _id: id, companyId }, { $set: { amount } }, { new: true }).lean();
+  }
+
+  /** Fills in a delivery's amount (and dealer) only if it still has none. */
+  fillAmount(companyId: Ref, id: Ref, $set: Partial<MaterialReceipt>) {
+    return this.model.updateOne({ _id: id, companyId, amount: null }, { $set });
+  }
+
+  /** Deliveries matching the query, newest first unless `oldest`. */
+  search(companyId: Ref, q: ReceiptQuery = {}, o: { oldest?: boolean } = {}) {
+    const f: Filter = { companyId };
+    if (q.siteIds) f.siteId = { $in: q.siteIds };
+    if (q.from || q.to) f.createdAt = { ...(q.from ? { $gte: q.from } : {}), ...(q.to ? { $lt: q.to } : {}) };
+    if (q.status) f.status = q.status;
+    if (q.dealer?.id) f.$or = [{ dealerId: q.dealer.id }, ...(q.dealer.name ? [{ dealerName: q.dealer.name }] : [])];
+    else if (q.dealer?.name) f.dealerName = q.dealer.name;
+    return this.model
+      .find(f)
+      .sort({ createdAt: o.oldest ? 1 : -1 })
+      .lean();
+  }
+
+  /** A dealer's deliveries: linked to them, or unlinked with a matching typed name. */
+  ofDealer(companyId: Ref, dealerId: Ref, name: RegExp) {
+    return this.model.find({ companyId, $or: [{ dealerId }, { dealerId: null, dealerName: name }] }).lean();
+  }
+
+  /** The dealer's latest delivery still without an amount (editable). */
+  latestUnpricedOfDealer(companyId: Ref, dealerId: Ref) {
+    return this.model.findOne({ companyId, dealerId, amount: null, status: { $in: ['VERIFIED', 'PENDING_DEALER'] } }).sort({ createdAt: -1 });
+  }
+
+  /** This person's latest delivery since a time, still without an amount (a UPI payment can price it). */
+  latestUnpricedBy(companyId: Ref, loggedBy: Ref, since: Date) {
+    return this.model
+      .findOne({ companyId, loggedBy, createdAt: { $gte: since }, amount: null })
+      .sort({ createdAt: -1 })
+      .lean();
+  }
+
+  /** Deliveries with a challan photo on these sites (latest first), optionally only one person's. */
+  withPhotos(companyId: Ref, siteIds: Ref[], loggedBy?: Ref, limit = 20) {
+    return this.model
+      .find({ companyId, siteId: { $in: siteIds }, 'mediaIds.0': { $exists: true }, ...(loggedBy ? { loggedBy } : {}) })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
+  }
+
+  /** How many deliveries each site has in each status. */
+  statusCountsBySite(companyId: Ref) {
+    return this.model.aggregate<{ _id: { siteId: Types.ObjectId; status: MaterialReceipt['status'] }; n: number }>([
+      { $match: { companyId } },
+      { $group: { _id: { siteId: '$siteId', status: '$status' }, n: { $sum: 1 } } },
+    ]);
+  }
+
+  /** Latest deliveries of a company (simulator). */
+  recent(companyId: Ref, limit: number) {
+    return this.model.find({ companyId }).sort({ createdAt: -1 }).limit(limit).lean();
   }
 }

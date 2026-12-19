@@ -171,14 +171,11 @@ export class TradeFlow implements FlowHandler {
     const site = await this.siteRepo.inCompany(job.companyId, job.siteId);
     if (job.kind === 'WORK') {
       // Verified work counts as the site's progress (and shows up in the client RA bill).
-      await this.progress.updateOne(
-        { companyId: job.companyId, siteId: job.siteId, dateKey: istDateKey() },
-        {
-          $push: { work: `${trade.trade}: ${job.work}${job.qty ? ` (${job.qty} ${job.unit ?? ''})` : ''}`, photoIds: { $each: job.mediaIds } },
-          $addToSet: { reportedBy: turn.user._id },
-        },
-        { upsert: true },
-      );
+      await this.progress.add(job.companyId, job.siteId, istDateKey(), {
+        work: [`${trade.trade}: ${job.work}${job.qty ? ` (${job.qty} ${job.unit ?? ''})` : ''}`],
+        photoIds: job.mediaIds,
+        reportedBy: turn.user._id,
+      });
     }
     await turn.reply(`✅ Verified · ${trade.name}: ${job.kind === 'PAYOUT' ? `${inr(job.amount ?? 0)} payment — Malik ko bheja` : job.work}`);
     await this.tellTrade(

@@ -32,7 +32,7 @@ export class ProgressFlow implements FlowHandler {
   /** 6 PM: one pre-approved utility template per supervisor × site. Their reply reopens the 24h window. */
   async promptSupervisor(sup: User, site: Site) {
     const dateKey = istDateKey();
-    await this.progress.updateOne({ companyId: site.companyId, siteId: site._id, dateKey }, { $set: { promptedAt: new Date() } }, { upsert: true });
+    await this.progress.markPrompted(site.companyId, site._id, dateKey);
     const text = `🏗️ ${site.name} Site: Aaj ka kaam, labour count aur 2 site photos bhejein.`;
     const buttons = [{ id: `prog_start:${site._id}`, title: 'Abhi bhejta hoon' }];
     // Free inside the 24h window; otherwise the ~14 paise utility template.
@@ -75,21 +75,13 @@ export class ProgressFlow implements FlowHandler {
     if (p.otherLabourCount != null) set.otherLabourCount = p.otherLabourCount;
     const isPhoto = !!turn.media && turn.media.mimeType.startsWith('image/');
     if (isPhoto) await this.media.setMeta(turn.media!._id, { kind: 'SITE_PHOTO' });
-    const doc = await this.progress
-      .findOneAndUpdate(
-        { companyId: turn.company._id, siteId: res.site._id, dateKey },
-        {
-          $set: set,
-          $push: {
-            work: { $each: work },
-            notes: { $each: p.notes ? [p.notes] : [] },
-            photoIds: { $each: isPhoto ? [turn.media!._id] : [] },
-          },
-          $addToSet: { reportedBy: turn.user._id },
-        },
-        { upsert: true, returnDocument: 'after' },
-      )
-      .lean();
+    const doc = await this.progress.add(turn.company._id, res.site._id, dateKey, {
+      $set: set,
+      work,
+      notes: p.notes ? [p.notes] : [],
+      photoIds: isPhoto ? [turn.media!._id] : [],
+      reportedBy: turn.user._id,
+    });
 
     const labour = labourText(doc!);
     const parts: string[] = [];
@@ -107,15 +99,11 @@ export class ProgressFlow implements FlowHandler {
     const named = interp.siteName ? this.dir.matchSite(interp.siteName, turn.sites) : undefined;
     const scope = named ? [named] : turn.sites;
     if (!scope.length) return turn.reply('Aapki koi site nahi hai.');
-    const keyOf = (d: Date) => istDateKey(d);
-    const rows = await this.progress
-      .find({
-        companyId: turn.company._id,
-        siteId: { $in: scope.map((s) => s._id) },
-        ...(from || to ? { dateKey: { ...(from ? { $gte: keyOf(from) } : {}), ...(to ? { $lt: keyOf(to) } : {}) } } : {}),
-      })
-      .sort({ dateKey: -1 })
-      .lean();
+    const rows = await this.progress.search(turn.company._id, {
+      siteIds: scope.map((s) => s._id),
+      fromKey: from ? istDateKey(from) : null,
+      beforeKey: to ? istDateKey(to) : null,
+    });
     const who = interp.query?.name?.trim() || null;
     const siteName = (id: any) => scope.find((s) => String(s._id) === String(id))?.name ?? '';
     const when$ = PERIOD_LABEL[period];
@@ -145,7 +133,7 @@ export class ProgressFlow implements FlowHandler {
   }
 
   forDay(companyId: any, dateKey: string) {
-    return this.progress.find({ companyId, dateKey }).lean();
+    return this.progress.onDay(companyId, dateKey);
   }
 }
 

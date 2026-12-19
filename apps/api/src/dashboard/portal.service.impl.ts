@@ -118,18 +118,15 @@ export class PortalServiceImpl implements PortalService {
       this.entries.dailySpend(cid, siteIds, r.start, r.end),
       this.entries.imprestBySite(cid, siteIds, r.start, r.end),
       this.ledger.wallets(cid),
-      this.receipts.find({ companyId: cid, siteId: { $in: siteIds }, createdAt: inRange }, { siteId: 1, status: 1, amount: 1 }).lean(),
+      this.receipts.search(cid, { siteIds, from: r.start, to: r.end }),
       this.attendance
         .find({ companyId: cid, siteId: { $in: siteIds }, dateKey: { $gte: r.from, $lte: r.to } }, { siteId: 1, dateKey: 1, headCount: 1, present: 1 })
         .lean(),
-      this.progress
-        .find({ companyId: cid, siteId: { $in: siteIds } }, { siteId: 1, dateKey: 1, work: 1, photoIds: 1 })
-        .sort({ dateKey: -1 })
-        .lean(),
+      this.progress.search(cid, { siteIds }),
       owner ? this.payments.pendingCount(cid) : 0,
-      owner ? this.alerts.find({ companyId: cid, status: 'OPEN' }).sort({ createdAt: -1 }).limit(5).lean() : [],
+      owner ? this.alerts.latest(cid, 5, true) : [],
       this.tradeJobs.countDocuments({ companyId: cid, siteId: { $in: siteIds }, status: 'PENDING_VERIFY' }),
-      owner ? this.indents.countDocuments({ companyId: cid, status: 'PENDING_APPROVAL' }) : 0,
+      owner ? this.indents.awaitingApprovalCount(cid) : 0,
     ]);
     const myWallets = wallets.filter((w: any) => siteIds.some((s) => idStr(s) === idStr(w.siteId)) && (owner || idStr(w.holderId) === idStr(user._id)));
     const today = istDateKey();
@@ -239,19 +236,16 @@ export class PortalServiceImpl implements PortalService {
       this.userRepo.ofCompany(cid),
       this.entries.search(cid, { siteIds: [sid], from: r.start, to: r.end, ...(owner ? {} : { madeOrHeldBy: user._id }) }, { limit: 1000 }),
       this.ledger.wallets(cid),
-      this.receipts.find({ companyId: cid, siteId: sid, createdAt: inRange }).sort({ createdAt: -1 }).lean(),
+      this.receipts.search(cid, { siteIds: [sid], from: r.start, to: r.end }),
       this.attendance
         .find({ companyId: cid, siteId: sid, dateKey: { $gte: r.from, $lte: r.to } })
         .sort({ dateKey: -1 })
         .lean(),
       this.workers.find({ companyId: cid, active: true, $or: [{ siteId: sid }, { siteId: null }] }).lean(),
-      this.progress
-        .find({ companyId: cid, siteId: sid, dateKey: { $gte: r.from, $lte: r.to } })
-        .sort({ dateKey: -1 })
-        .lean(),
+      this.progress.search(cid, { siteIds: [sid], fromKey: r.from, toKey: r.to }),
       this.tradeJobs.find({ companyId: cid, siteId: sid, createdAt: inRange }).sort({ createdAt: -1 }).lean(),
       this.dir.companyTrades(cid),
-      this.indents.find({ companyId: cid, siteId: sid, createdAt: inRange }).sort({ createdAt: -1 }).lean(),
+      this.indents.onSite(cid, sid, r.start, r.end),
       this.siteOps.transfers
         .find({ companyId: cid, $or: [{ fromSiteId: sid }, { toSiteId: sid }], createdAt: inRange })
         .sort({ createdAt: -1 })
@@ -465,7 +459,7 @@ export class PortalServiceImpl implements PortalService {
   async alertList(phone: string) {
     const { user, company } = await this.dash.user(phone);
     if (user.role !== 'OWNER') throw new ForbiddenException();
-    const rows = await this.alerts.find({ companyId: company._id }).sort({ createdAt: -1 }).limit(200).lean();
+    const rows = await this.alerts.latest(company._id, 200);
     return rows.map((a) => ({ id: idStr(a._id), kind: a.kind, message: a.message.replace(/\*/g, ''), status: a.status ?? 'OPEN', at: a.createdAt }));
   }
 

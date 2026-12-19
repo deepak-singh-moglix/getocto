@@ -73,16 +73,10 @@ export class ReportService {
 
     const entries: LedgerEntry[] = await this.entries.search(companyId, { from: start, to: end });
     const wallets = await this.ledger.wallets(companyId);
-    const receipts = await this.receipts
-      .find({ companyId, createdAt: { $gte: start, $lt: end } })
-      .sort({ createdAt: 1 })
-      .lean();
-    const progress = await this.progress.find({ companyId, dateKey }).lean();
+    const receipts = await this.receipts.search(companyId, { from: start, to: end }, { oldest: true });
+    const progress = await this.progress.onDay(companyId, dateKey);
     const pending = await this.payments.pending(companyId);
-    const alerts = await this.alerts
-      .find({ companyId, createdAt: { $gte: start, $lt: end } })
-      .sort({ createdAt: 1 })
-      .lean();
+    const alerts = await this.alerts.between(companyId, start, end);
 
     const siteSummaries: SiteSummary[] = sites.map((s) => {
       const sid = String(s._id);

@@ -176,8 +176,8 @@ export class DevServiceImpl implements DevService {
       this.entries.search(cid, { status: 'ANY' }, { sort: 'created', limit: 60 }),
       this.payments.recent(cid, 30),
       this.payees.ofCompany(cid),
-      this.receipts.find({ companyId: cid }).setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(30).lean(),
-      this.alerts.find({ companyId: cid }).setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(20).lean(),
+      this.receipts.recent(cid, 30),
+      this.alerts.latest(cid, 20),
       this.ledger.wallets(cid),
     ]);
     const users = await this.userRepo.ofCompany(cid);

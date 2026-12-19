@@ -96,15 +96,9 @@ export class RaBillFlow implements FlowHandler {
     const from = new Date(to.getTime() - DAYS * 86_400_000);
     const fromKey = istDateKey(from);
     const [days, spendRows, mats, att, prev] = await Promise.all([
-      this.progress
-        .find({ companyId: site.companyId, siteId: site._id, dateKey: { $gte: fromKey } })
-        .sort({ dateKey: 1 })
-        .lean(),
+      this.progress.search(site.companyId, { siteIds: [site._id], fromKey }, { oldest: true }),
       this.entries.search(site.companyId, { siteIds: [site._id], kind: 'EXPENSE', excludePersonal: true, from }),
-      this.receipts
-        .find({ companyId: site.companyId, siteId: site._id, status: 'VERIFIED', createdAt: { $gte: from } })
-        .sort({ createdAt: 1 })
-        .lean(),
+      this.receipts.search(site.companyId, { siteIds: [site._id], status: 'VERIFIED', from }, { oldest: true }),
       this.attendance.find({ companyId: site.companyId, siteId: site._id, dateKey: { $gte: fromKey } }).lean(),
       this.bills.find({ companyId: site.companyId, siteId: site._id }).lean(),
     ]);

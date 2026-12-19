@@ -23,7 +23,7 @@ export class IndentFlow implements FlowHandler {
     private readonly userRepo: UserRepository,
     private readonly siteRepo: SiteRepository,
     private readonly dealerRepo: DealerRepository,
-    readonly indents: IndentRepository,
+    private readonly indents: IndentRepository,
     private readonly dir: DirectoryService,
     private readonly sites: SiteResolver,
     private readonly messaging: MessagingService,
@@ -63,7 +63,7 @@ export class IndentFlow implements FlowHandler {
       (said ? (await this.dir.companyDealers(turn.company._id)).find((d) => ` ${said} `.includes(` ${normName(d.name)} `))?.name : null) ??
       null;
     const dealer = dealerName ? (await this.dir.upsertDealer(turn.company._id, dealerName)).dealer : null;
-    const number = (await this.indents.countDocuments({ companyId: turn.company._id })) + 1;
+    const number = (await this.indents.countOf(turn.company._id)) + 1;
     const indent = await this.indents.create({
       companyId: turn.company._id,
       siteId: res.site._id,
@@ -111,7 +111,7 @@ export class IndentFlow implements FlowHandler {
 
   private async load(turn: Turn, id: string) {
     if (!Types.ObjectId.isValid(id)) return null;
-    return this.indents.findOne({ _id: oid(id), companyId: turn.company._id }).lean();
+    return this.indents.inCompany(turn.company._id, oid(id));
   }
 
   async approve(turn: Turn, id: string, dealerId?: string) {
@@ -137,10 +137,13 @@ export class IndentFlow implements FlowHandler {
         sections: [{ title: 'Dealers', rows: dealers.slice(0, 10).map((d) => ({ id: `indent_dealer:${i._id}:${d._id}`, title: d.name.slice(0, 24) })) }],
       });
     }
-    await this.indents.updateOne(
-      { _id: i._id, companyId: i.companyId },
-      { $set: { status: 'ORDERED', approvedAt: new Date(), orderedAt: new Date(), dealerId: dealer._id, dealerName: dealer.name } },
-    );
+    await this.indents.update(i.companyId, i._id, {
+      status: 'ORDERED',
+      approvedAt: new Date(),
+      orderedAt: new Date(),
+      dealerId: dealer._id,
+      dealerName: dealer.name,
+    });
     const site = await this.siteRepo.inCompany(i.companyId, i.siteId);
     const order = `🛒 *Order — ${turn.company.name}*\nSite: ${site?.name}\nMaal: *${itemsText(i)}*\nIndent #${i.number}. Kripya jaldi bhejein; challan site par OCTO mein log hoga.`;
     await this.messaging.sendProactive(
@@ -170,7 +173,7 @@ export class IndentFlow implements FlowHandler {
 
   /** Answer to Edit Qty: "40" or "cement 40, sariya 2". Returns false if it is not a quantity. */
   async onQty(turn: Turn, id: string, text: string) {
-    const i = await this.indents.findOne({ _id: oid(id), companyId: turn.company._id });
+    const i = await this.indents.docInCompany(turn.company._id, oid(id));
     if (!i) return false;
     const pairs = [...text.matchAll(/([a-z][a-z ]*?)\s*[:=-]?\s*(\d+(?:\.\d+)?)/gi)];
     const single = text.trim().match(/^(\d+(?:\.\d+)?)\s*[a-z]*$/i);
@@ -193,7 +196,7 @@ export class IndentFlow implements FlowHandler {
     if (turn.user.role !== 'OWNER') return turn.reply('Ye sirf Malik ke liye hai.');
     const i = await this.load(turn, id);
     if (!i) return turn.reply('Indent nahi mila.');
-    await this.indents.updateOne({ _id: i._id, companyId: i.companyId }, { $set: { status: 'HOLD' } });
+    await this.indents.update(i.companyId, i._id, { status: 'HOLD' });
     await turn.reply(`⏸️ Indent #${i.number} hold par.`);
     await this.tellRequester(i, `⏸️ Indent #${i.number} (${itemsText(i)}) abhi hold par hai — Malik se baat karein.`);
   }
@@ -212,8 +215,8 @@ export class IndentFlow implements FlowHandler {
    * Flow 4 link: a delivery at the site from the ordered dealer with a matching material
    * fulfils the open indent. Returns the indent number for the receipt message.
    */
-  async linkReceipt(r: MaterialReceipt): Promise<number | null> {
-    const open = await this.indents.find({ companyId: r.companyId, siteId: r.siteId, status: 'ORDERED' }).sort({ createdAt: 1 }).lean();
+  async linkReceipt(r: MaterialReceipt): Promise<{ _id: Types.ObjectId; number: number } | null> {
+    const open = await this.indents.orderedOnSite(r.companyId, r.siteId);
     const words = r.items.map((x) => normName(x.material).split(' ').pop() ?? '');
     const hit = open.find(
       (i) =>
@@ -221,10 +224,7 @@ export class IndentFlow implements FlowHandler {
         i.items.some((x) => words.some((w) => w && normName(x.material).includes(w))),
     );
     if (!hit) return null;
-    await this.indents.updateOne(
-      { _id: hit._id, companyId: hit.companyId },
-      { $set: { status: 'DELIVERED', deliveredAt: new Date() }, $push: { receiptIds: r._id } },
-    );
-    return hit.number;
+    await this.indents.markDelivered(hit.companyId, hit._id, r._id);
+    return { _id: hit._id, number: hit.number };
   }
 }

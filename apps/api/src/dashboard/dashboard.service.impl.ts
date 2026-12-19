@@ -176,13 +176,7 @@ export class DashboardServiceImpl implements DashboardService {
       accrued: rentAccrued(r),
       perDay: r.qty * r.ratePerDay,
     }));
-    const indents = (
-      await this.indents
-        .find({ companyId: company._id, status: { $in: ['PENDING_APPROVAL', 'ORDERED', 'HOLD'] } })
-        .sort({ createdAt: -1 })
-        .limit(20)
-        .lean()
-    ).map((i) => ({
+    const indents = (await this.indents.open(company._id)).map((i) => ({
       number: i.number,
       site: siteName(i.siteId),
       items: itemsText(i),
@@ -217,16 +211,8 @@ export class DashboardServiceImpl implements DashboardService {
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '';
     const mine = user.role !== 'OWNER';
     const [prog, recs, bills] = await Promise.all([
-      this.progress
-        .find({ companyId, siteId: { $in: siteIds }, ...(mine ? { reportedBy: user._id } : {}) })
-        .sort({ dateKey: -1 })
-        .limit(20)
-        .lean(),
-      this.receipts
-        .find({ companyId, siteId: { $in: siteIds }, 'mediaIds.0': { $exists: true }, ...(mine ? { loggedBy: user._id } : {}) })
-        .sort({ createdAt: -1 })
-        .limit(20)
-        .lean(),
+      this.progress.search(companyId, { siteIds, ...(mine ? { reportedBy: user._id } : {}) }, { limit: 20 }),
+      this.receipts.withPhotos(companyId, siteIds, mine ? user._id : undefined),
       this.entries.search(companyId, { siteIds, withMedia: true, ...(mine ? { createdBy: user._id } : {}) }, { limit: 30 }),
     ]);
     for (const p of prog)

@@ -94,23 +94,19 @@ export class GuardService implements FlowHandler {
   }
 
   async alert(id: string, companyId: Types.ObjectId) {
-    return Types.ObjectId.isValid(id) ? this.alerts.findOne({ _id: id, companyId }).lean() : null;
+    return Types.ObjectId.isValid(id) ? this.alerts.inCompany(companyId, id) : null;
   }
 
   /** [Approve Anyway]: the owner has looked; the entry stays and the flag is cleared. */
   async approve(id: string, by: User) {
-    const a = await this.alerts
-      .findOneAndUpdate({ _id: id, companyId: by.companyId }, { $set: { status: 'APPROVED', resolvedAt: new Date() } }, { new: true })
-      .lean();
+    const a = await this.alerts.resolve(by.companyId, id, 'APPROVED');
     if (a?.refs?.groupId) await this.ledger.unflagGroup(a.companyId, a.refs.groupId, ['DUPLICATE_IMAGE', 'RATE_SPIKE']);
     return a;
   }
 
   /** [Entry Hatao]: reverse the flagged ledger entry. */
   async reject(id: string, by: User) {
-    const a = await this.alerts
-      .findOneAndUpdate({ _id: id, companyId: by.companyId }, { $set: { status: 'REJECTED', resolvedAt: new Date() } }, { new: true })
-      .lean();
+    const a = await this.alerts.resolve(by.companyId, id, 'REJECTED');
     if (a?.refs?.groupId) await this.ledger.reverseGroup(a.companyId, a.refs.groupId, `Fraud shield: ${a.kind}`);
     return a;
   }

@@ -119,15 +119,12 @@ export class QueryFlow implements FlowHandler {
     const dealerRe = wordRe(dealerName);
     const matRe = wordRe(interp.query?.material);
 
-    const rows = await this.receipts
-      .find({
-        companyId,
-        siteId: { $in: siteIds },
-        ...(from || to ? { createdAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {}),
-        ...(dealer ? { $or: [{ dealerId: dealer._id }, { dealerName: dealerRe }] } : dealerRe ? { dealerName: dealerRe } : {}),
-      })
-      .sort({ createdAt: -1 })
-      .lean();
+    const rows = await this.receipts.search(companyId, {
+      siteIds,
+      from,
+      to,
+      ...(dealer || dealerRe ? { dealer: { id: dealer?._id, name: dealerRe ?? undefined } } : {}),
+    });
 
     // Per material + unit. With a material filter, only matching lines count.
     const tally = new Map<string, { material: string; unit: string; qty: number; deliveries: number }>();

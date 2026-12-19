@@ -131,7 +131,7 @@ export class PlatformServiceImpl implements PlatformService {
       this.spendByCompany(month),
       this.messages.countDocuments({ createdAt: { $gte: today.start } }),
       this.messages.countDocuments({ direction: 'in', createdAt: { $gte: new Date(Date.now() - 7 * DAY) } }),
-      this.alerts.countDocuments({ status: 'OPEN' }).setOptions(ANY_COMPANY),
+      this.alerts.countOpenAll(),
     ]);
 
     const byStatus: Record<LeadStatus, number> = { NEW: 0, CONTACTED: 0, DEMO: 0, WON: 0, LOST: 0 };
@@ -169,7 +169,7 @@ export class PlatformServiceImpl implements PlatformService {
           link: `/admin/leads?open=${l._id}`,
         });
     for (const c of companies) feed.push({ at: c.createdAt, kind: 'signup', text: `${c.name} signed up`, link: `/admin/customers/${c._id}` });
-    const recentAlerts = await this.alerts.find().setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(15).lean();
+    const recentAlerts = await this.alerts.latestAll(15);
     const cname = (id: unknown) => companies.find((c) => idStr(c._id) === idStr(id))?.name ?? '';
     for (const a of recentAlerts)
       feed.push({
@@ -223,7 +223,7 @@ export class PlatformServiceImpl implements PlatformService {
       this.tradeRepo.allCompanyIds(),
       this.activityByCompany(),
       this.spendByCompany(month),
-      this.alerts.aggregate([{ $match: { status: 'OPEN' } }, { $group: { _id: '$companyId', n: { $sum: 1 } } }]).option(ANY_COMPANY),
+      this.alerts.openCountByCompany(),
       this.leads.find({ companyId: { $ne: null } }, { companyId: 1, name: 1, source: 1 }).lean(),
     ]);
     const count = <T extends { companyId: unknown }>(xs: T[], cid: string) => xs.filter((x) => idStr(x.companyId) === cid).length;
@@ -268,12 +268,10 @@ export class PlatformServiceImpl implements PlatformService {
         this.groups.groups.find({ companyId: cid, active: true }).setOptions(ANY_COMPANY).lean(),
         this.entries.spendBySiteCategory(cid, month, month),
         this.ledger.wallets(cid),
-        this.receipts
-          .aggregate([{ $match: { companyId: cid } }, { $group: { _id: { siteId: '$siteId', status: '$status' }, n: { $sum: 1 } } }])
-          .option(ANY_COMPANY),
-        this.progress.find({ companyId: cid }, { siteId: 1, dateKey: 1, work: 1, photoIds: 1 }).setOptions(ANY_COMPANY).sort({ dateKey: -1 }).lean(),
+        this.receipts.statusCountsBySite(cid),
+        this.progress.search(cid),
         this.attendance.find({ companyId: cid }, { siteId: 1, dateKey: 1, headCount: 1 }).setOptions(ANY_COMPANY).sort({ dateKey: -1 }).lean(),
-        this.alerts.find({ companyId: cid }).setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(20).lean(),
+        this.alerts.latest(cid, 20),
         this.payments.pendingCount(cid),
         this.tradeJobs.countDocuments({ companyId: cid, status: 'PENDING_VERIFY' }),
         this.leads.findOne({ companyId: cid }).lean(),

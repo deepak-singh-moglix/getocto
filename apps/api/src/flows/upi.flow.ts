@@ -198,10 +198,7 @@ export class UpiFlow implements FlowHandler {
   /** The sender's latest delivery, logged in the last few minutes and still without an amount. */
   private async freshMaterial(turn: Turn) {
     const since = new Date(Date.now() - MATERIAL_LINK_MINUTES * 60_000);
-    const r = await this.receipts
-      .findOne({ companyId: turn.company._id, loggedBy: turn.user._id, createdAt: { $gte: since }, amount: null })
-      .sort({ createdAt: -1 })
-      .lean();
+    const r = await this.receipts.latestUnpricedBy(turn.company._id, turn.user._id, since);
     return r && turn.sites.some((s) => String(s._id) === String(r.siteId)) ? r : null;
   }
 
@@ -212,7 +209,7 @@ export class UpiFlow implements FlowHandler {
       const { dealer } = await this.dir.upsertDealer(r.companyId, p.payeeName);
       Object.assign(set, { dealerId: dealer._id, dealerName: dealer.name });
     }
-    await this.receipts.updateOne({ _id: r._id, companyId: r.companyId, amount: null }, { $set: set });
+    await this.receipts.fillAmount(r.companyId, r._id, set);
     return itemsText(r);
   }
 
@@ -220,7 +217,7 @@ export class UpiFlow implements FlowHandler {
   async linkToMaterial(turn: Turn, paymentId: string, receiptId: string) {
     const p = await this.payments.inCompany(turn.company._id, paymentId);
     if (!p || p.status !== 'PENDING_TAG') return turn.reply('Ye payment already tag ho chuka hai.');
-    const r = await this.receipts.findOne({ _id: receiptId, companyId: turn.company._id }).lean();
+    const r = await this.receipts.inCompany(turn.company._id, receiptId);
     const site = r ? turn.sites.find((s) => String(s._id) === String(r.siteId)) : undefined;
     if (!r || !site) return turn.reply('Ye delivery ab nahi mili. Payment 7 PM ko tag ke liye aayega.');
     // Only the owner's choice teaches OCTO to auto-tag this payee from now on.

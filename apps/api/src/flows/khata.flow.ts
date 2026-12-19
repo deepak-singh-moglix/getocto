@@ -98,7 +98,7 @@ export class KhataFlow implements FlowHandler {
         .filter((w) => w.length >= 3)[0] ?? normName(dealer.name);
     const re = new RegExp(`(^|[^a-z])${escapeRe(first)}`, 'i');
 
-    const receipts = await this.receipts.find({ companyId, $or: [{ dealerId: dealer._id }, { dealerId: null, dealerName: re }] }).lean();
+    const receipts = await this.receipts.ofDealer(companyId, dealer._id, re);
     const verified = receipts.filter((r) => r.status === 'VERIFIED');
 
     const payeeIds = await this.payees.idsNamed(companyId, re);
@@ -221,9 +221,7 @@ export class KhataFlow implements FlowHandler {
   async setBill(turn: Turn, dealerName: string, amount: number) {
     const dealer = await this.findDealer(turn.company._id, dealerName);
     if (!dealer) return false;
-    const r = await this.receipts
-      .findOne({ companyId: turn.company._id, dealerId: dealer._id, amount: null, status: { $in: ['VERIFIED', 'PENDING_DEALER'] } })
-      .sort({ createdAt: -1 });
+    const r = await this.receipts.latestUnpricedOfDealer(turn.company._id, dealer._id);
     if (!r) {
       await turn.reply(`${dealer.name} ka koi challan bina amount ke nahi mila.`);
       return true;
@@ -238,7 +236,7 @@ export class KhataFlow implements FlowHandler {
   /** Answer to "bill amount kitna hai?" after a dealer confirmed. */
   async onReceiptAmount(turn: Turn, receiptId: string, amount: number) {
     await this.dir.setAwaiting(turn.user.phone, null);
-    const r = await this.receipts.findOneAndUpdate({ _id: receiptId, companyId: turn.company._id }, { $set: { amount } }, { new: true }).lean();
+    const r = await this.receipts.setAmount(turn.company._id, receiptId, amount);
     if (!r) return;
     const dealer = r.dealerId ? await this.dealerRepo.inCompany(r.companyId, r.dealerId) : null;
     const k = dealer ? await this.build(dealer) : null;
