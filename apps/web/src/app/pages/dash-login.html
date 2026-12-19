@@ -1,0 +1,121 @@
+<aside class="hero">
+  <a class="brand" href="/" aria-label="OCTO home"><img src="/favicon.svg" alt="" /> OCTO</a>
+
+  <div class="pitch">
+    <p class="kicker">Owner dashboard</p>
+    <h2>Har site ka hisaab, <span>ek screen par.</span></h2>
+    <p class="lede">Spend, cash with engineers, dealer dues and haazri, filled in live from your team's WhatsApp.</p>
+  </div>
+
+  <div class="story" aria-hidden="true">
+    <div class="chat">
+      <div class="bubble me">dashboard <small>7:02 PM ✓✓</small></div>
+      <div class="bubble octo">
+        <b>OCTO</b>
+        🔗 Aapka dashboard link: <u>getocto.in/d/…</u>
+        <small>7:02 PM</small>
+      </div>
+    </div>
+    <div class="mini">
+      <div class="mini-head"><span>Aaj ka kharcha</span><em>Sample</em></div>
+      <div class="mini-amt">₹42,300</div>
+      <div class="bars">
+        @for (h of bars; track $index) {
+          <i [style.height.%]="h"></i>
+        }
+      </div>
+      <div class="mini-site"><span>Jhatikara</span><span>72% of budget</span></div>
+      <div class="meter"><i style="width: 72%"></i></div>
+    </div>
+  </div>
+
+  <ul class="trust">
+    <li>🔒 Code sirf aapke WhatsApp par</li>
+    <li>🔑 Koi password yaad nahi rakhna</li>
+    <li>🇮🇳 Hosted in India</li>
+  </ul>
+</aside>
+
+<main>
+  <div class="card">
+    @if (magic()) {
+      <h1>{{ error() ? 'Ye link kaam nahi kiya' : 'Opening your dashboard' }}</h1>
+      @if (!error()) {
+        <div class="loader" role="status"><span></span><span></span><span></span> <em>Link check ho raha hai…</em></div>
+      } @else {
+        <p class="err" role="alert">{{ error() }}</p>
+        <button class="primary" (click)="magic.set(false); error.set('')">Log in with a code instead</button>
+      }
+    } @else {
+      <ol class="steps" aria-label="Login steps">
+        <li [class.on]="true" [class.done]="sent()">
+          <b>{{ sent() ? '✓' : '1' }}</b> Mobile
+        </li>
+        <li class="line" [class.on]="sent()"></li>
+        <li [class.on]="sent()"><b>2</b> Code</li>
+      </ol>
+
+      @if (!sent()) {
+        <h1>Welcome back</h1>
+        <p class="muted">Apna mobile number daalein. OCTO WhatsApp par 6-digit code bhejega.</p>
+        <form (ngSubmit)="request()">
+          <label for="ph">Mobile number</label>
+          <div class="field phone">
+            <span class="cc">🇮🇳 +91</span>
+            <input id="ph" name="ph" [(ngModel)]="phone" inputmode="numeric" maxlength="11" autocomplete="tel-national" placeholder="98765 43210" />
+          </div>
+          <button class="primary" [disabled]="busy() || digits(phone).length !== 10">
+            @if (busy()) {
+              Bhej rahe hain…
+            } @else {
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Z" /></svg>
+              Send code on WhatsApp
+            }
+          </button>
+        </form>
+        <div class="tip">
+          <b>Sabse tez tareeka</b>
+          WhatsApp par OCTO ko <code>dashboard</code> likhein. Login link turant aa jayega.
+        </div>
+      } @else {
+        <h1>Code daalein</h1>
+        <p class="muted">
+          WhatsApp par bheja: <b>+91 {{ phone }}</b>
+          <a class="inline" (click)="changeNumber()">Badlein</a>
+        </p>
+        <form (ngSubmit)="verify()">
+          <label for="code">6-digit code</label>
+          <div class="otp" [class.filled]="code.length === 6">
+            <input
+              id="code"
+              name="code"
+              [(ngModel)]="code"
+              (ngModelChange)="onCode($event)"
+              inputmode="numeric"
+              maxlength="6"
+              autocomplete="one-time-code"
+              autofocus
+            />
+            @for (i of slots; track i) {
+              <span class="cell" [class.cur]="i === code.length" aria-hidden="true">{{ code[i] ?? '' }}</span>
+            }
+          </div>
+          <button class="primary" [disabled]="busy() || code.length !== 6">{{ busy() ? 'Check ho raha hai…' : 'Log in' }}</button>
+        </form>
+        <p class="resend">
+          @if (wait() > 0) {
+            Code nahi aaya? {{ wait() }}s mein dobara bhejein
+          } @else {
+            Code nahi aaya? <a (click)="request()">Dobara bhejein</a>
+          }
+        </p>
+      }
+
+      @if (error()) {
+        <p class="err" role="alert">{{ error() }}</p>
+      }
+    }
+
+    <p class="foot">OCTO abhi use nahi karte? <a href="/contact">Free demo book karein</a></p>
+  </div>
+</main>

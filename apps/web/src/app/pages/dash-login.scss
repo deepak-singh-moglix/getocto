@@ -1,0 +1,546 @@
+// Owner dashboard login: a brand panel telling the WhatsApp → dashboard story, and the form.
+// Mobile first: a teal header band with the card over it; two panes from 900px.
+$teal: #0f766e;
+$teal-dark: #115e59;
+$ink: #1f2a37;
+$muted: #6b7280;
+$line: #e5e7eb;
+
+:host {
+  display: block;
+  min-height: 100vh;
+  background: #f4f7f6;
+  color: $ink;
+  font: 14px/1.5 var(--o-font);
+}
+
+/* ───────── Brand panel ───────── */
+.hero {
+  position: relative;
+  overflow: hidden;
+  color: #ecfdf5;
+  padding: 22px clamp(18px, 5vw, 56px) 76px;
+  background:
+    radial-gradient(600px 360px at 0% 0%, rgba(45, 212, 191, 0.35), transparent 60%),
+    radial-gradient(520px 420px at 100% 100%, rgba(253, 230, 138, 0.18), transparent 60%), linear-gradient(160deg, $teal 0%, $teal-dark 70%, #134e4a 100%);
+}
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(180deg, #000 10%, transparent 85%);
+}
+.hero > * {
+  position: relative;
+  z-index: 1;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-decoration: none;
+  font-size: 15px;
+}
+.brand {
+  color: #fff;
+}
+.brand img {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.pitch {
+  margin-top: 22px;
+  max-width: 520px;
+}
+.kicker {
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.pitch h2 {
+  margin: 0;
+  font-family: 'Rubik', var(--o-font);
+  font-weight: 600;
+  font-size: clamp(24px, 3.4vw, 40px);
+  line-height: 1.15;
+  color: #fff;
+}
+.pitch h2 span {
+  display: block;
+  color: #99f6e4;
+}
+.lede {
+  margin: 12px 0 0;
+  max-width: 440px;
+  color: rgba(236, 253, 245, 0.85);
+  font-size: 15px;
+}
+// The illustration and trust row only fit the wide layout.
+.story,
+.trust {
+  display: none;
+}
+
+/* ───────── Form ───────── */
+main {
+  display: flex;
+  justify-content: center;
+  background: radial-gradient(500px 320px at 100% 0%, rgba(20, 184, 166, 0.08), transparent 70%);
+  padding: 0 16px 32px;
+  margin-top: -56px;
+  position: relative;
+  z-index: 2;
+}
+.card {
+  width: 100%;
+  max-width: 420px;
+  background: #fff;
+  border: 1px solid $line;
+  border-radius: 20px;
+  padding: clamp(22px, 5vw, 34px);
+  box-shadow:
+    0 24px 60px -20px rgba(15, 118, 110, 0.35),
+    0 2px 6px rgba(15, 23, 42, 0.04);
+  animation: rise 0.35s ease-out both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: #9ca3af;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.steps b {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid #d1d5db;
+  font-size: 11px;
+}
+.steps .on {
+  color: $teal;
+}
+.steps .on b {
+  border-color: $teal;
+  background: #ecfdf5;
+}
+.steps .done b {
+  background: $teal;
+  color: #fff;
+}
+.steps .line {
+  flex: 1;
+  height: 2px;
+  border-radius: 2px;
+  background: $line;
+  max-width: 56px;
+}
+.steps .line.on {
+  background: $teal;
+}
+
+h1 {
+  margin: 0 0 6px;
+  font-family: 'Rubik', var(--o-font);
+  font-weight: 600;
+  font-size: 24px;
+}
+.muted {
+  margin: 0 0 20px;
+  color: $muted;
+}
+.muted b {
+  color: $ink;
+}
+label {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #4b5563;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  border: 1.5px solid #d1d5db;
+  border-radius: 12px;
+  background: #fff;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.field:focus-within {
+  border-color: $teal;
+  box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.12);
+}
+.cc {
+  padding: 0 10px 0 12px;
+  border-right: 1px solid $line;
+  color: #374151;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  padding: 13px 12px;
+  font: inherit;
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  background: transparent;
+}
+
+// Six boxes over one real input, so paste and SMS/WhatsApp autofill keep working.
+.otp {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(6px, 2vw, 10px);
+}
+.otp input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font-size: 16px;
+  caret-color: transparent;
+}
+.cell {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1 / 1.15;
+  border: 1.5px solid #d1d5db;
+  border-radius: 12px;
+  font: 600 22px var(--o-mono);
+  color: $ink;
+  background: #fafafa;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.otp:focus-within .cell.cur {
+  border-color: $teal;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.12);
+}
+.otp.filled .cell {
+  border-color: #5eead4;
+  background: #f0fdfa;
+}
+
+.primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #14b8a6, $teal);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -8px rgba(15, 118, 110, 0.7);
+  transition:
+    transform 0.1s,
+    opacity 0.15s;
+}
+.primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+  box-shadow: none;
+}
+.primary svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.tip {
+  margin-top: 20px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #78350f;
+  font-size: 13px;
+}
+.tip b {
+  display: block;
+  margin-bottom: 2px;
+  color: #92400e;
+}
+.tip code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #fff;
+  border: 1px solid #fcd34d;
+  font: 600 12px var(--o-mono);
+}
+
+a {
+  color: $teal;
+  font-weight: 600;
+  cursor: pointer;
+}
+.inline {
+  margin-left: 6px;
+}
+.resend {
+  margin: 14px 0 0;
+  text-align: center;
+  color: $muted;
+  font-size: 13px;
+}
+.err {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 13px;
+}
+.loader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 16px 0 4px;
+  color: $muted;
+}
+.loader span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: $teal;
+  animation: blink 1s infinite ease-in-out;
+}
+.loader span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.loader span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+.loader em {
+  font-style: normal;
+  margin-left: 6px;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+    transform: scale(0.7);
+  }
+}
+.foot {
+  margin: 24px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid $line;
+  text-align: center;
+  color: $muted;
+  font-size: 12.5px;
+}
+
+/* ───────── Two panes from 900px ───────── */
+@media (min-width: 900px) {
+  :host {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+  .hero {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    padding: 36px clamp(32px, 5vw, 64px);
+    box-sizing: border-box;
+  }
+  .pitch {
+    margin-top: auto;
+  }
+  .story {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+    gap: 18px;
+    align-items: end;
+    max-width: 560px;
+    margin: 34px 0 auto;
+  }
+  .trust {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    margin: 28px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
+    color: rgba(236, 253, 245, 0.8);
+  }
+  main {
+    align-items: center;
+    margin: 0;
+    padding: 32px;
+  }
+  .card {
+    box-shadow:
+      0 30px 70px -30px rgba(15, 118, 110, 0.3),
+      0 2px 6px rgba(15, 23, 42, 0.04);
+  }
+}
+
+/* The illustration: a WhatsApp chat that turns into a dashboard card. */
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 18px;
+  background: #e7ddd3 radial-gradient(rgba(0, 0, 0, 0.04) 1px, transparent 1px) 0 0 / 12px 12px;
+  box-shadow: 0 20px 40px -18px rgba(0, 0, 0, 0.45);
+  color: #111827;
+  font-size: 12.5px;
+}
+.bubble {
+  max-width: 88%;
+  padding: 7px 10px 5px;
+  border-radius: 10px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
+}
+.bubble small {
+  display: block;
+  text-align: right;
+  font-size: 10px;
+  color: #6b7280;
+}
+.bubble.me {
+  align-self: flex-end;
+  background: #d9fdd3;
+  border-top-right-radius: 3px;
+}
+.bubble.octo {
+  background: #fff;
+  border-top-left-radius: 3px;
+}
+.bubble.octo b {
+  display: block;
+  color: $teal;
+  font-size: 11px;
+}
+.bubble u {
+  color: #0369a1;
+}
+
+.mini {
+  padding: 14px;
+  border-radius: 16px;
+  background: #fff;
+  color: $ink;
+  box-shadow: 0 24px 44px -20px rgba(0, 0, 0, 0.5);
+  transform: translateY(-14px) rotate(1.5deg);
+}
+.mini-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: $muted;
+}
+.mini-head em {
+  font-style: normal;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #f3f4f6;
+}
+.mini-amt {
+  margin: 2px 0 10px;
+  font:
+    600 22px 'Rubik',
+    var(--o-font);
+}
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 46px;
+}
+.bars i {
+  flex: 1;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(180deg, #2dd4bf, $teal);
+}
+.bars i:last-child {
+  background: linear-gradient(180deg, #fbbf24, #f59e0b);
+}
+.mini-site {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 12px;
+  font-size: 11.5px;
+  color: #4b5563;
+}
+.meter {
+  height: 6px;
+  margin-top: 5px;
+  border-radius: 6px;
+  background: #e5e7eb;
+  overflow: hidden;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #14b8a6, #f59e0b);
+}
+
+// On phones the hero band is short; the card carries the brand mark instead.
+@media (max-width: 899px) {
+  .hero .brand {
+    font-size: 14px;
+  }
+  .lede {
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .loader span {
+    animation: none;
+  }
+}
