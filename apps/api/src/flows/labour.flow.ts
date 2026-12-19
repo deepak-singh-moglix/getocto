@@ -186,8 +186,7 @@ export class LabourFlow implements FlowHandler {
     });
     const first = normName(worker.name).split(' ')[0];
     const re = new RegExp(`(^|[^a-z])${escapeRe(first)}`, 'i');
-    const when = from || to ? { occurredAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {};
-    const all = await this.entries.find({ companyId, kind: 'EXPENSE', status: 'ACTIVE', paidTo: re, ...when }).lean();
+    const all = await this.entries.search(companyId, { kind: 'EXPENSE', naming: { re, inItem: false }, from, to });
     // "Raju Plumber" (a trade) or "Raju Kumar" (another worker) are not this Raju.
     const others = [
       ...(await this.dir.companyTrades(companyId)).map((t) => t.name),

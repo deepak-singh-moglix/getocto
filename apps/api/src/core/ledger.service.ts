@@ -17,7 +17,7 @@ type Oid = Types.ObjectId;
 @Injectable()
 export class LedgerService {
   constructor(
-    readonly entries: LedgerEntryRepository,
+    private readonly entries: LedgerEntryRepository,
     private readonly events: EventsService,
   ) {}
 
@@ -88,22 +88,33 @@ export class LedgerService {
   }
 
   group(companyId: Oid, groupId: string) {
-    return this.entries.find({ companyId, groupId }).sort({ _id: 1 }).lean();
+    return this.entries.group(companyId, groupId);
+  }
+
+  /** Whether a group still has active lines (a payment not undone). */
+  isGroupActive(companyId: Oid, groupId: string) {
+    return this.entries.isGroupActive(companyId, groupId);
+  }
+
+  /** Marks a whole group (the fraud shield: DUPLICATE_IMAGE, RATE_SPIKE). */
+  async flagGroup(companyId: Oid, groupId: string, flag: string) {
+    await this.entries.flagGroup(companyId, groupId, flag);
+  }
+
+  async unflagGroup(companyId: Oid, groupId: string, flags: string[]) {
+    await this.entries.unflagGroup(companyId, groupId, flags);
   }
 
   async reverseGroup(companyId: Oid, groupId: string, reason: string) {
-    const sites = await this.entries.distinct('siteId', { companyId, groupId, status: 'ACTIVE', kind: 'EXPENSE' });
-    const res = await this.entries.updateMany(
-      { companyId, groupId, status: 'ACTIVE' },
-      { $set: { status: 'REVERSED', reversedAt: new Date(), reversedReason: reason } },
-    );
-    if (res.modifiedCount) this.changed(companyId, sites as Oid[]);
-    return res.modifiedCount;
+    const sites = await this.entries.expenseSitesOfGroup(companyId, groupId);
+    const n = await this.entries.reverseGroup(companyId, groupId, reason);
+    if (n) this.changed(companyId, sites);
+    return n;
   }
 
   /** Re-issues a group with changes (amount fix or site move). Returns the new group id. */
   async reissue(companyId: Oid, groupId: string, reason: string, change: (e: LedgerEntry) => Partial<LedgerEntry>) {
-    const old = await this.entries.find({ companyId, groupId, status: 'ACTIVE' }).lean();
+    const old = await this.entries.activeInGroup(companyId, groupId);
     if (!old.length) return null;
     await this.reverseGroup(companyId, groupId, reason);
     const newGroup = randomUUID();
@@ -122,41 +133,18 @@ export class LedgerService {
 
   /** Cash left with an engineer for a site = imprest given − cash spent. */
   async walletBalance(companyId: Oid, holderId: Oid, siteId: Oid) {
-    const [r] = await this.entries.aggregate([
-      { $match: { companyId, holderId, siteId, status: 'ACTIVE', mode: 'CASH' } },
-      {
-        $group: {
-          _id: null,
-          credit: { $sum: { $cond: [{ $eq: ['$kind', 'IMPREST'] }, '$amount', 0] } },
-          debit: { $sum: { $cond: [{ $eq: ['$kind', 'EXPENSE'] }, '$amount', 0] } },
-        },
-      },
-    ]);
-    return { given: r?.credit ?? 0, spent: r?.debit ?? 0, balance: round2((r?.credit ?? 0) - (r?.debit ?? 0)) };
+    const { given, spent } = await this.entries.walletTotals(companyId, holderId, siteId);
+    return { given, spent, balance: round2(given - spent) };
   }
 
-  /** All wallets (engineer × site) for a company. */
-  async wallets(companyId: Oid) {
-    return this.entries.aggregate([
-      { $match: { companyId, status: 'ACTIVE', mode: 'CASH', holderId: { $ne: null } } },
-      {
-        $group: {
-          _id: { holderId: '$holderId', siteId: '$siteId' },
-          given: { $sum: { $cond: [{ $eq: ['$kind', 'IMPREST'] }, '$amount', 0] } },
-          spent: { $sum: { $cond: [{ $eq: ['$kind', 'EXPENSE'] }, '$amount', 0] } },
-        },
-      },
-      { $project: { _id: 0, holderId: '$_id.holderId', siteId: '$_id.siteId', given: 1, spent: 1, balance: { $subtract: ['$given', '$spent'] } } },
-    ]);
+  /** All wallets (engineer × site) for a company, or for one engineer. */
+  wallets(companyId: Oid, holderId?: Oid) {
+    return this.entries.wallets(companyId, holderId);
   }
 
   /** Average unit rate for an item over past entries (for the rate-spike check). */
   async pastUnitRate(companyId: Oid, category: string, itemRegex: RegExp, excludeGroup: string) {
-    const rows = await this.entries
-      .find({ companyId, kind: 'EXPENSE', status: 'ACTIVE', category, item: itemRegex, qty: { $gt: 0 }, groupId: { $ne: excludeGroup } })
-      .sort({ occurredAt: -1 })
-      .limit(10)
-      .lean();
+    const rows = await this.entries.recentRated(companyId, category, itemRegex, excludeGroup);
     if (rows.length < 2) return null;
     const rates = rows.map((r) => r.amount / (r.qty as number));
     return { avg: rates.reduce((a, b) => a + b, 0) / rates.length, n: rates.length };

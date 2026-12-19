@@ -114,23 +114,9 @@ export class PortalServiceImpl implements PortalService {
     const siteIds = sites.map((s) => s._id);
     const inRange = { $gte: r.start, $lt: r.end };
     const [spend, daily, given, wallets, receipts, att, prog, pendingUpi, alerts, toVerify, toApprove] = await Promise.all([
-      this.entries.aggregate([
-        { $match: { companyId: cid, siteId: { $in: siteIds }, kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' }, occurredAt: inRange } },
-        { $group: { _id: { siteId: '$siteId', category: '$category', mode: '$mode' }, amount: { $sum: '$amount' }, n: { $sum: 1 } } },
-      ]),
-      this.entries.aggregate([
-        { $match: { companyId: cid, siteId: { $in: siteIds }, kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' }, occurredAt: inRange } },
-        {
-          $group: {
-            _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$occurredAt', timezone: 'Asia/Kolkata' } }, siteId: '$siteId' },
-            amount: { $sum: '$amount' },
-          },
-        },
-      ]),
-      this.entries.aggregate([
-        { $match: { companyId: cid, siteId: { $in: siteIds }, kind: 'IMPREST', status: 'ACTIVE', occurredAt: inRange } },
-        { $group: { _id: '$siteId', amount: { $sum: '$amount' } } },
-      ]),
+      this.entries.spendBreakdown(cid, siteIds, r.start, r.end),
+      this.entries.dailySpend(cid, siteIds, r.start, r.end),
+      this.entries.imprestBySite(cid, siteIds, r.start, r.end),
       this.ledger.wallets(cid),
       this.receipts.find({ companyId: cid, siteId: { $in: siteIds }, createdAt: inRange }, { siteId: 1, status: 1, amount: 1 }).lean(),
       this.attendance
@@ -140,7 +126,7 @@ export class PortalServiceImpl implements PortalService {
         .find({ companyId: cid, siteId: { $in: siteIds } }, { siteId: 1, dateKey: 1, work: 1, photoIds: 1 })
         .sort({ dateKey: -1 })
         .lean(),
-      owner ? this.payments.countDocuments({ companyId: cid, status: 'PENDING_TAG' }) : 0,
+      owner ? this.payments.pendingCount(cid) : 0,
       owner ? this.alerts.find({ companyId: cid, status: 'OPEN' }).sort({ createdAt: -1 }).limit(5).lean() : [],
       this.tradeJobs.countDocuments({ companyId: cid, siteId: { $in: siteIds }, status: 'PENDING_VERIFY' }),
       owner ? this.indents.countDocuments({ companyId: cid, status: 'PENDING_APPROVAL' }) : 0,
@@ -251,17 +237,7 @@ export class PortalServiceImpl implements PortalService {
     const inRange = { $gte: r.start, $lt: r.end };
     const [people, entries, wallets, receipts, att, workers, prog, jobs, trades, indents, transfers, rentals, bills] = await Promise.all([
       this.userRepo.ofCompany(cid),
-      this.entries
-        .find({
-          companyId: cid,
-          siteId: sid,
-          status: 'ACTIVE',
-          occurredAt: inRange,
-          ...(owner ? {} : { $or: [{ createdBy: user._id }, { holderId: user._id }] }),
-        })
-        .sort({ occurredAt: -1 })
-        .limit(1000)
-        .lean(),
+      this.entries.search(cid, { siteIds: [sid], from: r.start, to: r.end, ...(owner ? {} : { madeOrHeldBy: user._id }) }, { limit: 1000 }),
       this.ledger.wallets(cid),
       this.receipts.find({ companyId: cid, siteId: sid, createdAt: inRange }).sort({ createdAt: -1 }).lean(),
       this.attendance
@@ -439,9 +415,11 @@ export class PortalServiceImpl implements PortalService {
     const { user, company, sites } = await this.dash.user(phone);
     const ids = siteId ? sites.filter((s) => idStr(s._id) === siteId).map((s) => s._id) : sites.map((s) => s._id);
     if (siteId && !ids.length) throw new NotFoundException('Site not found');
-    const q: any = { companyId: company._id, siteId: { $in: ids }, status: 'ACTIVE', occurredAt: { $gte: r.start, $lt: r.end } };
-    if (user.role !== 'OWNER') q.$or = [{ createdBy: user._id }, { holderId: user._id }];
-    const [rows, people] = await Promise.all([this.entries.find(q).sort({ occurredAt: -1 }).limit(5000).lean(), this.userRepo.ofCompany(company._id)]);
+    const mine = user.role !== 'OWNER' ? { madeOrHeldBy: user._id } : {};
+    const [rows, people] = await Promise.all([
+      this.entries.search(company._id, { siteIds: ids, from: r.start, to: r.end, ...mine }, { limit: 5000 }),
+      this.userRepo.ofCompany(company._id),
+    ]);
     const who = (id: unknown) => people.find((p) => idStr(p._id) === idStr(id))?.name ?? '';
     const siteName = (id: unknown) => sites.find((s) => idStr(s._id) === idStr(id))?.name ?? '';
     return rows.map((e) => ({

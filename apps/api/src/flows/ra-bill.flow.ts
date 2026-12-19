@@ -100,9 +100,7 @@ export class RaBillFlow implements FlowHandler {
         .find({ companyId: site.companyId, siteId: site._id, dateKey: { $gte: fromKey } })
         .sort({ dateKey: 1 })
         .lean(),
-      this.entries
-        .find({ companyId: site.companyId, siteId: site._id, kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' }, occurredAt: { $gte: from } })
-        .lean(),
+      this.entries.search(site.companyId, { siteIds: [site._id], kind: 'EXPENSE', excludePersonal: true, from }),
       this.receipts
         .find({ companyId: site.companyId, siteId: site._id, status: 'VERIFIED', createdAt: { $gte: from } })
         .sort({ createdAt: 1 })

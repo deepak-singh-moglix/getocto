@@ -102,11 +102,7 @@ export class GuardService implements FlowHandler {
     const a = await this.alerts
       .findOneAndUpdate({ _id: id, companyId: by.companyId }, { $set: { status: 'APPROVED', resolvedAt: new Date() } }, { new: true })
       .lean();
-    if (a?.refs?.groupId)
-      await this.ledger.entries.updateMany(
-        { companyId: a.companyId, groupId: a.refs.groupId },
-        { $pull: { flags: { $in: ['DUPLICATE_IMAGE', 'RATE_SPIKE'] } } },
-      );
+    if (a?.refs?.groupId) await this.ledger.unflagGroup(a.companyId, a.refs.groupId, ['DUPLICATE_IMAGE', 'RATE_SPIKE']);
     return a;
   }
 
@@ -123,7 +119,7 @@ export class GuardService implements FlowHandler {
   async checkDuplicateImage(m: Media, by: User, amount?: number, ref: { groupId?: string; receiptId?: string } = {}): Promise<boolean> {
     const twin = await this.media.findLookalike(m, ['PARCHI', 'UPI_SCREENSHOT', 'CHALLAN']);
     if (!twin) return false;
-    if (ref.groupId) await this.ledger.entries.updateMany({ companyId: by.companyId, groupId: ref.groupId }, { $addToSet: { flags: 'DUPLICATE_IMAGE' } });
+    if (ref.groupId) await this.ledger.flagGroup(by.companyId, ref.groupId, 'DUPLICATE_IMAGE');
     const when = istDateLabel(istDateKey(new Date(twin.createdAt)));
     await this.alertOwner(
       m.companyId!,
@@ -150,7 +146,7 @@ export class GuardService implements FlowHandler {
           `📈 *Rate check:* ${siteName} par ${it.item} ${inr(rate)}/${it.unit ?? 'unit'} laga, pichhle ${past.n} entries ka average ${inr(past.avg)} hai (+${Math.round((rate / past.avg - 1) * 100)}%). ${CATEGORY_LABEL[it.category as ExpenseCategory]}`,
           { groupId },
         );
-        await this.ledger.entries.updateMany({ companyId, groupId }, { $addToSet: { flags: 'RATE_SPIKE' } });
+        await this.ledger.flagGroup(companyId, groupId, 'RATE_SPIKE');
       }
     }
   }

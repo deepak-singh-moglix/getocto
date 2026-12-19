@@ -107,13 +107,21 @@ function violation(model: string, op: string, filter: unknown, at?: string) {
   log.error(msg);
 }
 
-/** The first stack frame in our own code, e.g. "flows/indent.flow.js:88". */
+/**
+ * The first stack frame in our own code, e.g. "flows/indent.flow.js:88". A query in a named
+ * repository method also names who called it: "repositories/site.repository.js:30 ← flows/indent.flow.js:141".
+ */
 function caller(stack = ''): string {
+  const frames: string[] = [];
   for (const l of stack.split('\n').slice(1)) {
     const m = l.match(/[/\\](?:dist|src)[/\\](.+?\.[jt]s):(\d+)/);
-    if (m && !m[1].includes('tenancy') && !l.includes('node_modules')) return `${m[1]}:${m[2]}`;
+    if (!m || m[1].includes('tenancy') || l.includes('node_modules')) continue;
+    const at = `${m[1]}:${m[2]}`;
+    if (m[1].includes('base.repository')) continue;
+    if (!m[1].startsWith('repositories')) return frames.length ? `${frames[0]} ← ${at}` : at;
+    if (!frames.length) frames.push(at);
   }
-  return 'unknown';
+  return frames[0] ?? 'unknown';
 }
 
 function safe(v: unknown) {

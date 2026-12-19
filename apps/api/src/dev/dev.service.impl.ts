@@ -173,9 +173,9 @@ export class DevServiceImpl implements DevService {
     const cid = new Types.ObjectId(companyId);
     const [summary, entries, payments, payees, receipts, alerts, wallets] = await Promise.all([
       this.reports.build(cid),
-      this.entries.find({ companyId: cid }).setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(60).lean(),
-      this.payments.find({ companyId: cid }).setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(30).lean(),
-      this.payees.find({ companyId: cid }).setOptions(ANY_COMPANY).lean(),
+      this.entries.search(cid, { status: 'ANY' }, { sort: 'created', limit: 60 }),
+      this.payments.recent(cid, 30),
+      this.payees.ofCompany(cid),
       this.receipts.find({ companyId: cid }).setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(30).lean(),
       this.alerts.find({ companyId: cid }).setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(20).lean(),
       this.ledger.wallets(cid),

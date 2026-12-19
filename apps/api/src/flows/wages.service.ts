@@ -56,7 +56,7 @@ export class WagesService {
   async load(site: SiteRef, week: Week): Promise<Sheet> {
     let saved = await this.sheets.findOne({ companyId: site.companyId, siteId: site._id, weekTo: week.to }).lean();
     // A paid sheet whose payment was undone goes back to approved.
-    if (saved?.status === 'PAID' && saved.groupId && !(await this.entries.exists({ companyId: site.companyId, groupId: saved.groupId, status: 'ACTIVE' }))) {
+    if (saved?.status === 'PAID' && saved.groupId && !(await this.entries.isGroupActive(site.companyId, saved.groupId))) {
       saved = await this.sheets
         .findOneAndUpdate(
           { _id: saved._id, companyId: site.companyId, status: 'PAID' },

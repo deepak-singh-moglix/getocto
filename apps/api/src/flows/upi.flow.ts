@@ -108,7 +108,7 @@ export class UpiFlow implements FlowHandler {
 
     // UTR dedupe — the same payment forwarded twice (or recycled) is never counted twice.
     if (upi.utr) {
-      const dup = await this.payments.findOne({ companyId, utr: upi.utr, status: { $ne: 'DUPLICATE' } }).lean();
+      const dup = await this.payments.byUtr(companyId, upi.utr);
       if (dup) {
         await this.payments.create({
           companyId,
@@ -218,7 +218,7 @@ export class UpiFlow implements FlowHandler {
 
   /** "Haan, isi ka": the payment is for the material just logged → Material at that site. */
   async linkToMaterial(turn: Turn, paymentId: string, receiptId: string) {
-    const p = await this.payments.findOne({ _id: paymentId, companyId: turn.company._id }).lean();
+    const p = await this.payments.inCompany(turn.company._id, paymentId);
     if (!p || p.status !== 'PENDING_TAG') return turn.reply('Ye payment already tag ho chuka hai.');
     const r = await this.receipts.findOne({ _id: receiptId, companyId: turn.company._id }).lean();
     const site = r ? turn.sites.find((s) => String(s._id) === String(r.siteId)) : undefined;
@@ -226,10 +226,7 @@ export class UpiFlow implements FlowHandler {
     // Only the owner's choice teaches OCTO to auto-tag this payee from now on.
     const payee = turn.user.role === 'OWNER' ? await this.upsertPayee(p, { siteId: site._id, category: 'MATERIAL', ignore: false }) : null;
     const tagged = { ...p, siteId: site._id, category: 'MATERIAL' as ExpenseCategory, payeeId: payee?._id ?? p.payeeId ?? null };
-    await this.payments.updateOne(
-      { _id: p._id, companyId: p.companyId },
-      { $set: { status: 'TAGGED', siteId: site._id, category: 'MATERIAL', ...(payee ? { payeeId: payee._id } : {}) } },
-    );
+    await this.payments.update(p.companyId, p._id, { status: 'TAGGED', siteId: site._id, category: 'MATERIAL', ...(payee ? { payeeId: payee._id } : {}) });
     const groupId = await this.postToLedger(tagged as UpiPayment, payee, turn.user._id, turn.logId);
     await this.dir.setLastAction(turn.user.phone, 'LEDGER', groupId);
     const items = await this.attachToReceipt(r, p);
@@ -241,7 +238,7 @@ export class UpiFlow implements FlowHandler {
   }
 
   async notForMaterial(turn: Turn, paymentId: string) {
-    const p = await this.payments.findOne({ _id: paymentId, companyId: turn.company._id }).lean();
+    const p = await this.payments.inCompany(turn.company._id, paymentId);
     if (!p || p.status !== 'PENDING_TAG') return turn.reply('Theek hai.');
     const msg = `👍 Theek hai, alag rakha. ${inr(p.amount)} → ${p.payeeName ?? 'payee'} — 7 PM ko poochenge kis site/head ka tha.`;
     if (turn.user.role === 'OWNER') return turn.reply({ kind: 'buttons', text: msg, buttons: [{ id: `upi_ask:${p._id}`, title: 'Abhi tag karein' }] });
@@ -250,11 +247,11 @@ export class UpiFlow implements FlowHandler {
 
   private async findPayee(companyId: Types.ObjectId, upiId?: string | null, name?: string | null) {
     if (upiId) {
-      const byId = await this.payees.findOne({ companyId, upiId: upiId.toLowerCase() }).lean();
+      const byId = await this.payees.byUpiId(companyId, upiId);
       if (byId) return byId;
     }
     const key = normName(name ?? '');
-    if (key) return this.payees.findOne({ companyId, nameKey: key, upiId: upiId ? { $in: [null, upiId.toLowerCase()] } : { $exists: true } }).lean();
+    if (key) return this.payees.byNameKey(companyId, key, upiId);
     return null;
   }
 
@@ -271,16 +268,16 @@ export class UpiFlow implements FlowHandler {
       upiPaymentId: p._id,
       occurredAt: p.paidAt,
     });
-    await this.payments.updateOne({ _id: p._id, companyId: p.companyId }, { $set: { ledgerGroupId: groupId } });
+    await this.payments.update(p.companyId, p._id, { ledgerGroupId: groupId });
     return groupId;
   }
 
   pendingCount(companyId: Types.ObjectId) {
-    return this.payments.countDocuments({ companyId, status: 'PENDING_TAG' });
+    return this.payments.pendingCount(companyId);
   }
 
   pending(companyId: Types.ObjectId) {
-    return this.payments.find({ companyId, status: 'PENDING_TAG' }).sort({ paidAt: 1 }).lean();
+    return this.payments.pending(companyId);
   }
 
   /** Builds the "which site/head was this for?" question for one payment. */
@@ -305,7 +302,7 @@ export class UpiFlow implements FlowHandler {
       return 0;
     }
     const first = list[0];
-    await this.payments.updateOne({ _id: first._id, companyId: first.companyId }, { $set: { promptedAt: new Date() } });
+    await this.payments.update(first.companyId, first._id, { promptedAt: new Date() });
     const q = await this.question(first, list.length);
     if (opts.proactive) {
       const total = list.reduce((a, b) => a + b.amount, 0);
@@ -324,7 +321,7 @@ export class UpiFlow implements FlowHandler {
   }
 
   async askOne(turn: Turn, paymentId: string) {
-    const p = await this.payments.findOne({ _id: paymentId, companyId: turn.company._id }).lean();
+    const p = await this.payments.inCompany(turn.company._id, paymentId);
     if (!p || p.status !== 'PENDING_TAG') return turn.reply('Ye payment already tag ho chuka hai.');
     await turn.reply(await this.question(p, await this.pendingCount(turn.company._id)));
   }
@@ -332,18 +329,15 @@ export class UpiFlow implements FlowHandler {
   /** Owner picked a head. */
   async onCategory(turn: Turn, paymentId: string, cat: ExpenseCategory) {
     if (turn.user.role !== 'OWNER') return turn.reply('UPI tag sirf Malik kar sakte hain.');
-    const p = await this.payments.findOne({ _id: paymentId, companyId: turn.company._id }).lean();
+    const p = await this.payments.inCompany(turn.company._id, paymentId);
     if (!p || p.status !== 'PENDING_TAG') {
       await turn.reply('Ye payment already tag ho chuka hai.');
       return this.promptNext(turn.user, { proactive: false });
     }
     if (cat === 'PERSONAL') {
       const payee = await this.upsertPayee(p, { ignore: true, category: 'PERSONAL', siteId: null });
-      await this.payments.updateOne({ _id: p._id, companyId: p.companyId }, { $set: { status: 'IGNORED', category: 'PERSONAL', payeeId: payee._id } });
-      await this.payments.updateMany(
-        { companyId: p.companyId, status: 'PENDING_TAG', $or: this.payeeMatch(p) },
-        { $set: { status: 'IGNORED', category: 'PERSONAL', payeeId: payee._id } },
-      );
+      await this.payments.update(p.companyId, p._id, { status: 'IGNORED', category: 'PERSONAL', payeeId: payee._id });
+      await this.payments.updatePendingToSamePayee(p, { status: 'IGNORED', category: 'PERSONAL', payeeId: payee._id });
       await turn.reply(`🙈 ${p.payeeName ?? 'Payee'} ko personal/ignore mark kiya. Aage ke payments bhi ignore honge.`);
       return this.promptNext(turn.user);
     }
@@ -356,23 +350,20 @@ export class UpiFlow implements FlowHandler {
 
   /** Owner picked the site: post to ledger, remember the payee, auto-tag its other pending payments. */
   async onSite(turn: Turn, paymentId: string, cat: ExpenseCategory, siteId: string) {
-    const p = await this.payments.findOne({ _id: paymentId, companyId: turn.company._id }).lean();
+    const p = await this.payments.inCompany(turn.company._id, paymentId);
     if (!p || p.status !== 'PENDING_TAG') return turn.reply('Ye payment already tag ho chuka hai.');
     const site = turn.sites.find((s) => String(s._id) === siteId);
     if (!site) return turn.reply('Site nahi mili.');
     const payee = await this.upsertPayee(p, { siteId: site._id, category: cat, ignore: false });
     const tagged = { ...p, siteId: site._id, category: cat, payeeId: payee._id };
-    await this.payments.updateOne({ _id: p._id, companyId: p.companyId }, { $set: { status: 'TAGGED', siteId: site._id, category: cat, payeeId: payee._id } });
+    await this.payments.update(p.companyId, p._id, { status: 'TAGGED', siteId: site._id, category: cat, payeeId: payee._id });
     await this.postToLedger(tagged as UpiPayment, payee, turn.user._id, turn.logId);
 
     // Same payee, still pending → tag them too.
-    const others = await this.payments.find({ companyId: p.companyId, status: 'PENDING_TAG', $or: this.payeeMatch(p) }).lean();
+    const others = await this.payments.pendingToSamePayee(p);
     for (const o of others) {
       const t = { ...o, siteId: site._id, category: cat, payeeId: payee._id };
-      await this.payments.updateOne(
-        { _id: o._id, companyId: o.companyId },
-        { $set: { status: 'AUTO_TAGGED', siteId: site._id, category: cat, payeeId: payee._id } },
-      );
+      await this.payments.update(o.companyId, o._id, { status: 'AUTO_TAGGED', siteId: site._id, category: cat, payeeId: payee._id });
       await this.postToLedger(t as UpiPayment, payee, turn.user._id);
     }
 
@@ -391,28 +382,14 @@ export class UpiFlow implements FlowHandler {
     await this.dir.setAwaiting(turn.user.phone, null);
     if (label) {
       const clean = label.trim().slice(0, 40);
-      await this.payees.updateOne({ _id: payeeId, companyId: turn.company._id }, { $set: { label: clean } });
+      await this.payees.setLabel(turn.company._id, payeeId, clean);
       await turn.reply(`🏷️ Saved: ${clean}`);
     }
     await this.promptNext(turn.user);
   }
 
-  private payeeMatch(p: UpiPayment) {
-    const or: any[] = [];
-    if (p.upiId) or.push({ upiId: p.upiId });
-    if (p.payeeName) or.push({ upiId: null, payeeName: p.payeeName });
-    return or.length ? or : [{ _id: null }];
-  }
-
   private async upsertPayee(p: UpiPayment, patch: Partial<Payee>) {
     const nameKey = normName(p.payeeName ?? p.upiId ?? 'unknown') || 'unknown';
-    const filter = p.upiId ? { companyId: p.companyId, upiId: p.upiId } : { companyId: p.companyId, nameKey, upiId: null };
-    return (await this.payees
-      .findOneAndUpdate(
-        filter,
-        { $set: patch, $setOnInsert: { name: p.payeeName ?? p.upiId ?? 'Unknown', nameKey } },
-        { upsert: true, returnDocument: 'after' },
-      )
-      .lean())!;
+    return this.payees.upsert(p.companyId, { upiId: p.upiId, nameKey }, p.payeeName ?? p.upiId ?? 'Unknown', patch);
   }
 }

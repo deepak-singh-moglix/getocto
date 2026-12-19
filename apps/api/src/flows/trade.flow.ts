@@ -206,7 +206,7 @@ export class TradeFlow implements FlowHandler {
   async advanceOutstanding(companyId: Types.ObjectId, trade: Trade) {
     // Full name: "Raju Plumber" is not "Raju" the mistri.
     const re = new RegExp(`(^|[^a-z])${normName(trade.name).split(' ').map(escapeRe).join('\\s+')}`, 'i');
-    const given = await this.entries.find({ companyId, kind: 'EXPENSE', status: 'ACTIVE', paidTo: re, item: { $not: new RegExp(`^${PAYOUT_ITEM}`) } }).lean();
+    const given = await this.entries.search(companyId, { kind: 'EXPENSE', naming: { re, inItem: false }, itemNot: new RegExp(`^${PAYOUT_ITEM}`) });
     const deducted = await this.jobs.find({ companyId, tradeId: trade._id, status: 'PAID' }, { advanceDeducted: 1 }).lean();
     const a = given.reduce((x, e) => x + e.amount, 0) - deducted.reduce((x, j) => x + (j.advanceDeducted ?? 0), 0);
     return Math.max(0, a);

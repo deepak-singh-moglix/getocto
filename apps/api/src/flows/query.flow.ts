@@ -184,16 +184,8 @@ export class QueryFlow implements FlowHandler {
     // For a dealer, money paid to them too (cash entries naming them + their UPI payments).
     let paid = '';
     if (dealerRe) {
-      const upi = await this.payments.find({ companyId, payeeName: dealerRe }, { _id: 1 }).lean();
-      const money = await this.entries
-        .find({
-          companyId,
-          kind: 'EXPENSE',
-          status: 'ACTIVE',
-          siteId: { $in: siteIds },
-          $or: [{ paidTo: dealerRe }, { item: dealerRe }, ...(upi.length ? [{ upiPaymentId: { $in: upi.map((u) => u._id) } }] : [])],
-        })
-        .lean();
+      const upiPaymentIds = await this.payments.idsPaidTo(companyId, { name: dealerRe });
+      const money = await this.entries.search(companyId, { kind: 'EXPENSE', siteIds, naming: { re: dealerRe, upiPaymentIds } });
       const sum = money.reduce((a, b) => a + b.amount, 0);
       paid = `\n\n💸 ${dealerName} ko payment ab tak: ${sum ? `*${inr(sum)}*` : 'koi record nahi'}`;
     }
@@ -244,47 +236,25 @@ export class QueryFlow implements FlowHandler {
     const re = new RegExp(`(^|[^a-z])${escapeRe(first)}`, 'i');
 
     // Payees the owner labelled with this name ("Ramu mistri") count too.
-    const labelled = await this.payees.find({ companyId, $or: [{ label: re }, { name: re }] }, { _id: 1 }).lean();
-    const payeeIds = labelled.map((p) => p._id);
-
-    const when = (field: string) => (from || to ? { [field]: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {});
-
-    const upiIdsForPayees = payeeIds.length ? (await this.payments.find({ companyId, payeeId: { $in: payeeIds } }, { _id: 1 }).lean()).map((p) => p._id) : [];
-    const expenseRows = await this.entries
-      .find({
-        companyId,
-        kind: 'EXPENSE',
-        status: 'ACTIVE',
-        siteId: { $in: siteIds },
-        category: { $ne: 'PERSONAL' },
-        ...when('occurredAt'),
-        $or: [{ paidTo: re }, { item: re }, ...(upiIdsForPayees.length ? [{ upiPaymentId: { $in: upiIdsForPayees } }] : [])],
-      })
-      .sort({ occurredAt: -1 })
-      .lean();
+    const payeeIds = await this.payees.idsNamed(companyId, re);
+    const upiIdsForPayees = await this.payments.idsPaidTo(companyId, { payeeIds });
+    const expenseRows = await this.entries.search(companyId, {
+      kind: 'EXPENSE',
+      siteIds,
+      excludePersonal: true,
+      from,
+      to,
+      naming: { re, upiPaymentIds: upiIdsForPayees },
+    });
 
     // An engineer with this name: cash handed over as imprest.
     const engineers = await this.dir.companySupervisors(companyId);
     const engineer = fuzzyPick(asked, engineers, (e) => [e.name]);
     const engineerHit = engineer && re.test(engineer.name) ? engineer : null;
-    const imprestRows = engineerHit
-      ? await this.entries
-          .find({ companyId, kind: 'IMPREST', status: 'ACTIVE', holderId: engineerHit._id, siteId: { $in: siteIds }, ...when('occurredAt') })
-          .sort({ occurredAt: -1 })
-          .lean()
-      : [];
+    const imprestRows = engineerHit ? await this.entries.search(companyId, { kind: 'IMPREST', holderId: engineerHit._id, siteIds, from, to }) : [];
 
     // UPI screenshots not yet tagged to a site: no site, so only outside a site group.
-    const untagged = groupSite
-      ? []
-      : await this.payments
-          .find({
-            companyId,
-            status: 'PENDING_TAG',
-            ...when('paidAt'),
-            $or: [{ payeeName: re }, ...(payeeIds.length ? [{ payeeId: { $in: payeeIds } }] : [])],
-          })
-          .lean();
+    const untagged = groupSite ? [] : await this.payments.pendingPaidTo(companyId, re, payeeIds, from, to);
 
     const people = await this.userRepo.ofCompany(companyId);
     const nameOf = (id: any) => people.find((u) => String(u._id) === String(id))?.name ?? '—';
@@ -356,23 +326,15 @@ export class QueryFlow implements FlowHandler {
       return;
     }
     const siteIds = scopeSites.map((s) => s._id);
-    const when = (field: string) => (from || to ? { [field]: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {});
-
     const [expenseRows, imprestRows, engineers] = await Promise.all([
-      this.entries
-        .find({ companyId, kind: 'EXPENSE', status: 'ACTIVE', siteId: { $in: siteIds }, category: { $ne: 'PERSONAL' }, ...when('occurredAt') })
-        .sort({ occurredAt: -1 })
-        .lean(),
-      this.entries
-        .find({ companyId, kind: 'IMPREST', status: 'ACTIVE', siteId: { $in: siteIds }, ...when('occurredAt') })
-        .sort({ occurredAt: -1 })
-        .lean(),
+      this.entries.search(companyId, { kind: 'EXPENSE', siteIds, excludePersonal: true, from, to }),
+      this.entries.search(companyId, { kind: 'IMPREST', siteIds, from, to }),
       this.dir.companySupervisors(companyId),
     ]);
     const upiIds = expenseRows.map((e) => e.upiPaymentId).filter((x): x is Types.ObjectId => !!x);
-    const upis = upiIds.length ? await this.payments.find({ companyId, _id: { $in: upiIds } }, { payeeName: 1, payeeId: 1 }).lean() : [];
+    const upis = await this.payments.payeesOf(companyId, upiIds);
     const labelIds = upis.map((u) => u.payeeId).filter((x): x is Types.ObjectId => !!x);
-    const labels = labelIds.length ? await this.payees.find({ companyId, _id: { $in: labelIds } }, { label: 1, name: 1 }).lean() : [];
+    const labels = await this.payees.labels(companyId, labelIds);
     const upiPayee = (id: any) => {
       const u = upis.find((x) => String(x._id) === String(id));
       if (!u) return null;
@@ -453,15 +415,7 @@ export class QueryFlow implements FlowHandler {
     if (!scopeSites.length) return turn.reply('Aapki koi site nahi hai, isliye hisaab nahi dikha sakte.');
     const cat = interp.query?.category && interp.query.category !== 'PERSONAL' ? interp.query.category : null;
     const item = interp.query?.item?.trim() || null;
-    const base = {
-      companyId,
-      kind: 'EXPENSE' as const,
-      status: 'ACTIVE' as const,
-      siteId: { $in: scopeSites.map((s) => s._id) },
-      ...(from || to ? { occurredAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {}),
-      category: cat ?? { $ne: 'PERSONAL' },
-    };
-    let rows = await this.entries.find(base).sort({ occurredAt: -1 }).lean();
+    let rows = await this.entries.search(companyId, { kind: 'EXPENSE', siteIds: scopeSites.map((s) => s._id), from, to, category: cat, excludePersonal: true });
     let itemUsed = false;
     if (item) {
       const re = new RegExp(`(^|[^a-z])${escapeRe(item.toLowerCase())}`, 'i');
@@ -498,16 +452,7 @@ export class QueryFlow implements FlowHandler {
   }
 
   private async materialSpend(companyId: Types.ObjectId, siteIds: Types.ObjectId[], re: RegExp, from: Date | null, to: Date | null) {
-    const rows = await this.entries
-      .find({
-        companyId,
-        kind: 'EXPENSE',
-        status: 'ACTIVE',
-        siteId: { $in: siteIds },
-        item: re,
-        ...(from || to ? { occurredAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {}),
-      })
-      .lean();
+    const rows = await this.entries.search(companyId, { kind: 'EXPENSE', siteIds, item: re, from, to });
     return { sum: rows.reduce((a, b) => a + b.amount, 0), n: new Set(rows.map((r) => r.groupId)).size };
   }
 
@@ -534,33 +479,13 @@ export class QueryFlow implements FlowHandler {
     const asked = interp.query?.name ?? interp.person?.name ?? interp.imprest?.personName ?? null;
     const engineers = await this.dir.companySupervisors(turn.company._id);
     const one = asked ? fuzzyPick(asked, engineers, (e) => [e.name]) : null;
-    const wallets = await this.entries.aggregate([
-      { $match: { companyId: turn.company._id, status: 'ACTIVE', mode: 'CASH', holderId: one ? one._id : { $ne: null } } },
-      {
-        $group: {
-          _id: { holderId: '$holderId', siteId: '$siteId' },
-          given: { $sum: { $cond: [{ $eq: ['$kind', 'IMPREST'] }, '$amount', 0] } },
-          spent: { $sum: { $cond: [{ $eq: ['$kind', 'EXPENSE'] }, '$amount', 0] } },
-        },
-      },
-    ]);
+    const wallets = await this.entries.wallets(turn.company._id, one?._id);
     const nameOf = (id: any) => engineers.find((u) => String(u._id) === String(id))?.name ?? '—';
     const siteOf = (id: any) => turn.sites.find((s) => String(s._id) === String(id))?.name ?? '—';
-    const rows = wallets.filter((w: any) => siteIds.includes(String(w._id.siteId)));
-    const lines = rows.map(
-      (w: any) => `• ${nameOf(w._id.holderId)} @ ${siteOf(w._id.siteId)}: *${inr(w.given - w.spent)}* (diya ${inr(w.given)}, kharcha ${inr(w.spent)})`,
-    );
+    const rows = wallets.filter((w) => siteIds.includes(String(w.siteId)));
+    const lines = rows.map((w) => `• ${nameOf(w.holderId)} @ ${siteOf(w.siteId)}: *${inr(w.given - w.spent)}* (diya ${inr(w.given)}, kharcha ${inr(w.spent)})`);
     const { from, to } = periodRange('TODAY');
-    const today = await this.entries
-      .find({
-        companyId: turn.company._id,
-        kind: 'EXPENSE',
-        status: 'ACTIVE',
-        category: { $ne: 'PERSONAL' },
-        siteId: { $in: scopeSites.map((s) => s._id) },
-        occurredAt: { $gte: from!, $lt: to! },
-      })
-      .lean();
+    const today = await this.entries.search(turn.company._id, { kind: 'EXPENSE', excludePersonal: true, siteIds: scopeSites.map((s) => s._id), from, to });
     const todaySum = today.reduce((a, b) => a + b.amount, 0);
     const cashToday = today.filter((e) => e.mode === 'CASH').reduce((a, b) => a + b.amount, 0);
     const head = one ? `💼 *${one.name}* ke paas site cash${scope}` : `💼 Engineers ke paas site cash${scope}`;

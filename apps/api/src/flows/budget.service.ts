@@ -58,15 +58,11 @@ export class BudgetService implements OnModuleDestroy {
 
   /** Spend per category (all time), and the recent speed per category. */
   private async spend(companyId: Oid, siteId: Oid, now: Date) {
-    const match = { companyId, siteId, kind: 'EXPENSE' as const, status: 'ACTIVE' as const };
     const since = new Date(now.getTime() - WINDOW_DAYS * DAY);
     const [all, recent, first] = await Promise.all([
-      this.entries.aggregate<{ _id: ExpenseCategory; amount: number }>([{ $match: match }, { $group: { _id: '$category', amount: { $sum: '$amount' } } }]),
-      this.entries.aggregate<{ _id: ExpenseCategory; amount: number }>([
-        { $match: { ...match, occurredAt: { $gte: since } } },
-        { $group: { _id: '$category', amount: { $sum: '$amount' } } },
-      ]),
-      this.entries.findOne(match, { occurredAt: 1 }).sort({ occurredAt: 1 }).lean(),
+      this.entries.spendByCategory(companyId, siteId),
+      this.entries.spendByCategory(companyId, siteId, since),
+      this.entries.first(companyId, { siteIds: [siteId], kind: 'EXPENSE' }),
     ]);
     const byCat = (rows: { _id: ExpenseCategory; amount: number }[]) =>
       Object.fromEntries(rows.map((r) => [r._id, r.amount])) as Partial<Record<ExpenseCategory, number>>;

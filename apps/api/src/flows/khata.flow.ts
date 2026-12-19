@@ -101,18 +101,9 @@ export class KhataFlow implements FlowHandler {
     const receipts = await this.receipts.find({ companyId, $or: [{ dealerId: dealer._id }, { dealerId: null, dealerName: re }] }).lean();
     const verified = receipts.filter((r) => r.status === 'VERIFIED');
 
-    const labelled = await this.payees.find({ companyId, $or: [{ label: re }, { name: re }] }, { _id: 1 }).lean();
-    const upi = await this.payments
-      .find({ companyId, $or: [{ payeeName: re }, ...(labelled.length ? [{ payeeId: { $in: labelled.map((p) => p._id) } }] : [])] }, { _id: 1 })
-      .lean();
-    const money = await this.entries
-      .find({
-        companyId,
-        kind: 'EXPENSE',
-        status: 'ACTIVE',
-        $or: [{ paidTo: re }, { item: re }, ...(upi.length ? [{ upiPaymentId: { $in: upi.map((u) => u._id) } }] : [])],
-      })
-      .lean();
+    const payeeIds = await this.payees.idsNamed(companyId, re);
+    const upiPaymentIds = await this.payments.idsPaidTo(companyId, { name: re, payeeIds });
+    const money = await this.entries.search(companyId, { kind: 'EXPENSE', naming: { re, upiPaymentIds } });
     const byGroup = new Map<string, { at: Date; amount: number; mode: string; site?: string }>();
     for (const e of money) {
       const g = byGroup.get(e.groupId);

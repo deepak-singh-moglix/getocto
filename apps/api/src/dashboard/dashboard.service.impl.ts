@@ -115,17 +115,7 @@ export class DashboardServiceImpl implements DashboardService {
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '—';
     const month = periodRange('MONTH').from!;
     const today = periodRange('TODAY').from!;
-    const spend = await this.entries.aggregate([
-      { $match: { companyId: company._id, siteId: { $in: siteIds }, kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' } } },
-      {
-        $group: {
-          _id: { siteId: '$siteId', category: '$category' },
-          all: { $sum: '$amount' },
-          month: { $sum: { $cond: [{ $gte: ['$occurredAt', month] }, '$amount', 0] } },
-          today: { $sum: { $cond: [{ $gte: ['$occurredAt', today] }, '$amount', 0] } },
-        },
-      },
-    ]);
+    const spend = await this.entries.spendBySiteCategory(company._id, month, today, siteIds);
     const label = (c: string) => CATEGORY_LABEL[c as ExpenseCategory] ?? c ?? 'Other';
     const siteRows = sites.map((s) => {
       const rows = spend.filter((r: any) => String(r._id.siteId) === String(s._id));
@@ -237,11 +227,7 @@ export class DashboardServiceImpl implements DashboardService {
         .sort({ createdAt: -1 })
         .limit(20)
         .lean(),
-      this.entries
-        .find({ companyId, siteId: { $in: siteIds }, status: 'ACTIVE', 'mediaIds.0': { $exists: true }, ...(mine ? { createdBy: user._id } : {}) })
-        .sort({ occurredAt: -1 })
-        .limit(30)
-        .lean(),
+      this.entries.search(companyId, { siteIds, withMedia: true, ...(mine ? { createdBy: user._id } : {}) }, { limit: 30 }),
     ]);
     for (const p of prog)
       for (const id of p.photoIds) out.push({ mediaId: String(id), kind: 'Site', site: siteName(p.siteId), date: p.dateKey, caption: p.work.join('; ') });
@@ -273,7 +259,7 @@ export class DashboardServiceImpl implements DashboardService {
 
   /** Supervisor's cash wallet: imprest in, cash spent out, running balance. */
   private async passbook(user: User, sites: Site[]) {
-    const rows = await this.entries.find({ companyId: user.companyId, holderId: user._id, mode: 'CASH', status: 'ACTIVE' }).sort({ occurredAt: 1 }).lean();
+    const rows = await this.entries.search(user.companyId, { holderId: user._id, mode: 'CASH' }, { sort: 'oldest' });
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '—';
     let bal = 0;
     return rows
@@ -294,11 +280,7 @@ export class DashboardServiceImpl implements DashboardService {
   }
 
   private async bills(user: User, sites: Site[]) {
-    const rows = await this.entries
-      .find({ companyId: user.companyId, createdBy: user._id, kind: 'EXPENSE', status: 'ACTIVE' })
-      .sort({ occurredAt: -1 })
-      .limit(100)
-      .lean();
+    const rows = await this.entries.search(user.companyId, { createdBy: user._id, kind: 'EXPENSE' }, { limit: 100 });
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '—';
     return rows.map((e) => ({
       at: e.occurredAt,
@@ -315,9 +297,11 @@ export class DashboardServiceImpl implements DashboardService {
   /** CSV of the ledger (owner: every site; supervisor: entries on their sites they made or hold). */
   async csv(phone: string) {
     const { user, company, sites } = await this.user(phone);
-    const q: any = { companyId: company._id, siteId: { $in: sites.map((s) => s._id) } };
-    if (user.role !== 'OWNER') q.$or = [{ createdBy: user._id }, { holderId: user._id }];
-    const rows = await this.entries.find(q).sort({ occurredAt: 1 }).lean();
+    const rows = await this.entries.search(
+      company._id,
+      { siteIds: sites.map((s) => s._id), status: 'ANY', ...(user.role !== 'OWNER' ? { madeOrHeldBy: user._id } : {}) },
+      { sort: 'oldest' },
+    );
     const people = await this.userRepo.ofCompany(company._id);
     const who = (id: any) => people.find((p) => String(p._id) === String(id))?.name ?? '';
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '';

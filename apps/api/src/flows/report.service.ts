@@ -17,6 +17,7 @@ import {
   CompanyRepository,
   UserRepository,
   SiteRepository,
+  LedgerEntryRepository,
 } from '../repositories';
 
 export interface SiteSummary {
@@ -49,6 +50,7 @@ export interface DailySummary {
 @Injectable()
 export class ReportService {
   constructor(
+    private readonly entries: LedgerEntryRepository,
     private readonly siteRepo: SiteRepository,
     private readonly userRepo: UserRepository,
     private readonly companyRepo: CompanyRepository,
@@ -69,14 +71,14 @@ export class ReportService {
     const users = await this.userRepo.ofCompany(companyId);
     const uname = (id: any) => users.find((u) => String(u._id) === String(id))?.name ?? '—';
 
-    const entries: LedgerEntry[] = await this.ledger.entries.find({ companyId, status: 'ACTIVE', occurredAt: { $gte: start, $lt: end } }).lean();
+    const entries: LedgerEntry[] = await this.entries.search(companyId, { from: start, to: end });
     const wallets = await this.ledger.wallets(companyId);
     const receipts = await this.receipts
       .find({ companyId, createdAt: { $gte: start, $lt: end } })
       .sort({ createdAt: 1 })
       .lean();
     const progress = await this.progress.find({ companyId, dateKey }).lean();
-    const pending = await this.payments.find({ companyId, status: 'PENDING_TAG' }).sort({ paidAt: 1 }).lean();
+    const pending = await this.payments.pending(companyId);
     const alerts = await this.alerts
       .find({ companyId, createdAt: { $gte: start, $lt: end } })
       .sort({ createdAt: 1 })
