@@ -104,7 +104,11 @@ export class LabourFlow implements FlowHandler {
     if (!res) return;
     const site = res.site;
     const dateKey = istDateKey();
-    const a = interp.attendance ?? {};
+    const a = { ...(interp.attendance ?? {}) };
+    // A photo cannot show names: the vision model sometimes copies them from the worker list.
+    // Keep only names the caption or text actually says.
+    const said = normName(turn.msg.text ?? interp.transcript ?? '');
+    a.names = (a.names ?? []).filter((n) => said && ` ${said} `.includes(` ${normName(n).split(' ')[0]} `));
     const workers = await this.labour.siteWorkers(site);
     const named = (a.names ?? []).map((n) => fuzzyPick(n, workers, (w) => [w.name])).filter(<T>(w: T | undefined): w is T => !!w);
     const present = a.all ? workers.map((w) => w._id) : named.map((w) => w._id);
