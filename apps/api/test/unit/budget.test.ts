@@ -4,7 +4,7 @@ import { describe, test } from 'node:test';
 import { HeuristicEngine } from '../../src/ai/heuristic.engine';
 import { normalizeInterpretation } from '../../src/ai/openai-compat.engine';
 import { budgetLines, crossings, isEmpty, project, withLine } from '../../src/flows/budget';
-import { alertText } from '../../src/flows/budget.service';
+import { alertText } from '../../src/flows/budget.service.impl';
 import { statusText } from '../../src/flows/budget.flow';
 import type { SiteBudget } from '../../src/schemas';
 

@@ -49,7 +49,7 @@ export class FlowRegistry {
   private readonly replies = new Map<string, { owner: string; run: ReplyRoute }>();
 
   constructor(@Inject(FLOW_HANDLERS) handlers: FlowHandler[]) {
-    for (const h of handlers) this.add(h.constructor.name, h.routes());
+    for (const h of handlers) this.add(h.constructor.name.replace(/Impl$/, ''), h.routes());
   }
 
   /** Registers routes; throws if another owner already handles one of the keys. */

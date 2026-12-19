@@ -17,9 +17,11 @@ const fileOf = (name) => {
   return `${m[1]}.js`;
 };
 const handlers = listed.map((name) => blank(load(fileOf(name), name)));
+// Services that also answer buttons (contract + Impl): the Impl holds routes().
+handlers.push(blank(load('flows/guard.service.impl.js', 'GuardServiceImpl')));
 const registry = new FlowRegistry(handlers);
-const RouterService = load('flows/router.service.js', 'RouterService');
-registry.add('RouterService', blank(RouterService).ownRoutes());
+const RouterServiceImpl = load('flows/router.service.impl.js', 'RouterServiceImpl');
+registry.add('RouterService', blank(RouterServiceImpl).ownRoutes());
 const table = registry.table();
 
 // The cases the router's switch statements handled before the registry (commit 35b9c5e).

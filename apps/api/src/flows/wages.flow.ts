@@ -7,7 +7,8 @@ import { LabourFlow } from './labour.flow';
 import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
 import { previousWeek, sheetText, total } from './wages';
-import { sheetMessage, WagesService } from './wages.service';
+import { WagesService } from './wages.service';
+import { sheetMessage } from './wages.service.impl';
 import { WorkerRepository } from '../repositories';
 
 /** Words that ask for the whole site's sheet, not one worker. */

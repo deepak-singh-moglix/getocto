@@ -1,109 +1,25 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Cron } from '@nestjs/schedule';
-import { Types } from 'mongoose';
-import { IST_TZ } from '../common/util';
-import { DirectoryService } from '../core/directory.service';
-import { EventsService } from '../core/events.service';
-import { LabourFlow } from './labour.flow';
-import { ProgressFlow } from './progress.flow';
-import { SiteOpsFlow } from './site-ops.flow';
-import { ReportFlow } from './report.flow';
-import { UpiFlow } from './upi.flow';
-import { WagesService } from './wages.service';
-import { config } from '../config';
-import { SiteRepository, CompanyRepository } from '../repositories';
-
 export type JobName = 'progress-prompt' | 'daily-summary' | 'pending-upi' | 'haazri-prompt' | 'rental-nudge' | 'wage-sheet';
 
 /**
  * Daily jobs in IST. 9 AM: haazri prompt to supervisors. 6 PM: progress prompt to supervisors. 7 PM: unknown-payee question
  * and the Malik Summary PDF to owners. Each can also be run on demand from the simulator.
  */
-@Injectable()
-export class SchedulerService {
-  private readonly log = new Logger(SchedulerService.name);
-  private readonly enabled = config.schedulerEnabled;
-
-  constructor(
-    private readonly companyRepo: CompanyRepository,
-    private readonly siteRepo: SiteRepository,
-    private readonly dir: DirectoryService,
-    private readonly progress: ProgressFlow,
-    private readonly report: ReportFlow,
-    private readonly upi: UpiFlow,
-    private readonly events: EventsService,
-    private readonly labour: LabourFlow,
-    private readonly siteOps: SiteOpsFlow,
-    private readonly wages: WagesService,
-  ) {}
-
-  @Cron('0 9 * * *', { timeZone: IST_TZ, name: 'haazri-prompt' })
-  async nineAm() {
-    if (this.enabled) await this.run('haazri-prompt');
-  }
-
+export abstract class SchedulerService {
+  abstract nineAm(): Promise<void>;
   /** Monday 10 AM: what each piece of hired equipment has cost so far. */
-  @Cron('0 10 * * 1', { timeZone: IST_TZ, name: 'rental-nudge' })
-  async mondayTen() {
-    if (this.enabled) await this.run('rental-nudge');
-  }
-
+  abstract mondayTen(): Promise<void>;
   /** 5 PM on each company's pay day: the week's hafta sheet per site to the owner. */
-  @Cron('0 17 * * *', { timeZone: IST_TZ, name: 'wage-sheet' })
-  async fivePm() {
-    if (this.enabled) await this.run('wage-sheet');
-  }
-
-  @Cron('0 18 * * *', { timeZone: IST_TZ, name: 'progress-prompt' })
-  async sixPm() {
-    if (this.enabled) await this.run('progress-prompt');
-  }
-
-  @Cron('0 19 * * *', { timeZone: IST_TZ, name: 'seven-pm' })
-  async sevenPm() {
-    if (!this.enabled) return;
-    await this.run('pending-upi');
-    await this.run('daily-summary');
-  }
-
+  abstract fivePm(): Promise<void>;
+  abstract sixPm(): Promise<void>;
+  abstract sevenPm(): Promise<void>;
   /** anyDay: run the pay-day job now, whatever the day (simulator / admin). */
-  async run(job: JobName, companyId?: string, anyDay = false) {
-    const companies = companyId ? [await this.companyRepo.byId(companyId)].filter((c) => !!c) : await this.companyRepo.all();
-    let sent = 0;
-    for (const company of companies) {
-      try {
-        if (job === 'progress-prompt' || job === 'haazri-prompt') {
-          const sites = await this.siteRepo.activeOf(company._id);
-          const sups = await this.dir.companySupervisors(company._id);
-          const owner = company.ownerOnSite ? await this.dir.owner(company._id) : null;
-          for (const site of sites) {
-            // An owner who is their own supervisor is asked about every site.
-            const onSite = sups.filter((u) => u.siteIds.some((id) => String(id) === String(site._id)));
-            for (const sup of owner ? [...onSite, owner] : onSite) {
-              if (job === 'progress-prompt') await this.progress.promptSupervisor(sup, site);
-              else await this.labour.promptSupervisor(sup, site);
-              sent++;
-            }
-          }
-        } else if (job === 'wage-sheet') {
-          sent += await this.wages.sendDue(company._id, anyDay);
-        } else if (job === 'rental-nudge') {
-          sent += await this.siteOps.nudge(company._id);
-        } else {
-          const owner = await this.dir.owner(company._id);
-          if (!owner) continue;
-          if (job === 'pending-upi') sent += (await this.upi.promptNext(owner, { proactive: true })) ? 1 : 0;
-          if (job === 'daily-summary') {
-            await this.report.sendSummary(owner, company, true);
-            sent++;
-          }
-        }
-      } catch (e) {
-        this.log.error(`${job} for ${company.name}: ${e.stack ?? e}`);
-      }
-    }
-    this.log.log(`${job}: ${sent} message(s) across ${companies.length} compan${companies.length === 1 ? 'y' : 'ies'}`);
-    this.events.emit({ type: 'data-changed' });
-    return { job, companies: companies.length, sent };
-  }
+  abstract run(
+    job: JobName,
+    companyId?: string,
+    anyDay?: boolean,
+  ): Promise<{
+    job: JobName;
+    companies: number;
+    sent: number;
+  }>;
 }

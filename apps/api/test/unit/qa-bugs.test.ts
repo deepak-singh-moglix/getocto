@@ -1,11 +1,11 @@
 // QA round 1 (18 Dec 2026): the rules behind each reported bug.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { asksForPending } from '../../src/ai/ai.service';
+import { asksForPending } from '../../src/ai/ai.service.impl';
 import { fuzzyPick, isGreeting, looksLikeName, mentionsName } from '../../src/common/util';
 import { isSelfSupervisor } from '../../src/flows/admin.flow';
 import { cleanCrews, headsOf, labourText, realWork } from '../../src/flows/progress.flow';
-import { unsupportedReply } from '../../src/flows/router.service';
+import { unsupportedReply } from '../../src/flows/router.service.impl';
 import { shortLabel } from '../../src/flows/turn';
 
 describe('1-2. a free-text answer is saved as a name only when it is one', () => {

@@ -1,7 +1,7 @@
 // AI cost, equipment rent and report periods: numbers that end up in front of the owner.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { costOf, ratesFor } from '../../src/ai/llm-audit.service';
+import { costOf, ratesFor } from '../../src/ai/llm-audit.service.impl';
 import { periodRange } from '../../src/flows/query.flow';
 import { rentAccrued, rentDays } from '../../src/flows/site-ops.flow';
 import type { LlmUsage } from '../../src/schemas';

@@ -4,7 +4,9 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { ScheduleModule } from '@nestjs/schedule';
 import { join } from 'path';
 import { AiService } from './ai/ai.service';
+import { AiServiceImpl } from './ai/ai.service.impl';
 import { LlmAuditService } from './ai/llm-audit.service';
+import { LlmAuditServiceImpl } from './ai/llm-audit.service.impl';
 import { LlmUsageService } from './ai/llm-usage.service';
 import { LlmUsageServiceImpl } from './ai/llm-usage.service.impl';
 import { AuthController } from './auth/auth.controller';
@@ -21,25 +23,33 @@ import { WhatsAppWebhookServiceImpl } from './channels/whatsapp/whatsapp-webhook
 import { findRepoRoot } from './common/util';
 import { config } from './config';
 import { DirectoryService } from './core/directory.service';
+import { DirectoryServiceImpl } from './core/directory.service.impl';
 import { EventsService } from './core/events.service';
 import { GroupService } from './core/group.service';
+import { GroupServiceImpl } from './core/group.service.impl';
 import { LedgerService } from './core/ledger.service';
+import { LedgerServiceImpl } from './core/ledger.service.impl';
 import { MediaService } from './core/media.service';
+import { MediaServiceImpl } from './core/media.service.impl';
 import { MessagingService } from './core/messaging.service';
+import { MessagingServiceImpl } from './core/messaging.service.impl';
 import { DevController } from './dev/dev.controller';
 import { DevService } from './dev/dev.service';
 import { DevServiceImpl } from './dev/dev.service.impl';
 import { AdminFlow } from './flows/admin.flow';
 import { ExpenseFlow } from './flows/expense.flow';
 import { GuardService } from './flows/guard.service';
+import { GuardServiceImpl } from './flows/guard.service.impl';
 import { IndentFlow } from './flows/indent.flow';
 import { KhataFlow } from './flows/khata.flow';
 import { LabourFlow } from './flows/labour.flow';
 import { RaBillFlow } from './flows/ra-bill.flow';
 import { BudgetFlow } from './flows/budget.flow';
 import { BudgetService } from './flows/budget.service';
+import { BudgetServiceImpl } from './flows/budget.service.impl';
 import { WagesFlow } from './flows/wages.flow';
 import { WagesService } from './flows/wages.service';
+import { WagesServiceImpl } from './flows/wages.service.impl';
 import { SiteOpsFlow } from './flows/site-ops.flow';
 import { TradeFlow } from './flows/trade.flow';
 import { DashboardService } from './dashboard/dashboard.service';
@@ -50,11 +60,15 @@ import { ProgressFlow } from './flows/progress.flow';
 import { QueryFlow } from './flows/query.flow';
 import { ReportFlow } from './flows/report.flow';
 import { ReportService } from './flows/report.service';
+import { ReportServiceImpl } from './flows/report.service.impl';
 import { RouterService } from './flows/router.service';
+import { RouterServiceImpl } from './flows/router.service.impl';
 import { CrossFlowRoutes } from './flows/cross-flow.routes';
 import { FLOW_HANDLERS, FlowHandler, FlowRegistry } from './flows/flow-registry';
 import { SchedulerService } from './flows/scheduler.service';
+import { SchedulerServiceImpl } from './flows/scheduler.service.impl';
 import { SiteResolver } from './flows/site.resolver';
+import { SiteResolverImpl } from './flows/site.resolver.impl';
 import { UpiFlow } from './flows/upi.flow';
 import { MODELS } from './schemas';
 import { REPOSITORIES } from './repositories';
@@ -94,7 +108,6 @@ const FLOW_HANDLER_CLASSES = [
   RaBillFlow,
   BudgetFlow,
   WagesFlow,
-  GuardService,
   CrossFlowRoutes,
 ];
 
@@ -126,28 +139,29 @@ const FLOW_HANDLER_CLASSES = [
     { provide: PortalReportService, useClass: PortalReportServiceImpl },
     { provide: AuthService, useClass: AuthServiceImpl },
     EventsService,
-    MediaService,
-    MessagingService,
-    DirectoryService,
-    GroupService,
-    LedgerService,
-    BudgetService,
-    WagesService,
-    LlmAuditService,
+    { provide: MediaService, useClass: MediaServiceImpl },
+    { provide: MessagingService, useClass: MessagingServiceImpl },
+    { provide: DirectoryService, useClass: DirectoryServiceImpl },
+    { provide: GroupService, useClass: GroupServiceImpl },
+    { provide: LedgerService, useClass: LedgerServiceImpl },
+    { provide: BudgetService, useClass: BudgetServiceImpl },
+    { provide: WagesService, useClass: WagesServiceImpl },
+    { provide: LlmAuditService, useClass: LlmAuditServiceImpl },
     { provide: LlmUsageService, useClass: LlmUsageServiceImpl },
-    AiService,
+    { provide: AiService, useClass: AiServiceImpl },
     WebChannelAdapter,
     { provide: WebChatService, useClass: WebChatServiceImpl },
     WhatsAppAdapter,
     { provide: WhatsAppWebhookService, useClass: WhatsAppWebhookServiceImpl },
-    SiteResolver,
+    { provide: SiteResolver, useClass: SiteResolverImpl },
     { provide: DashboardService, useClass: DashboardServiceImpl },
-    ReportService,
+    { provide: ReportService, useClass: ReportServiceImpl },
     ...FLOW_HANDLER_CLASSES,
-    { provide: FLOW_HANDLERS, useFactory: (...flows: FlowHandler[]) => flows, inject: FLOW_HANDLER_CLASSES },
+    { provide: GuardService, useClass: GuardServiceImpl },
+    { provide: FLOW_HANDLERS, useFactory: (...flows: FlowHandler[]) => flows, inject: [...FLOW_HANDLER_CLASSES, GuardService] },
     FlowRegistry,
-    RouterService,
-    SchedulerService,
+    { provide: RouterService, useClass: RouterServiceImpl },
+    { provide: SchedulerService, useClass: SchedulerServiceImpl },
   ],
 })
 export class AppModule implements OnModuleInit {
