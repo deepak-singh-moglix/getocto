@@ -1,46 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { AuthService } from '../auth/auth.service';
 import { Interpretation } from '../common/types';
-import { fuzzyPick, inr, normName, publicUrl } from '../common/util';
-import { itemsText } from '../common/util';
-import { DirectoryService, escapeRe } from '../core/directory.service';
+import { inr, itemsText } from '../common/util';
+import { DirectoryService } from '../core/directory.service';
 import { MessagingService } from '../core/messaging.service';
-import { Dealer, LedgerEntry, MaterialReceipt, Payee, UpiPayment } from '../schemas';
+import { Dealer } from '../schemas';
+import { DealerRepository, MaterialReceiptRepository } from '../repositories';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
-import {
-  LedgerEntryRepository,
-  MaterialReceiptRepository,
-  PayeeRepository,
-  UpiPaymentRepository,
-  CompanyRepository,
-  DealerRepository,
-  SiteRepository,
-} from '../repositories';
-
-export interface KhataRow {
-  at: Date;
-  kind: 'BILL' | 'PAYMENT';
-  what: string;
-  site?: string;
-  bill: number | null;
-  paid: number;
-  balance: number;
-}
-
-export interface Khata {
-  dealer: { id: string; name: string; phone?: string | null };
-  company: string;
-  rows: KhataRow[];
-  billed: number;
-  paid: number;
-  due: number;
-  /** Verified deliveries with no bill amount yet. */
-  unpriced: number;
-  /** Deliveries the dealer has not confirmed yet (not in the khata). */
-  pending: number;
-}
+import { Khata, KhataService } from './khata.service';
 
 /**
  * Flow 11: dealer khata. Verified challans credit the dealer (bill value), money paid to
@@ -50,17 +18,17 @@ export interface Khata {
 @Injectable()
 export class KhataFlow implements FlowHandler {
   constructor(
-    private readonly siteRepo: SiteRepository,
+    private readonly khata: KhataService,
     private readonly dealerRepo: DealerRepository,
-    private readonly companyRepo: CompanyRepository,
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
-    private readonly auth: AuthService,
     private readonly receipts: MaterialReceiptRepository,
-    private readonly entries: LedgerEntryRepository,
-    private readonly payments: UpiPaymentRepository,
-    private readonly payees: PayeeRepository,
   ) {}
+
+  /** The company's dealer whose name is closest to `name` (cross-flow routes use it too). */
+  findDealer(companyId: Types.ObjectId, name: string | null | undefined) {
+    return this.khata.findDealer(companyId, name);
+  }
 
   routes(): FlowRoutes {
     return {
@@ -78,74 +46,6 @@ export class KhataFlow implements FlowHandler {
           return true;
         },
       },
-    };
-  }
-
-  async findDealer(companyId: Types.ObjectId, name: string | null | undefined) {
-    if (!name) return null;
-    const dealers = await this.dir.companyDealers(companyId);
-    return fuzzyPick(name, dealers, (d) => [d.name]) ?? null;
-  }
-
-  async build(dealer: Dealer): Promise<Khata> {
-    const companyId = dealer.companyId;
-    const company = await this.companyRepo.byId(companyId);
-    const sites = await this.siteRepo.ofCompany(companyId);
-    const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name;
-    const first =
-      normName(dealer.name)
-        .split(' ')
-        .filter((w) => w.length >= 3)[0] ?? normName(dealer.name);
-    const re = new RegExp(`(^|[^a-z])${escapeRe(first)}`, 'i');
-
-    const receipts = await this.receipts.ofDealer(companyId, dealer._id, re);
-    const verified = receipts.filter((r) => r.status === 'VERIFIED');
-
-    const payeeIds = await this.payees.idsNamed(companyId, re);
-    const upiPaymentIds = await this.payments.idsPaidTo(companyId, { name: re, payeeIds });
-    const money = await this.entries.search(companyId, { kind: 'EXPENSE', naming: { re, upiPaymentIds } });
-    const byGroup = new Map<string, { at: Date; amount: number; mode: string; site?: string }>();
-    for (const e of money) {
-      const g = byGroup.get(e.groupId);
-      if (g) g.amount += e.amount;
-      else byGroup.set(e.groupId, { at: e.occurredAt, amount: e.amount, mode: e.mode, site: siteName(e.siteId) });
-    }
-
-    const raw: Omit<KhataRow, 'balance'>[] = [
-      ...verified.map((r) => ({
-        at: r.verifiedAt ?? r.createdAt,
-        kind: 'BILL' as const,
-        what: itemsText(r) + (r.challanNumber ? ` (Ch ${r.challanNumber})` : ''),
-        site: siteName(r.siteId),
-        bill: r.amount ?? null,
-        paid: 0,
-      })),
-      ...[...byGroup.values()].map((p) => ({
-        at: p.at,
-        kind: 'PAYMENT' as const,
-        what: p.mode === 'UPI' ? 'UPI payment' : 'Cash payment',
-        site: p.site,
-        bill: null,
-        paid: p.amount,
-      })),
-    ].sort((a, b) => a.at.getTime() - b.at.getTime());
-
-    let bal = 0;
-    const rows = raw.map((r) => {
-      bal += (r.bill ?? 0) - r.paid;
-      return { ...r, balance: bal };
-    });
-    const billed = rows.reduce((a, r) => a + (r.bill ?? 0), 0);
-    const paid = rows.reduce((a, r) => a + r.paid, 0);
-    return {
-      dealer: { id: String(dealer._id), name: dealer.name, phone: dealer.phone },
-      company: company?.name ?? '',
-      rows,
-      billed,
-      paid,
-      due: billed - paid,
-      unpriced: verified.filter((r) => r.amount == null).length,
-      pending: receipts.filter((r) => r.status === 'PENDING_DEALER' || r.status === 'AWAITING_DEALER_PHONE').length,
     };
   }
 
@@ -178,7 +78,7 @@ export class KhataFlow implements FlowHandler {
       const all = await this.dir.companyDealers(turn.company._id);
       return turn.reply(`Kaunse dealer ka khata? Dealers: ${all.map((d) => d.name).join(', ') || 'koi nahi'}\nJaise: "Rakesh Traders hisaab"`);
     }
-    const k = await this.build(dealer);
+    const k = await this.khata.build(dealer);
     return turn.reply({
       kind: 'buttons',
       text: this.text(k),
@@ -186,34 +86,20 @@ export class KhataFlow implements FlowHandler {
     });
   }
 
-  /** A link the owner forwards to the dealer: opens the khata page, no login. 30 days. */
-  link(dealerId: string) {
-    return `${publicUrl()}/k/${this.auth.signLink({ k: 'khata', d: dealerId }, 24 * 30)}`;
-  }
-
   async shareLink(turn: Turn, dealerId: string) {
     const dealer = await this.dealerRepo.inCompany(turn.company._id, dealerId);
     if (!dealer) return turn.reply('Dealer nahi mila.');
-    const k = await this.build(dealer);
+    const k = await this.khata.build(dealer);
     await turn.reply(
-      `🔗 *${dealer.name}* ka khata link (30 din valid):\n${this.link(String(dealer._id))}\n\nBalance Due: *${inr(k.due)}*. Ye message dealer ko forward kar dein — bina login khul jayega.`,
+      `🔗 *${dealer.name}* ka khata link (30 din valid):\n${this.khata.link(String(dealer._id))}\n\nBalance Due: *${inr(k.due)}*. Ye message dealer ko forward kar dein — bina login khul jayega.`,
     );
-  }
-
-  /** Public page data for a signed khata link. */
-  async forLink(token: string): Promise<Khata | null> {
-    const d = this.auth.verifyLink<{ k: string; d: string }>(token);
-    if (!d || d.k !== 'khata' || !Types.ObjectId.isValid(d.d)) return null;
-    // The signed link names the dealer; whose company it is comes from the dealer itself.
-    const dealer = await this.dealerRepo.byIdAnyCompany(d.d);
-    return dealer ? this.build(dealer) : null;
   }
 
   /** Dealer in their own chat: "hisaab" → their khata with each company they supply. */
   async dealerSelf(phone: string, dealers: Dealer[]) {
     for (const dealer of dealers) {
-      const k = await this.build(dealer);
-      await this.messaging.send(phone, { kind: 'text', text: `${this.text(k, true)}\n\n🔗 ${this.link(String(dealer._id))}` });
+      const k = await this.khata.build(dealer);
+      await this.messaging.send(phone, { kind: 'text', text: `${this.text(k, true)}\n\n🔗 ${this.khata.link(String(dealer._id))}` });
     }
   }
 
@@ -228,7 +114,7 @@ export class KhataFlow implements FlowHandler {
     }
     r.amount = amount;
     await r.save();
-    const k = await this.build(dealer);
+    const k = await this.khata.build(dealer);
     await turn.reply(`🧾 ${itemsText(r)} ka bill ${inr(amount)} likh diya. ${dealer.name} Balance Due: *${inr(k.due)}*`);
     return true;
   }
@@ -239,7 +125,7 @@ export class KhataFlow implements FlowHandler {
     const r = await this.receipts.setAmount(turn.company._id, receiptId, amount);
     if (!r) return;
     const dealer = r.dealerId ? await this.dealerRepo.inCompany(r.companyId, r.dealerId) : null;
-    const k = dealer ? await this.build(dealer) : null;
+    const k = dealer ? await this.khata.build(dealer) : null;
     await turn.reply(`🧾 Bill ${inr(amount)} save · ${itemsText(r)}${k ? `\n📒 ${k.dealer.name} Balance Due: *${inr(k.due)}*` : ''}`);
   }
 }

@@ -6,7 +6,7 @@ import { inr, isGreeting, istDateKey, istDateLabel, istDayRange, istTime, maskUt
 import { DirectoryService } from '../core/directory.service';
 import { LedgerService } from '../core/ledger.service';
 import { MediaService } from '../core/media.service';
-import { Alert, DailyProgress, LedgerEntry, MaterialReceipt, UpiPayment } from '../schemas';
+import { LedgerEntry } from '../schemas';
 import { itemsText } from './material.flow';
 import { labourText, realWork } from './progress.flow';
 import {

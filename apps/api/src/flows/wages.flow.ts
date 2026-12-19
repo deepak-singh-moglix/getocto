@@ -4,6 +4,7 @@ import { fuzzyPick, inr, normName } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { LabourFlow } from './labour.flow';
+import { LabourService } from './labour.service';
 import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
 import { previousWeek, sheetText, total } from './wages';
@@ -25,6 +26,7 @@ export class WagesFlow implements FlowHandler {
     private readonly workers: WorkerRepository,
     private readonly wages: WagesService,
     private readonly labour: LabourFlow,
+    private readonly labourService: LabourService,
     private readonly sites: SiteResolver,
     private readonly dir: DirectoryService,
   ) {}
@@ -60,7 +62,7 @@ export class WagesFlow implements FlowHandler {
     if (interp.query?.period === 'LAST_WEEK') week = previousWeek(week);
     const sheet = await this.wages.load(res.site, week);
     if (!sheet.lines.length) {
-      const any = (await this.labour.siteWorkers(res.site)).length;
+      const any = (await this.labourService.siteWorkers(res.site)).length;
       return turn.reply(
         any
           ? sheetText(res.site.name, week, [], 'OPEN', { running: sheet.running })

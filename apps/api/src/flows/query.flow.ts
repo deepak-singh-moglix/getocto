@@ -3,12 +3,11 @@ import { Types } from 'mongoose';
 import { CATEGORY_LABEL, ExpenseCategory, Interpretation, QueryPeriod } from '../common/types';
 import { fuzzyPick, inr, istDateKey, istDayRange, normName, titleCase } from '../common/util';
 import { DirectoryService, escapeRe } from '../core/directory.service';
-import { LedgerEntry, MaterialReceipt, Payee, ReceiptStatus, UpiPayment } from '../schemas';
+import { ReceiptStatus, Site } from '../schemas';
 import { itemsText } from '../common/util';
-import { SiteOpsFlow } from './site-ops.flow';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
-import { LedgerEntryRepository, MaterialReceiptRepository, PayeeRepository, UpiPaymentRepository, UserRepository } from '../repositories';
+import { LedgerEntryRepository, MaterialReceiptRepository, PayeeRepository, UpiPaymentRepository, UserRepository, TransferRepository } from '../repositories';
 
 export const PERIOD_LABEL: Record<QueryPeriod, string> = {
   ALL: 'ab tak',
@@ -80,7 +79,7 @@ export class QueryFlow implements FlowHandler {
     private readonly payments: UpiPaymentRepository,
     private readonly payees: PayeeRepository,
     private readonly receipts: MaterialReceiptRepository,
-    private readonly siteOps: SiteOpsFlow,
+    private readonly transferRepo: TransferRepository,
   ) {}
 
   routes(): FlowRoutes {
@@ -195,7 +194,7 @@ export class QueryFlow implements FlowHandler {
 
     // One site: material moved in/out by inter-site transfers too.
     if (scopeSites.length === 1 && !dealerRe) {
-      const moved = await this.siteOps.netFor(scopeSites[0], matRe);
+      const moved = await this.netFor(scopeSites[0], matRe);
       if (moved.length) paid += `\n\n🚚 Transfers:\n${moved.slice(0, 5).join('\n')}`;
     }
 
@@ -490,5 +489,19 @@ export class QueryFlow implements FlowHandler {
     await turn.reply(
       `${head}:\n${lines.join('\n') || (one ? 'Abhi koi imprest nahi diya.' : 'Abhi koi imprest nahi diya.')}${rows.length > 1 ? `\nKul: *${inr(total)}*` : ''}\n\n📅 Aaj total kharcha${scope}: *${inr(todaySum)}*${todaySum ? ` (Cash ${inr(cashToday)}, UPI ${inr(todaySum - cashToday)}, ${today.length} entries)` : ''}`,
     );
+  }
+
+  /** Net transfers for a site and material (for "Jhatikara mein cement kitna laga"). */
+  private async netFor(site: Pick<Site, '_id' | 'companyId'>, matRe: RegExp | null) {
+    const siteId = site._id;
+    const rows = await this.transferRepo.ofSite(site.companyId, siteId);
+    const out: string[] = [];
+    for (const r of rows) {
+      const items = r.items.filter((i) => !matRe || matRe.test(i.material ?? ''));
+      if (!items.length) continue;
+      const outgoing = String(r.fromSiteId) === String(siteId);
+      out.push(`${outgoing ? '↗️ Bheja' : '↘️ Aaya'} ${itemsText({ items })}${r.status === 'IN_TRANSIT' ? ' (raste mein)' : ''}`);
+    }
+    return out;
   }
 }

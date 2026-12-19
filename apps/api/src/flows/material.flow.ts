@@ -1,17 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { Interpretation } from '../common/types';
-import { itemsText, istTime, looksLikeName, normalizePhone, OPTIONAL_PROMPT_MINUTES, titleCase } from '../common/util';
+import { itemsText, istTime, looksLikeName, normName, normalizePhone, OPTIONAL_PROMPT_MINUTES, titleCase } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
 import { Dealer, MaterialReceipt } from '../schemas';
 import { GuardService } from './guard.service';
-import { IndentFlow } from './indent.flow';
 import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
-import { MaterialReceiptRepository, CompanyRepository, DealerRepository, SiteRepository, UserRepository } from '../repositories';
+import { MaterialReceiptRepository, CompanyRepository, DealerRepository, SiteRepository, UserRepository, IndentRepository } from '../repositories';
 
 /** A question, not an answer: "kitna", "kya", "kab", "?"… */
 const QUESTION_RE = /\?|\b(kitna|kitne|kitni|kya|kab|kaise|kaun|kahan|kyu|kyun|how|what|when|which|batao|btao|bata do)\b/i;
@@ -32,7 +31,7 @@ export class MaterialFlow implements FlowHandler {
     private readonly messaging: MessagingService,
     private readonly media: MediaService,
     private readonly guard: GuardService,
-    private readonly indents: IndentFlow,
+    private readonly indentRepo: IndentRepository,
   ) {}
 
   routes(): FlowRoutes {
@@ -122,7 +121,7 @@ export class MaterialFlow implements FlowHandler {
       sourceMessageId: turn.logId,
     });
     await this.dir.setLastAction(turn.user.phone, 'MATERIAL', String(receipt._id));
-    const indent = await this.indents.linkReceipt(receipt.toObject());
+    const indent = await this.linkIndent(receipt.toObject());
     if (indent) await this.receipts.update(receipt.companyId, receipt._id, { indentId: indent._id });
     const indentNo = indent?.number;
     const line = `📦 *Logged:* ${itemsText(receipt)} from ${receipt.dealerName} · ${res.site.name}${indentNo ? `\n🔗 Indent #${indentNo} ka maal — indent DELIVERED` : ''}`;
@@ -278,5 +277,22 @@ export class MaterialFlow implements FlowHandler {
     await this.receipts.update(r.companyId, r._id, { disputeNote: note });
     await this.messaging.send(phone, { kind: 'text', text: '📝 Note Malik tak pahuncha diya. Dhanyavaad.' });
     await this.guard.alertOwner(r.companyId, 'DISPUTE', `📝 *${dealer.name} ka dispute note:* "${note}"\nEntry: ${itemsText(r)}`, { receiptId });
+  }
+
+  /**
+   * Flow 4 link: a delivery at the site from the ordered dealer with a matching material
+   * fulfils the open indent. Returns the indent number for the receipt message.
+   */
+  private async linkIndent(r: MaterialReceipt): Promise<{ _id: Types.ObjectId; number: number } | null> {
+    const open = await this.indentRepo.orderedOnSite(r.companyId, r.siteId);
+    const words = r.items.map((x) => normName(x.material).split(' ').pop() ?? '');
+    const hit = open.find(
+      (i) =>
+        (!i.dealerId || !r.dealerId || String(i.dealerId) === String(r.dealerId)) &&
+        i.items.some((x) => words.some((w) => w && normName(x.material).includes(w))),
+    );
+    if (!hit) return null;
+    await this.indentRepo.markDelivered(hit.companyId, hit._id, r._id);
+    return { _id: hit._id, number: hit.number };
   }
 }

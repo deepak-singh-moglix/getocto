@@ -2,20 +2,20 @@ import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { Interpretation, QueryPeriod } from '../common/types';
 import { fuzzyPick, inr, istDateKey, istDayRange, normName, titleCase } from '../common/util';
-import { DirectoryService, escapeRe } from '../core/directory.service';
+import { DirectoryService } from '../core/directory.service';
 import { LedgerService } from '../core/ledger.service';
 import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
-import { Attendance, LedgerEntry, Site, User, Worker } from '../schemas';
+import { Site, User, Worker } from '../schemas';
 import { PERIOD_LABEL, periodRange } from './query.flow';
 import { SiteResolver } from './site.resolver';
 import { oid, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { previousWeek, wageWeek } from './wages';
-import { AttendanceRepository, LedgerEntryRepository, WorkerRepository } from '../repositories';
+import { AttendanceRepository, WorkerRepository } from '../repositories';
+import { HAFTA_ITEM, LabourService, WorkerTally } from './labour.service';
 
-/** Hafta settlements are written with this item label, so they are not counted as kharchi. */
-export const HAFTA_ITEM = 'Hafta settlement';
+export { HAFTA_ITEM } from './labour.service';
 
 /**
  * Flow 10: 9 AM haazri and weekly wages.
@@ -27,9 +27,9 @@ export const HAFTA_ITEM = 'Hafta settlement';
 @Injectable()
 export class LabourFlow implements FlowHandler {
   constructor(
+    private readonly labour: LabourService,
     private readonly workers: WorkerRepository,
     private readonly attendance: AttendanceRepository,
-    private readonly entries: LedgerEntryRepository,
     private readonly dir: DirectoryService,
     private readonly sites: SiteResolver,
     private readonly ledger: LedgerService,
@@ -53,10 +53,6 @@ export class LabourFlow implements FlowHandler {
 
   /* ───────── Workers ───────── */
 
-  async workerNames(companyId: Types.ObjectId) {
-    return (await this.workers.names(companyId)).map((w) => w.name);
-  }
-
   async addWorker(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
     const w = interp.worker;
     if (!w?.name || !(Number(w.dailyRate) > 0)) return turn.reply('Format: "Raju mistri 900 roz" (naam, kaam, roz ki dihadi)');
@@ -74,10 +70,6 @@ export class LabourFlow implements FlowHandler {
     await turn.reply(
       `👷 ${titleCase(w.name)} (${kind}) · ${inr(Number(w.dailyRate))}/din · ${res.site.name} ${same ? 'update ho gaya' : 'add ho gaya'}.\nHaazri mein naam aayega, hafte par "${titleCase(w.name)} hafta" likhein.`,
     );
-  }
-
-  siteWorkers(site: Pick<Site, '_id' | 'companyId'>) {
-    return this.workers.onSite(site.companyId, site._id);
   }
 
   /* ───────── 9 AM haazri ───────── */
@@ -113,7 +105,7 @@ export class LabourFlow implements FlowHandler {
     const site = res.site;
     const dateKey = istDateKey();
     const a = interp.attendance ?? {};
-    const workers = await this.siteWorkers(site);
+    const workers = await this.labour.siteWorkers(site);
     const named = (a.names ?? []).map((n) => fuzzyPick(n, workers, (w) => [w.name])).filter(<T>(w: T | undefined): w is T => !!w);
     const present = a.all ? workers.map((w) => w._id) : named.map((w) => w._id);
     const isPhoto = !!turn.media?.mimeType.startsWith('image/');
@@ -165,41 +157,7 @@ export class LabourFlow implements FlowHandler {
 
   async calc(companyId: Types.ObjectId, worker: Worker, period: QueryPeriod) {
     const { from, to } = periodRange(period);
-    return this.tally(companyId, worker, from, to);
-  }
-
-  /** Haazri days, kharchi (advances) and hafta already paid for one worker between two instants (to exclusive). */
-  async tally(companyId: Types.ObjectId, worker: Pick<Worker, '_id' | 'name' | 'dailyRate'>, from: Date | null, to: Date | null) {
-    const keys = (d: Date | null) => (d ? istDateKey(d) : null);
-    const fromKey = keys(from);
-    const toKey = to ? istDateKey(new Date(to.getTime() - 1)) : istDateKey();
-    const days = await this.attendance.daysPresent(companyId, worker._id, toKey, fromKey);
-    const first = normName(worker.name).split(' ')[0];
-    const re = new RegExp(`(^|[^a-z])${escapeRe(first)}`, 'i');
-    const all = await this.entries.search(companyId, { kind: 'EXPENSE', naming: { re, inItem: false }, from, to });
-    // "Raju Plumber" (a trade) or "Raju Kumar" (another worker) are not this Raju.
-    const others = [
-      ...(await this.dir.companyTrades(companyId)).map((t) => t.name),
-      ...(await this.workers.othersThan(companyId, worker._id)).map((w) => w.name),
-    ]
-      .map(normName)
-      .filter((n) => n !== normName(worker.name));
-    const paidRows = all.filter((e) => !others.includes(normName(e.paidTo ?? '')) && !/^Trade payout/.test(e.item ?? ''));
-    const kharchi = paidRows.filter((e) => e.item !== HAFTA_ITEM);
-    const settled = paidRows.filter((e) => e.item === HAFTA_ITEM);
-    const gross = days * worker.dailyRate;
-    const kharchiSum = kharchi.reduce((a, b) => a + b.amount, 0);
-    const settledSum = settled.reduce((a, b) => a + b.amount, 0);
-    return {
-      days,
-      gross,
-      kharchi: kharchiSum,
-      kharchiCount: new Set(kharchi.map((k) => k.groupId)).size,
-      settled: settledSum,
-      net: gross - kharchiSum - settledSum,
-      from,
-      to,
-    };
+    return this.labour.tally(companyId, worker, from, to);
   }
 
   async hafta(turn: Turn, interp: Interpretation) {
@@ -215,11 +173,11 @@ export class LabourFlow implements FlowHandler {
     }
     const period: QueryPeriod = !interp.query?.period || interp.query.period === 'ALL' ? 'WEEK' : interp.query.period;
     // "This week" / "last week" are wage weeks ending on the pay day, the same as the hafta sheet.
-    let c: Awaited<ReturnType<LabourFlow['tally']>>;
+    let c: WorkerTally;
     if (period === 'WEEK' || period === 'LAST_WEEK') {
       let wk = wageWeek(turn.company.settings?.wageDay ?? 6);
       if (period === 'LAST_WEEK') wk = previousWeek(wk);
-      c = await this.tally(turn.company._id, worker, istDayRange(wk.from).start, istDayRange(wk.to).end);
+      c = await this.labour.tally(turn.company._id, worker, istDayRange(wk.from).start, istDayRange(wk.to).end);
     } else c = await this.calc(turn.company._id, worker, period);
     const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
     const range = c.from ? `${day(c.from)} – ${day(c.to ? new Date(c.to.getTime() - 1) : new Date())}` : PERIOD_LABEL[period];

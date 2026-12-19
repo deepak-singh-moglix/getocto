@@ -6,7 +6,7 @@ import { normName } from '../common/util';
 import { itemsText } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { MessagingService } from '../core/messaging.service';
-import { Dealer, Indent, MaterialReceipt } from '../schemas';
+import { Dealer, Indent } from '../schemas';
 import { SiteResolver } from './site.resolver';
 import { oid, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
@@ -209,22 +209,5 @@ export class IndentFlow implements FlowHandler {
       { kind: 'text', text },
       { kind: 'template', name: 'octo_indent_status', language: 'hi', params: [String(i.number), text], preview: text },
     );
-  }
-
-  /**
-   * Flow 4 link: a delivery at the site from the ordered dealer with a matching material
-   * fulfils the open indent. Returns the indent number for the receipt message.
-   */
-  async linkReceipt(r: MaterialReceipt): Promise<{ _id: Types.ObjectId; number: number } | null> {
-    const open = await this.indents.orderedOnSite(r.companyId, r.siteId);
-    const words = r.items.map((x) => normName(x.material).split(' ').pop() ?? '');
-    const hit = open.find(
-      (i) =>
-        (!i.dealerId || !r.dealerId || String(i.dealerId) === String(r.dealerId)) &&
-        i.items.some((x) => words.some((w) => w && normName(x.material).includes(w))),
-    );
-    if (!hit) return null;
-    await this.indents.markDelivered(hit.companyId, hit._id, r._id);
-    return { _id: hit._id, number: hit.number };
   }
 }

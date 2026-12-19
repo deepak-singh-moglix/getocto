@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { istDateKey } from '../common/util';
-import { Company, LlmCall, LlmPrompt, Site } from '../schemas';
 import { CallFilter, CompanyRepository, LlmCallRepository, LlmPromptRepository, SiteRepository } from '../repositories';
 import { CallsQuery, LlmUsageService, UsageQuery } from './llm-usage.service';
 

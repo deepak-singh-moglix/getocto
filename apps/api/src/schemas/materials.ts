@@ -1,4 +1,4 @@
-import { Schema, Types } from 'mongoose';
+import { Schema } from 'mongoose';
 import { Id, ObjectId, ts } from './common';
 
 /* Material deliveries (dealer-verified), daily progress reports and owner alerts. */

@@ -5,10 +5,10 @@ import type { Wire } from '../common/wire';
 import { DirectoryService } from '../core/directory.service';
 import { LedgerService } from '../core/ledger.service';
 import { MessagingService } from '../core/messaging.service';
-import { Company, LedgerEntry, Site, User, WageLine, WageSheet } from '../schemas';
+import { Company, Site, User, WageLine } from '../schemas';
 import type { WageSheetView } from '@octo/shared';
-import { HAFTA_ITEM, LabourFlow } from './labour.flow';
-import { active, addDays, payable, previousWeek, SheetStatus, sheetText, total, wageLine, wageWeek, weekdayOf, weekLabel, WEEKDAYS } from './wages';
+import { HAFTA_ITEM, LabourService } from './labour.service';
+import { active, addDays, payable, previousWeek, sheetText, total, wageLine, wageWeek, weekdayOf, weekLabel, WEEKDAYS } from './wages';
 import { LedgerEntryRepository, WageSheetRepository, CompanyRepository, SiteRepository } from '../repositories';
 import { WagesService, Sheet } from './wages.service';
 
@@ -28,7 +28,7 @@ export class WagesServiceImpl implements WagesService {
     private readonly companyRepo: CompanyRepository,
     private readonly sheets: WageSheetRepository,
     private readonly entries: LedgerEntryRepository,
-    private readonly labour: LabourFlow,
+    private readonly labour: LabourService,
     private readonly dir: DirectoryService,
     private readonly ledger: LedgerService,
     private readonly messaging: MessagingService,

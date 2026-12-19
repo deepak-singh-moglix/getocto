@@ -4,7 +4,7 @@ import { Interpretation } from '../common/types';
 import { fuzzyPick, inr, itemsText, normName, titleCase } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { MessagingService } from '../core/messaging.service';
-import { Rental, Site, Transfer } from '../schemas';
+import { Rental, Site } from '../schemas';
 import { SiteResolver } from './site.resolver';
 import { oid, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
@@ -148,20 +148,6 @@ export class SiteOpsFlow implements FlowHandler {
     return turn.reply(`Kitna aaya / kya kam hai? Likh ke bhejein (jaise "sirf 35 bori aaye").`);
   }
 
-  /** Net transfers for a site and material (for "Jhatikara mein cement kitna laga"). */
-  async netFor(site: Pick<Site, '_id' | 'companyId'>, matRe: RegExp | null) {
-    const siteId = site._id;
-    const rows = await this.transfers.ofSite(site.companyId, siteId);
-    const out: string[] = [];
-    for (const r of rows) {
-      const items = r.items.filter((i) => !matRe || matRe.test(i.material ?? ''));
-      if (!items.length) continue;
-      const outgoing = String(r.fromSiteId) === String(siteId);
-      out.push(`${outgoing ? '↗️ Bheja' : '↘️ Aaya'} ${itemsText({ items })}${r.status === 'IN_TRANSIT' ? ' (raste mein)' : ''}`);
-    }
-    return out;
-  }
-
   /* ───────── Rentals ───────── */
 
   async rentalStart(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
@@ -245,9 +231,5 @@ export class SiteOpsFlow implements FlowHandler {
       await this.rentals.update(r.companyId, r._id, { lastNudgedAt: new Date() });
     }
     return open.length;
-  }
-
-  openRentals(companyId: Types.ObjectId) {
-    return this.rentals.out(companyId);
   }
 }

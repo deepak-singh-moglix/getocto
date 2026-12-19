@@ -1,4 +1,4 @@
-import { Schema, Types } from 'mongoose';
+import { Schema } from 'mongoose';
 import { Id, ObjectId, ts } from './common';
 
 /* Labour: workers and daily attendance (haazri). */

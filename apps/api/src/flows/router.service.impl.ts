@@ -4,7 +4,7 @@ import { AiService } from '../ai/ai.service';
 import { bareContact } from '../ai/heuristic.engine';
 import { InboundMessage, OutboundMessage } from '../channels/channel.types';
 import { Intent, Interpretation } from '../common/types';
-import { istDateKey, titleCase } from '../common/util';
+import { istDateKey } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { EventsService } from '../core/events.service';
 import { GroupService, groupKey } from '../core/group.service';

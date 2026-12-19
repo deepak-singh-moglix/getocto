@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ChannelAdapter, ChannelName, OutboundMessage } from '../channels/channel.types';
-import { ConversationState, MessageLog } from '../schemas';
 import { EventsService } from './events.service';
 import { config } from '../config';
 import { ConversationStateRepository, MessageLogRepository } from '../repositories';

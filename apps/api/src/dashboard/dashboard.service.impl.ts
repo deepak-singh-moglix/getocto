@@ -7,11 +7,11 @@ import { inr, istDateKey, itemsText, normalizePhone, publicUrl } from '../common
 import { DirectoryService } from '../core/directory.service';
 import { LedgerService } from '../core/ledger.service';
 import { MessagingService } from '../core/messaging.service';
-import { KhataFlow } from '../flows/khata.flow';
+import { KhataService } from '../flows/khata.service';
 import { periodRange } from '../flows/query.flow';
-import { rentAccrued, rentDays, SiteOpsFlow } from '../flows/site-ops.flow';
+import { rentAccrued, rentDays } from '../flows/site-ops.flow';
 import { Turn } from '../flows/turn';
-import { DailyProgress, Indent, LedgerEntry, MaterialReceipt, Site, TradeJob, User } from '../schemas';
+import { Site, User } from '../schemas';
 import {
   DailyProgressRepository,
   IndentRepository,
@@ -20,6 +20,7 @@ import {
   TradeJobRepository,
   SiteRepository,
   UserRepository,
+  RentalRepository,
 } from '../repositories';
 import { DashboardService } from './dashboard.service';
 
@@ -35,14 +36,14 @@ export class DashboardServiceImpl implements DashboardService {
   private readonly otps = new Map<string, { hash: string; exp: number; tries: number }>();
 
   constructor(
+    private readonly rentalRepo: RentalRepository,
     private readonly userRepo: UserRepository,
     private readonly siteRepo: SiteRepository,
     private readonly auth: AuthService,
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
     private readonly ledger: LedgerService,
-    private readonly khata: KhataFlow,
-    private readonly siteOps: SiteOpsFlow,
+    private readonly khata: KhataService,
     private readonly entries: LedgerEntryRepository,
     private readonly receipts: MaterialReceiptRepository,
     private readonly progress: DailyProgressRepository,
@@ -167,7 +168,7 @@ export class DashboardServiceImpl implements DashboardService {
       .map((k) => ({ name: k.dealer.name, billed: k.billed, paid: k.paid, due: k.due, unpriced: k.unpriced, pending: k.pending }))
       .filter((d) => d.billed || d.paid || d.pending)
       .sort((a, b) => b.due - a.due);
-    const rentals = (await this.siteOps.openRentals(company._id)).map((r) => ({
+    const rentals = (await this.rentalRepo.out(company._id)).map((r) => ({
       item: r.item,
       qty: r.qty,
       site: siteName(r.siteId),

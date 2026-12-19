@@ -2,7 +2,6 @@ import { Types } from 'mongoose';
 import { BudgetView } from '@octo/shared';
 import { ExpenseCategory } from '../common/types';
 import { Wire } from '../common/wire';
-import { EventsService } from '../core/events.service';
 import { Site } from '../schemas';
 import { BudgetKey } from './budget';
 

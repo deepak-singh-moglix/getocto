@@ -3,9 +3,9 @@ import { CATEGORY_LABEL, EXPENSE_CATEGORIES, ExpenseCategory } from '../common/t
 import { istDateKey, istDayRange, itemsText } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { LedgerService } from '../core/ledger.service';
-import { KhataFlow } from '../flows/khata.flow';
-import { rentAccrued, rentDays, SiteOpsFlow } from '../flows/site-ops.flow';
-import { Alert, Attendance, DailyProgress, Indent, LedgerEntry, MaterialReceipt, RaBill, TradeJob, UpiPayment, Worker } from '../schemas';
+import { KhataService } from '../flows/khata.service';
+import { rentAccrued, rentDays } from '../flows/site-ops.flow';
+import { Attendance } from '../schemas';
 import { DashboardService } from './dashboard.service';
 import { PortalService, Range } from './portal.service';
 import { Wire } from '../common/wire';
@@ -54,8 +54,7 @@ export class PortalServiceImpl implements PortalService {
     private readonly wages: WagesService,
     private readonly dir: DirectoryService,
     private readonly ledger: LedgerService,
-    private readonly khata: KhataFlow,
-    private readonly siteOps: SiteOpsFlow,
+    private readonly khata: KhataService,
     private readonly budgets: BudgetService,
     private readonly entries: LedgerEntryRepository,
     private readonly receipts: MaterialReceiptRepository,

@@ -5,7 +5,7 @@ import { DashboardService } from '../dashboard/dashboard.service';
 import { ExpenseFlow } from './expense.flow';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { KhataFlow } from './khata.flow';
-import { LabourFlow } from './labour.flow';
+import { LabourService } from './labour.service';
 import { ProgressFlow } from './progress.flow';
 import { QueryFlow } from './query.flow';
 import { TradeFlow } from './trade.flow';
@@ -25,7 +25,7 @@ export class CrossFlowRoutes implements FlowHandler {
     private readonly media: MediaService,
     private readonly dash: DashboardService,
     private readonly expense: ExpenseFlow,
-    private readonly labour: LabourFlow,
+    private readonly labour: LabourService,
     private readonly progress: ProgressFlow,
     private readonly query: QueryFlow,
     private readonly khata: KhataFlow,

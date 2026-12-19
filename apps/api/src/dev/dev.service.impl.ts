@@ -14,7 +14,6 @@ import { ReportService } from '../flows/report.service';
 import { JobName, SchedulerService } from '../flows/scheduler.service';
 import {
   AlertRepository,
-  DailyProgressRepository,
   DatabaseRepository,
   LedgerEntryRepository,
   MaterialReceiptRepository,
@@ -45,7 +44,6 @@ export class DevServiceImpl implements DevService {
     private readonly payments: UpiPaymentRepository,
     private readonly payees: PayeeRepository,
     private readonly receipts: MaterialReceiptRepository,
-    private readonly progress: DailyProgressRepository,
     private readonly alerts: AlertRepository,
     private readonly dir: DirectoryService,
     private readonly ledger: LedgerService,

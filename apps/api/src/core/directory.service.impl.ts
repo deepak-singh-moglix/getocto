@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { fuzzyPick, normalizePhone, titleCase } from '../common/util';
-import { AwaitingType, Company, ConversationState, Dealer, Site, Trade, User } from '../schemas';
+import { AwaitingType, ConversationState, Site, User } from '../schemas';
 import { CompanyRepository, ConversationStateRepository, DealerRepository, SiteRepository, TradeRepository, UserRepository } from '../repositories';
 import { DirectoryService, Actor } from './directory.service';
 

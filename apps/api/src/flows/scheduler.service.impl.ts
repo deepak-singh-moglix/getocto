@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { Types } from 'mongoose';
 import { IST_TZ } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { EventsService } from '../core/events.service';

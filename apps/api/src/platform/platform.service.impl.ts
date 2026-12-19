@@ -2,11 +2,9 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { CATEGORY_LABEL, ExpenseCategory } from '../common/types';
 import { istDateKey, istDayRange } from '../common/util';
-import { DirectoryService } from '../core/directory.service';
-import { GroupService } from '../core/group.service';
 import { LedgerService } from '../core/ledger.service';
 import { periodRange } from '../flows/query.flow';
-import { Alert, Attendance, DailyProgress, Lead, LedgerEntry, MaterialReceipt, MessageLog, TradeJob, UpiPayment } from '../schemas';
+import { Lead } from '../schemas';
 import type { LeadStatus } from '@octo/shared';
 import {
   AlertRepository,
@@ -53,8 +51,6 @@ export class PlatformServiceImpl implements PlatformService {
     private readonly attendance: AttendanceRepository,
     private readonly payments: UpiPaymentRepository,
     private readonly tradeJobs: TradeJobRepository,
-    private readonly dir: DirectoryService,
-    private readonly groups: GroupService,
     private readonly ledger: LedgerService,
   ) {}
 

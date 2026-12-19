@@ -1,4 +1,4 @@
-import { Schema, Types } from 'mongoose';
+import { Schema } from 'mongoose';
 import { Id, ObjectId } from './common';
 
 /* Every AI call with its prompt, answer, tokens and cost (platform data, not company-scoped). */
