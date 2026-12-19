@@ -117,28 +117,25 @@ export class BudgetService implements OnModuleDestroy {
     const s = await this.spend(site.companyId, site._id, new Date());
     b.alerted = [...new Set([...b.alerted, ...crossings(budgetLines(b, s.spent), []).crossed])];
     const budget = isEmpty(b) ? null : b;
-    await this.sites.updateOne({ _id: site._id, companyId: site.companyId }, { $set: { budget } });
+    await this.sites.setBudget(site.companyId, site._id, budget);
     return this.view({ ...site, budget });
   }
 
   /** After money moved on a site: alert newly crossed thresholds, forget ones no longer crossed. */
   async check(companyId: Oid, siteId: Oid) {
-    const site = await this.sites.findOne({ _id: siteId, companyId }).lean();
+    const site = await this.sites.inCompany(companyId, siteId);
     if (!site || isEmpty(site.budget)) return;
     const now = new Date();
     const s = await this.spend(companyId, siteId, now);
     const lines = budgetLines(site.budget, s.spent);
     const { fresh, crossed } = crossings(lines, site.budget!.alerted ?? []);
     const stale = (site.budget!.alerted ?? []).filter((a) => !crossed.includes(a));
-    if (stale.length) await this.sites.updateOne({ _id: siteId, companyId }, { $pull: { 'budget.alerted': { $in: stale } } });
+    if (stale.length) await this.sites.forgetAlerts(companyId, siteId, stale);
     for (const { line, level } of fresh) {
       const key = alertKey(line.key, level);
       // Claim the alert atomically, so two expenses at once send it once.
-      const claimed = await this.sites.updateOne(
-        { _id: siteId, companyId, 'budget.alerted': { $ne: key } },
-        { $addToSet: { 'budget.alerted': { $each: LEVELS.filter((lv) => lv <= level).map((lv) => alertKey(line.key, lv)) } } },
-      );
-      if (!claimed.modifiedCount) continue;
+      const keys = LEVELS.filter((lv) => lv <= level).map((lv) => alertKey(line.key, lv));
+      if (!(await this.sites.claimAlert(companyId, siteId, key, keys))) continue;
       await this.alert(site, line, level, project(line.left, this.recentFor(line.key, s.recent), s.recentDays, now));
     }
   }

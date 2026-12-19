@@ -29,12 +29,12 @@ export class MessagingService {
   }
 
   private async channelFor(phone: string): Promise<ChannelName> {
-    const st = await this.states.findOne({ phone }, { channel: 1 }).lean();
+    const st = await this.states.byPhone(phone);
     return (st?.channel as ChannelName) || config.defaultChannel;
   }
 
   async isWindowOpen(phone: string): Promise<boolean> {
-    const st = await this.states.findOne({ phone }, { lastInboundAt: 1 }).lean();
+    const st = await this.states.byPhone(phone);
     return !!st?.lastInboundAt && Date.now() - new Date(st.lastInboundAt).getTime() < WINDOW_MS;
   }
 

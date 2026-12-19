@@ -9,7 +9,7 @@ import { Company, LedgerEntry, Site, User, WageLine, WageSheet } from '../schema
 import type { WageSheetView } from '@octo/shared';
 import { HAFTA_ITEM, LabourFlow } from './labour.flow';
 import { active, addDays, payable, previousWeek, SheetStatus, sheetText, total, wageLine, wageWeek, weekdayOf, weekLabel, WEEKDAYS } from './wages';
-import { LedgerEntryRepository, WageSheetRepository } from '../repositories';
+import { LedgerEntryRepository, WageSheetRepository, CompanyRepository, SiteRepository } from '../repositories';
 
 type Week = { from: string; to: string };
 type SiteRef = Pick<Site, '_id' | 'companyId' | 'name'>;
@@ -32,6 +32,8 @@ export interface Sheet {
 @Injectable()
 export class WagesService {
   constructor(
+    private readonly siteRepo: SiteRepository,
+    private readonly companyRepo: CompanyRepository,
     private readonly sheets: WageSheetRepository,
     private readonly entries: LedgerEntryRepository,
     private readonly labour: LabourFlow,
@@ -182,7 +184,7 @@ export class WagesService {
 
   /** Pay day: each site's sheet to the owner, for approval. */
   async sendDue(companyId: Types.ObjectId, anyDay = false) {
-    const company = await this.dir.companies.findOne({ _id: companyId }).lean();
+    const company = await this.companyRepo.byId(companyId);
     if (!company) return 0;
     const today = istDateKey();
     if (!anyDay && weekdayOf(today) !== this.wageDay(company)) return 0;
@@ -190,7 +192,7 @@ export class WagesService {
     if (!owner) return 0;
     const week = this.week(company, today);
     let sent = 0;
-    for (const site of await this.dir.sites.find({ companyId, active: true }).lean()) {
+    for (const site of await this.siteRepo.activeOf(companyId)) {
       const sheet = await this.load(site, week);
       if (sheet.status !== 'OPEN' || !sheet.lines.length) continue;
       await this.send(owner, sheet, `kul ${inr(total(sheet.lines))}, approve karein`);
@@ -202,7 +204,7 @@ export class WagesService {
   async setWageDay(user: User, day: number) {
     if (user.role !== 'OWNER') throw new ForbiddenException('Only the owner can change the pay day');
     if (!Number.isInteger(day) || day < 0 || day > 6) throw new BadRequestException('Pick a day of the week');
-    await this.dir.companies.updateOne({ _id: user.companyId }, { $set: { 'settings.wageDay': day } });
+    await this.companyRepo.setWageDay(user.companyId, day);
     return WEEKDAYS[day];
   }
 

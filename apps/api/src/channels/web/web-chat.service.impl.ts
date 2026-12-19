@@ -14,7 +14,7 @@ import { MediaService } from '../../core/media.service';
 import { MessagingService } from '../../core/messaging.service';
 import { GROUP_HELP } from '../../flows/admin.flow';
 import { RouterService } from '../../flows/router.service';
-import { MessageLogRepository } from '../../repositories';
+import { MessageLogRepository, DealerRepository, SiteRepository, UserRepository } from '../../repositories';
 import { Media } from '../../schemas';
 import { InboundMessage } from '../channel.types';
 import { WebChatService, WebMessageForm } from './web-chat.service';
@@ -22,6 +22,9 @@ import { WebChatService, WebMessageForm } from './web-chat.service';
 @Injectable()
 export class WebChatServiceImpl implements WebChatService {
   constructor(
+    private readonly userRepo: UserRepository,
+    private readonly siteRepo: SiteRepository,
+    private readonly dealerRepo: DealerRepository,
     private readonly router: RouterService,
     private readonly events: EventsService,
     private readonly mediaFiles: MediaService,
@@ -43,14 +46,14 @@ export class WebChatServiceImpl implements WebChatService {
     const phones = [...new Set(groups.flatMap((g) => g.members))];
     // Names of the people in this phone's groups, from those groups' companies only.
     const companyId = { $in: [...new Set(groups.map((g) => String(g.companyId)))].map((id) => new Types.ObjectId(id)) };
-    const [users, dealers] = await Promise.all([
-      this.dir.users.find({ companyId, phone: { $in: phones } }).lean(),
-      this.dir.dealers.find({ companyId, phone: { $in: phones } }).lean(),
-    ]);
+    const [users, dealers] = await Promise.all([this.userRepo.byPhones(companyId, phones), this.dealerRepo.byPhones(companyId, phones)]);
     const actor = await this.dir.resolve(s.phone);
     const sites = actor.kind === 'user' ? actor.sites : [];
     const allSites = groups.length
-      ? await this.dir.sites.find({ companyId, _id: { $in: groups.map((g) => g.siteId).filter((x): x is Types.ObjectId => !!x) } }).lean()
+      ? await this.siteRepo.byIds(
+          companyId,
+          groups.map((g) => g.siteId).filter((x): x is Types.ObjectId => !!x),
+        )
       : [];
     const person = (phone: string) => {
       const u = users.find((x) => x.phone === phone);
@@ -206,7 +209,7 @@ export class WebChatServiceImpl implements WebChatService {
       const convs = [s.phone, ...(await this.groups.forPhone(s.phone)).map(groupKey)];
       const shown = await this.logs.exists({ phone: { $in: convs }, $or: [{ mediaId: oid }, { 'payload.headerMediaId': id }, { 'payload.mediaId': id }] });
       // The owner sees every photo / bill of their company (dashboard gallery).
-      const owner = !shown && m.companyId ? await this.dir.users.exists({ phone: s.phone, role: 'OWNER', companyId: m.companyId, active: true }) : null;
+      const owner = !shown && m.companyId ? await this.userRepo.isActiveOwner(m.companyId, s.phone) : null;
       if (!shown && !owner) throw new NotFoundException();
     }
     return m;

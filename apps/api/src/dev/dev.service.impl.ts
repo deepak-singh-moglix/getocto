@@ -21,12 +21,24 @@ import {
   MaterialReceiptRepository,
   PayeeRepository,
   UpiPaymentRepository,
+  CompanyRepository,
+  DealerRepository,
+  SiteRepository,
+  ConversationStateRepository,
+  TradeRepository,
+  UserRepository,
 } from '../repositories';
 import { DevService, WhatsAppGroupInput } from './dev.service';
 
 @Injectable()
 export class DevServiceImpl implements DevService {
   constructor(
+    private readonly userRepo: UserRepository,
+    private readonly tradeRepo: TradeRepository,
+    private readonly stateRepo: ConversationStateRepository,
+    private readonly siteRepo: SiteRepository,
+    private readonly dealerRepo: DealerRepository,
+    private readonly companyRepo: CompanyRepository,
     private readonly db: DatabaseRepository,
     private readonly entries: LedgerEntryRepository,
     private readonly payments: UpiPaymentRepository,
@@ -60,14 +72,11 @@ export class DevServiceImpl implements DevService {
   /** Everyone the simulator can "be": owners, supervisors, dealers, plus anyone who messaged. */
   async directory(): Promise<Wire<DevDirectory>> {
     const [companies, users, dealers, sites, states, groups] = await Promise.all([
-      this.dir.companies.find().lean(),
-      this.dir.users.find().setOptions(ANY_COMPANY).lean(),
-      this.dir.dealers
-        .find({ phone: { $ne: null } })
-        .setOptions(ANY_COMPANY)
-        .lean(),
-      this.dir.sites.find().setOptions(ANY_COMPANY).lean(),
-      this.dir.states.find().lean(),
+      this.companyRepo.all(),
+      this.userRepo.all(),
+      this.dealerRepo.allWithPhone(),
+      this.siteRepo.all(),
+      this.stateRepo.all(),
       this.groups.groups.find({ active: true }).setOptions(ANY_COMPANY).lean(),
     ]);
     const cname = (id: any) => companies.find((c) => String(c._id) === String(id))?.name ?? '';
@@ -89,7 +98,7 @@ export class DevServiceImpl implements DevService {
         companyId: String(d.companyId),
         sites: [] as string[],
       })),
-      ...(await this.dir.trades.find({ active: true }).setOptions(ANY_COMPANY).lean()).map((t) => ({
+      ...(await this.tradeRepo.allActive()).map((t) => ({
         phone: t.phone,
         name: `${t.name} (${t.trade})`,
         role: 'TRADE' as const,
@@ -125,13 +134,13 @@ export class DevServiceImpl implements DevService {
    */
   async createWhatsAppGroup(body: WhatsAppGroupInput) {
     if (!Types.ObjectId.isValid(body.companyId ?? '') || !body.name?.trim()) throw new BadRequestException('companyId and name required');
-    const company = await this.dir.companies.findById(body.companyId).lean();
+    const company = await this.companyRepo.byId(body.companyId);
     if (!company) throw new BadRequestException('Unknown company');
     const site =
       body.siteId && Types.ObjectId.isValid(body.siteId)
-        ? await this.dir.sites.findOne({ _id: body.siteId, companyId: company._id }).setOptions(ANY_COMPANY).lean()
+        ? await this.siteRepo.inCompany(company._id, body.siteId)
         : body.siteName
-          ? await this.dir.sites.findOne({ name: body.siteName, companyId: company._id }).setOptions(ANY_COMPANY).lean()
+          ? await this.siteRepo.byName(company._id, body.siteName)
           : null;
     const { requestId, raw } = await this.wa.createGroup(body.name.trim(), `${company.name}${site ? ` · ${site.name}` : ''} — OCTO site hisaab`);
     const owner = await this.dir.owner(company._id);
@@ -171,8 +180,8 @@ export class DevServiceImpl implements DevService {
       this.alerts.find({ companyId: cid }).setOptions(ANY_COMPANY).sort({ createdAt: -1 }).limit(20).lean(),
       this.ledger.wallets(cid),
     ]);
-    const users = await this.dir.users.find({ companyId: cid }).setOptions(ANY_COMPANY).lean();
-    const sites = await this.dir.sites.find({ companyId: cid }).setOptions(ANY_COMPANY).lean();
+    const users = await this.userRepo.ofCompany(cid);
+    const sites = await this.siteRepo.ofCompany(cid);
     const uname = (id: any) => users.find((u) => String(u._id) === String(id))?.name ?? null;
     const sname = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? null;
     return {

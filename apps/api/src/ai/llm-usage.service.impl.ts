@@ -2,7 +2,6 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PipelineStage, Types } from 'mongoose';
 import { istDateKey } from '../common/util';
 import { Company, LlmCall, LlmPrompt, Site } from '../schemas';
-import { ANY_COMPANY } from '../core/tenancy';
 import { CompanyRepository, LlmCallRepository, LlmPromptRepository, SiteRepository } from '../repositories';
 import { CallsQuery, LlmUsageService, UsageQuery } from './llm-usage.service';
 
@@ -128,7 +127,7 @@ export class LlmUsageServiceImpl implements LlmUsageService {
     const [prompt, names, site] = await Promise.all([
       this.prompts.findOne({ version: call.input?.promptVersion }).lean(),
       this.companyNames([call.who?.companyId]),
-      call.who?.siteId ? this.sites.findById(call.who.siteId, { name: 1 }).setOptions(ANY_COMPANY).lean() : null,
+      call.who?.siteId ? this.sites.nameAnyCompany(call.who.siteId) : null,
     ]);
     return {
       ...call,
@@ -171,7 +170,7 @@ export class LlmUsageServiceImpl implements LlmUsageService {
 
   private async companyNames(ids: unknown[]) {
     const valid = [...new Set(ids.filter(Boolean).map(String))].filter((s) => Types.ObjectId.isValid(s));
-    const list = valid.length ? await this.companies.find({ _id: { $in: valid } }, { name: 1 }).lean() : [];
+    const list = valid.length ? await this.companies.names(valid) : [];
     return new Map(list.map((c) => [String(c._id), c.name]));
   }
 }

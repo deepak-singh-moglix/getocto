@@ -18,7 +18,7 @@ import { LabourFlow } from './labour.flow';
 import { TradeFlow } from './trade.flow';
 import { MaterialFlow } from './material.flow';
 import { PendingIntent, Turn } from './turn';
-import { MessageLogRepository } from '../repositories';
+import { MessageLogRepository, SiteRepository } from '../repositories';
 
 /** In a group, these are acted on even without "@octo": they are the site's bookkeeping. */
 const GROUP_ENTRY_INTENTS: Intent[] = [
@@ -72,6 +72,7 @@ export class RouterService {
   private readonly queues = new Map<string, Promise<void>>();
 
   constructor(
+    private readonly siteRepo: SiteRepository,
     private readonly logs: MessageLogRepository,
     private readonly dir: DirectoryService,
     private readonly media: MediaService,
@@ -404,9 +405,7 @@ export class RouterService {
     const dealers = (await this.dir.companyDealers(turn.company._id)).map((d) => d.name);
     const active = turn.sites.find((s) => String(s._id) === String(turn.state.activeSiteId));
     const mine = new Set(turn.sites.map((s) => String(s._id)));
-    const otherSites = (await this.dir.sites.find({ companyId: turn.company._id, active: true }, { name: 1 }).lean())
-      .filter((s) => !mine.has(String(s._id)))
-      .map((s) => s.name);
+    const otherSites = (await this.siteRepo.activeOf(turn.company._id)).filter((s) => !mine.has(String(s._id))).map((s) => s.name);
     const progressAwait = turn.state.awaiting?.type === 'PROGRESS';
     return this.ai.interpret(
       {

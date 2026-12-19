@@ -24,6 +24,7 @@ import {
   TradeJobRepository,
   UpiPaymentRepository,
   WorkerRepository,
+  UserRepository,
 } from '../repositories';
 
 /** ₹1,23,456 (portal text). */
@@ -44,6 +45,7 @@ const label = (c?: string | null) => (c ? (CATEGORY_LABEL[c as ExpenseCategory] 
 @Injectable()
 export class PortalServiceImpl implements PortalService {
   constructor(
+    private readonly userRepo: UserRepository,
     private readonly dash: DashboardService,
     private readonly wages: WagesService,
     private readonly dir: DirectoryService,
@@ -248,7 +250,7 @@ export class PortalServiceImpl implements PortalService {
     const sid = site._id;
     const inRange = { $gte: r.start, $lt: r.end };
     const [people, entries, wallets, receipts, att, workers, prog, jobs, trades, indents, transfers, rentals, bills] = await Promise.all([
-      this.dir.users.find({ companyId: cid }, { name: 1, phone: 1, role: 1, siteIds: 1 }).lean(),
+      this.userRepo.ofCompany(cid),
       this.entries
         .find({
           companyId: cid,
@@ -439,10 +441,7 @@ export class PortalServiceImpl implements PortalService {
     if (siteId && !ids.length) throw new NotFoundException('Site not found');
     const q: any = { companyId: company._id, siteId: { $in: ids }, status: 'ACTIVE', occurredAt: { $gte: r.start, $lt: r.end } };
     if (user.role !== 'OWNER') q.$or = [{ createdBy: user._id }, { holderId: user._id }];
-    const [rows, people] = await Promise.all([
-      this.entries.find(q).sort({ occurredAt: -1 }).limit(5000).lean(),
-      this.dir.users.find({ companyId: company._id }, { name: 1 }).lean(),
-    ]);
+    const [rows, people] = await Promise.all([this.entries.find(q).sort({ occurredAt: -1 }).limit(5000).lean(), this.userRepo.ofCompany(company._id)]);
     const who = (id: unknown) => people.find((p) => idStr(p._id) === idStr(id))?.name ?? '';
     const siteName = (id: unknown) => sites.find((s) => idStr(s._id) === idStr(id))?.name ?? '';
     return rows.map((e) => ({

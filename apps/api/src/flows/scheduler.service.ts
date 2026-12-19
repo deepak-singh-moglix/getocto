@@ -11,6 +11,7 @@ import { ReportFlow } from './report.flow';
 import { UpiFlow } from './upi.flow';
 import { WagesService } from './wages.service';
 import { config } from '../config';
+import { SiteRepository, CompanyRepository } from '../repositories';
 
 export type JobName = 'progress-prompt' | 'daily-summary' | 'pending-upi' | 'haazri-prompt' | 'rental-nudge' | 'wage-sheet';
 
@@ -24,6 +25,8 @@ export class SchedulerService {
   private readonly enabled = config.schedulerEnabled;
 
   constructor(
+    private readonly companyRepo: CompanyRepository,
+    private readonly siteRepo: SiteRepository,
     private readonly dir: DirectoryService,
     private readonly progress: ProgressFlow,
     private readonly report: ReportFlow,
@@ -65,13 +68,12 @@ export class SchedulerService {
 
   /** anyDay: run the pay-day job now, whatever the day (simulator / admin). */
   async run(job: JobName, companyId?: string, anyDay = false) {
-    const filter: any = companyId ? { _id: new Types.ObjectId(companyId) } : {};
-    const companies = await this.dir.companies.find(filter).lean();
+    const companies = companyId ? [await this.companyRepo.byId(companyId)].filter((c) => !!c) : await this.companyRepo.all();
     let sent = 0;
     for (const company of companies) {
       try {
         if (job === 'progress-prompt' || job === 'haazri-prompt') {
-          const sites = await this.dir.sites.find({ companyId: company._id, active: true }).lean();
+          const sites = await this.siteRepo.activeOf(company._id);
           const sups = await this.dir.companySupervisors(company._id);
           const owner = company.ownerOnSite ? await this.dir.owner(company._id) : null;
           for (const site of sites) {

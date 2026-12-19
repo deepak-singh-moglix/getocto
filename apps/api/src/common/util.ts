@@ -209,3 +209,8 @@ export function mentionsName(text: string | null | undefined, name: string | nul
     .filter((p) => p.length >= 3 || /^\d+$/.test(p));
   return parts.some((p) => words.some((w) => w === p || nearWord(w, p)));
 }
+
+/** Text for use inside a RegExp, matched literally. */
+export function escapeRe(s: string) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

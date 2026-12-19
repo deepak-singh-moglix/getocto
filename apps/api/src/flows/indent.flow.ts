@@ -10,7 +10,7 @@ import { Dealer, Indent, MaterialReceipt } from '../schemas';
 import { SiteResolver } from './site.resolver';
 import { oid, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
-import { IndentRepository } from '../repositories';
+import { IndentRepository, DealerRepository, SiteRepository, UserRepository } from '../repositories';
 
 /**
  * Flow 12: material indent. Supervisor asks ("50 bori cement chahiye Rakesh se") → owner
@@ -20,6 +20,9 @@ import { IndentRepository } from '../repositories';
 @Injectable()
 export class IndentFlow implements FlowHandler {
   constructor(
+    private readonly userRepo: UserRepository,
+    private readonly siteRepo: SiteRepository,
+    private readonly dealerRepo: DealerRepository,
     readonly indents: IndentRepository,
     private readonly dir: DirectoryService,
     private readonly sites: SiteResolver,
@@ -118,9 +121,9 @@ export class IndentFlow implements FlowHandler {
     if (i.status === 'ORDERED' || i.status === 'DELIVERED')
       return turn.reply(`Indent #${i.number} pehle hi ${i.status === 'ORDERED' ? 'order' : 'deliver'} ho chuka hai.`);
     let dealer: Dealer | null = dealerId
-      ? await this.dir.dealers.findOne({ _id: oid(dealerId), companyId: turn.company._id }).lean()
+      ? await this.dealerRepo.inCompany(turn.company._id, oid(dealerId))
       : i.dealerId
-        ? await this.dir.dealers.findOne({ _id: i.dealerId, companyId: i.companyId }).lean()
+        ? await this.dealerRepo.inCompany(i.companyId, i.dealerId)
         : null;
     if (!dealer?.phone) {
       // Pick a dealer who can receive the order.
@@ -138,7 +141,7 @@ export class IndentFlow implements FlowHandler {
       { _id: i._id, companyId: i.companyId },
       { $set: { status: 'ORDERED', approvedAt: new Date(), orderedAt: new Date(), dealerId: dealer._id, dealerName: dealer.name } },
     );
-    const site = await this.dir.sites.findOne({ _id: i.siteId, companyId: i.companyId }).lean();
+    const site = await this.siteRepo.inCompany(i.companyId, i.siteId);
     const order = `🛒 *Order — ${turn.company.name}*\nSite: ${site?.name}\nMaal: *${itemsText(i)}*\nIndent #${i.number}. Kripya jaldi bhejein; challan site par OCTO mein log hoga.`;
     await this.messaging.sendProactive(
       dealer.phone,
@@ -181,7 +184,7 @@ export class IndentFlow implements FlowHandler {
     i.markModified('items');
     await i.save();
     await this.dir.setAwaiting(turn.user.phone, null);
-    const site = await this.dir.sites.findOne({ _id: i.siteId, companyId: i.companyId }).lean();
+    const site = await this.siteRepo.inCompany(i.companyId, i.siteId);
     await turn.reply({ kind: 'buttons', text: `✏️ Indent #${i.number} update: *${itemsText(i)}* · ${site?.name}`, buttons: this.buttons(String(i._id)) });
     return true;
   }
@@ -196,7 +199,7 @@ export class IndentFlow implements FlowHandler {
   }
 
   private async tellRequester(i: Indent, text: string) {
-    const u = await this.dir.users.findOne({ _id: i.requestedBy, companyId: i.companyId }).lean();
+    const u = await this.userRepo.inCompany(i.companyId, i.requestedBy);
     if (!u || u.role === 'OWNER') return;
     await this.messaging.sendProactive(
       u.phone,

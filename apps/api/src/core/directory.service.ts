@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { fuzzyPick, normalizePhone, titleCase } from '../common/util';
 import { AwaitingType, Company, ConversationState, Dealer, Site, Trade, User } from '../schemas';
-import { ANY_COMPANY } from './tenancy';
 import { CompanyRepository, ConversationStateRepository, DealerRepository, SiteRepository, TradeRepository, UserRepository } from '../repositories';
 
 export type Actor =
@@ -15,38 +14,36 @@ export type Actor =
 @Injectable()
 export class DirectoryService {
   constructor(
-    readonly companies: CompanyRepository,
-    readonly sites: SiteRepository,
-    readonly users: UserRepository,
-    readonly dealers: DealerRepository,
-    readonly trades: TradeRepository,
-    readonly states: ConversationStateRepository,
+    private readonly companies: CompanyRepository,
+    private readonly sites: SiteRepository,
+    private readonly users: UserRepository,
+    private readonly dealers: DealerRepository,
+    private readonly trades: TradeRepository,
+    private readonly states: ConversationStateRepository,
   ) {}
 
   /** Who is messaging: looked up by phone across all companies (a phone belongs to one). */
   async resolve(phone: string): Promise<Actor> {
-    const user = await this.users.findOne({ phone, active: true }).setOptions(ANY_COMPANY).lean();
+    const user = await this.users.activeByPhone(phone);
     if (user) {
-      const company = await this.companies.findById(user.companyId).lean();
+      const company = await this.companies.byId(user.companyId);
       const sites = await this.sitesFor(user);
       return { kind: 'user', user, company: company!, sites };
     }
-    const trade = await this.trades.findOne({ phone, active: true }).setOptions(ANY_COMPANY).lean();
+    const trade = await this.trades.activeByPhone(phone);
     if (trade) {
-      const company = await this.companies.findById(trade.companyId).lean();
-      const sites = await this.sites.find({ companyId: trade.companyId, _id: { $in: trade.siteIds }, active: true }).lean();
+      const company = await this.companies.byId(trade.companyId);
+      const sites = await this.sites.byIds(trade.companyId, trade.siteIds, true);
       return { kind: 'trade', phone, trade, company: company!, sites };
     }
-    const dealers = await this.dealers.find({ phone }).setOptions(ANY_COMPANY).lean();
+    const dealers = await this.dealers.byPhoneAnyCompany(phone);
     if (dealers.length) return { kind: 'dealer', phone, dealers };
     return { kind: 'unknown', phone };
   }
 
   /** Sites this user can post to: all company sites for the owner, mapped sites for a supervisor. */
   async sitesFor(user: User): Promise<Site[]> {
-    const q: any = { companyId: user.companyId, active: true };
-    if (user.role !== 'OWNER') q._id = { $in: user.siteIds };
-    return this.sites.find(q).sort({ createdAt: 1 }).lean();
+    return user.role === 'OWNER' ? this.sites.activeOf(user.companyId) : this.sites.byIds(user.companyId, user.siteIds, true);
   }
 
   matchSite(name: string | null | undefined, sites: Site[]): Site | undefined {
@@ -55,13 +52,12 @@ export class DirectoryService {
 
   async state(phone: string) {
     return (
-      (await this.states.findOne({ phone }).lean()) ??
-      ({ phone, channel: 'web', awaiting: null, activeSiteId: null, lastAction: null } as unknown as ConversationState)
+      (await this.states.byPhone(phone)) ?? ({ phone, channel: 'web', awaiting: null, activeSiteId: null, lastAction: null } as unknown as ConversationState)
     );
   }
 
   async setState(phone: string, patch: Partial<ConversationState>) {
-    await this.states.updateOne({ phone }, { $set: patch }, { upsert: true });
+    await this.states.patch(phone, patch);
   }
 
   async setAwaiting(phone: string, type: AwaitingType | null, data?: any, ttlMinutes = 180) {
@@ -93,7 +89,7 @@ export class DirectoryService {
 
   async addSite(companyId: Types.ObjectId, name: string) {
     const clean = titleCase(name.trim());
-    const existing = await this.sites.findOne({ companyId, name: new RegExp(`^${escapeRe(clean)}$`, 'i') }).lean();
+    const existing = await this.sites.byName(companyId, clean);
     if (existing) return { site: existing, created: false };
     const site = await this.sites.create({ companyId, name: clean });
     return { site: site.toObject(), created: true };
@@ -101,7 +97,7 @@ export class DirectoryService {
 
   async addSupervisor(companyId: Types.ObjectId, name: string, phone: string, siteIds: Types.ObjectId[]) {
     const p = normalizePhone(phone);
-    const existing = await this.users.findOne({ phone: p }).setOptions(ANY_COMPANY);
+    const existing = await this.users.docByPhone(p);
     if (existing) {
       if (!existing.companyId.equals(companyId)) throw new Error('Ye number kisi aur company se juda hai.');
       if (existing.role === 'SUPERVISOR') {
@@ -118,11 +114,11 @@ export class DirectoryService {
   }
 
   async upsertDealer(companyId: Types.ObjectId, name: string, phone?: string | null) {
-    const all = await this.dealers.find({ companyId }).lean();
+    const all = await this.dealers.ofCompany(companyId);
     const found = fuzzyPick(name, all, (d) => [d.name]);
     if (found) {
       if (phone && !found.phone) {
-        await this.dealers.updateOne({ _id: found._id, companyId }, { $set: { phone: normalizePhone(phone) } });
+        await this.dealers.setPhone(companyId, found._id, normalizePhone(phone));
         found.phone = normalizePhone(phone);
       }
       return { dealer: found, created: false };
@@ -133,8 +129,8 @@ export class DirectoryService {
 
   async addTrade(companyId: Types.ObjectId, name: string, phone: string, trade: string, siteIds: Types.ObjectId[]) {
     const p = normalizePhone(phone);
-    if (await this.users.exists({ phone: p, active: true }).setOptions(ANY_COMPANY)) throw new Error('Ye number pehle se Malik/Supervisor ke roop mein hai.');
-    const existing = await this.trades.findOne({ phone: p }).setOptions(ANY_COMPANY);
+    if (await this.users.phoneInUse(p)) throw new Error('Ye number pehle se Malik/Supervisor ke roop mein hai.');
+    const existing = await this.trades.docByPhone(p);
     if (existing) {
       if (!existing.companyId.equals(companyId)) throw new Error('Ye number kisi aur company se juda hai.');
       existing.trade = trade;
@@ -149,22 +145,20 @@ export class DirectoryService {
   }
 
   async companyTrades(companyId: Types.ObjectId) {
-    return this.trades.find({ companyId, active: true }).lean();
+    return this.trades.activeOf(companyId);
   }
 
   async companyDealers(companyId: Types.ObjectId) {
-    return this.dealers.find({ companyId }).lean();
+    return this.dealers.ofCompany(companyId);
   }
 
   async companySupervisors(companyId: Types.ObjectId) {
-    return this.users.find({ companyId, role: 'SUPERVISOR', active: true }).lean();
+    return this.users.activeSupervisorsOf(companyId);
   }
 
   async owner(companyId: Types.ObjectId) {
-    return this.users.findOne({ companyId, role: 'OWNER' }).lean();
+    return this.users.ownerOf(companyId);
   }
 }
 
-export function escapeRe(s: string) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+export { escapeRe } from '../common/util';

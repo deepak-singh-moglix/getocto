@@ -6,6 +6,7 @@ import { MessagingService } from '../core/messaging.service';
 import { oid, siteList, Turn } from './turn';
 import { Types } from 'mongoose';
 import { FlowHandler, FlowRoutes, IntentRoute } from './flow-registry';
+import { CompanyRepository } from '../repositories';
 
 /** "I am the supervisor", "mai hi hu", "site khud dekhta hu": the owner runs the site themself. */
 const SELF_SUPERVISOR: RegExp[] = [
@@ -73,6 +74,7 @@ Sawal ho to *@octo* likh ke poochein:
 @Injectable()
 export class AdminFlow implements FlowHandler {
   constructor(
+    private readonly companyRepo: CompanyRepository,
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
   ) {}
@@ -172,7 +174,7 @@ export class AdminFlow implements FlowHandler {
 
   /** Small contractors watch the site themselves: the owner becomes their own supervisor. */
   async ownerIsSupervisor(turn: Turn) {
-    await this.dir.companies.updateOne({ _id: turn.company._id }, { $set: { ownerOnSite: true } });
+    await this.companyRepo.setOwnerOnSite(turn.company._id);
     if (turn.sites.length === 1) await this.dir.setActiveSite(turn.user.phone, turn.sites[0]._id);
     await turn.reply(
       `👍 Theek hai ${turn.user.name} ji, site aap khud dekh rahe hain — aap hi supervisor hain.\n` +

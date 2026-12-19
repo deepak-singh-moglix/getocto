@@ -5,7 +5,6 @@ import type { Session } from '../auth/auth.service';
 import { Wire } from '../common/wire';
 import { config } from '../config';
 import { MessagingService } from '../core/messaging.service';
-import { ANY_COMPANY } from '../core/tenancy';
 import { CompanyRepository, LeadRepository, UserRepository } from '../repositories';
 import { Company, Lead, LEAD_STATUSES, LeadActivity, LeadStatus } from '../schemas';
 import { LeadsService } from './leads.service';
@@ -110,11 +109,11 @@ export class LeadsServiceImpl implements LeadsService {
     let company: Company | null = null;
     if (companyId) {
       if (!Types.ObjectId.isValid(companyId)) throw new BadRequestException();
-      company = await this.companies.findById(companyId).lean();
+      company = await this.companies.byId(companyId);
     } else {
       // Same phone as an owner who already signed up on WhatsApp.
-      const owner = await this.users.findOne({ phone: lead.phone, role: 'OWNER' }).setOptions(ANY_COMPANY).lean();
-      if (owner) company = await this.companies.findById(owner.companyId).lean();
+      const owner = await this.users.ownerByPhone(lead.phone);
+      if (owner) company = await this.companies.byId(owner.companyId);
     }
     if (!company) throw new NotFoundException('No customer found for this lead. Pick one.');
     return this.found(

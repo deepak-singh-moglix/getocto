@@ -8,7 +8,7 @@ import { itemsText } from '../common/util';
 import { SiteOpsFlow } from './site-ops.flow';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
-import { LedgerEntryRepository, MaterialReceiptRepository, PayeeRepository, UpiPaymentRepository } from '../repositories';
+import { LedgerEntryRepository, MaterialReceiptRepository, PayeeRepository, UpiPaymentRepository, UserRepository } from '../repositories';
 
 export const PERIOD_LABEL: Record<QueryPeriod, string> = {
   ALL: 'ab tak',
@@ -74,6 +74,7 @@ interface Line {
 @Injectable()
 export class QueryFlow implements FlowHandler {
   constructor(
+    private readonly userRepo: UserRepository,
     private readonly dir: DirectoryService,
     private readonly entries: LedgerEntryRepository,
     private readonly payments: UpiPaymentRepository,
@@ -285,7 +286,7 @@ export class QueryFlow implements FlowHandler {
           })
           .lean();
 
-    const people = await this.dir.users.find({ companyId }, { name: 1 }).lean();
+    const people = await this.userRepo.ofCompany(companyId);
     const nameOf = (id: any) => people.find((u) => String(u._id) === String(id))?.name ?? '—';
 
     // One line per ledger group (a voice note with two items is one payment).

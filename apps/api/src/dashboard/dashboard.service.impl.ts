@@ -12,8 +12,15 @@ import { periodRange } from '../flows/query.flow';
 import { rentAccrued, rentDays, SiteOpsFlow } from '../flows/site-ops.flow';
 import { Turn } from '../flows/turn';
 import { DailyProgress, Indent, LedgerEntry, MaterialReceipt, Site, TradeJob, User } from '../schemas';
-import { ANY_COMPANY } from '../core/tenancy';
-import { DailyProgressRepository, IndentRepository, LedgerEntryRepository, MaterialReceiptRepository, TradeJobRepository } from '../repositories';
+import {
+  DailyProgressRepository,
+  IndentRepository,
+  LedgerEntryRepository,
+  MaterialReceiptRepository,
+  TradeJobRepository,
+  SiteRepository,
+  UserRepository,
+} from '../repositories';
 import { DashboardService } from './dashboard.service';
 
 const OTP_TTL_MS = 10 * 60_000;
@@ -28,6 +35,8 @@ export class DashboardServiceImpl implements DashboardService {
   private readonly otps = new Map<string, { hash: string; exp: number; tries: number }>();
 
   constructor(
+    private readonly userRepo: UserRepository,
+    private readonly siteRepo: SiteRepository,
     private readonly auth: AuthService,
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
@@ -60,7 +69,7 @@ export class DashboardServiceImpl implements DashboardService {
   /** Sends a 6-digit code on WhatsApp to a registered owner / supervisor. */
   async requestOtp(raw: string) {
     const phone = normalizePhone(raw ?? '');
-    const user = await this.dir.users.findOne({ phone, active: true }).setOptions(ANY_COMPANY).lean();
+    const user = await this.userRepo.activeByPhone(phone);
     if (!user) return { sent: true }; // same answer either way: no account probing
     const code = String(randomInt(100000, 1000000));
     this.otps.set(phone, { hash: sha(code), exp: Date.now() + OTP_TTL_MS, tries: 0 });
@@ -87,7 +96,7 @@ export class DashboardServiceImpl implements DashboardService {
   }
 
   private async session(phone: string, via: string) {
-    const user = await this.dir.users.findOne({ phone, active: true }).setOptions(ANY_COMPANY).lean();
+    const user = await this.userRepo.activeByPhone(phone);
     if (!user) throw new UnauthorizedException('Ye number OCTO par registered nahi hai');
     return { token: this.auth.sign({ kind: 'user', sub: phone, phone, via }, 12), phone, role: user.role, name: user.name };
   }
@@ -214,7 +223,7 @@ export class DashboardServiceImpl implements DashboardService {
   /** Recent photos: site progress, challans, bills (supervisor: only what they sent). */
   private async gallery(companyId: Types.ObjectId, siteIds: Types.ObjectId[], user: User) {
     const out: { mediaId: string; kind: string; site: string; date: string; caption: string }[] = [];
-    const sites = await this.dir.sites.find({ companyId, _id: { $in: siteIds } }).lean();
+    const sites = await this.siteRepo.byIds(companyId, siteIds);
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '';
     const mine = user.role !== 'OWNER';
     const [prog, recs, bills] = await Promise.all([
@@ -309,7 +318,7 @@ export class DashboardServiceImpl implements DashboardService {
     const q: any = { companyId: company._id, siteId: { $in: sites.map((s) => s._id) } };
     if (user.role !== 'OWNER') q.$or = [{ createdBy: user._id }, { holderId: user._id }];
     const rows = await this.entries.find(q).sort({ occurredAt: 1 }).lean();
-    const people = await this.dir.users.find({ companyId: company._id }, { name: 1 }).lean();
+    const people = await this.userRepo.ofCompany(company._id);
     const who = (id: any) => people.find((p) => String(p._id) === String(id))?.name ?? '';
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '';
     const head = ['Date', 'Site', 'Type', 'Mode', 'Category', 'Item', 'Qty', 'Unit', 'Amount', 'Paid to', 'Cash holder', 'Entered by', 'Status'];

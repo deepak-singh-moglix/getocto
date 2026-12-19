@@ -8,7 +8,7 @@ import { Rental, Site, Transfer } from '../schemas';
 import { SiteResolver } from './site.resolver';
 import { oid, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
-import { RentalRepository, TransferRepository } from '../repositories';
+import { RentalRepository, TransferRepository, SiteRepository, UserRepository } from '../repositories';
 
 const DAY = 86_400_000;
 
@@ -31,6 +31,8 @@ export function rentAccrued(r: Pick<Rental, 'startedAt' | 'returnedAt' | 'qty' |
 @Injectable()
 export class SiteOpsFlow implements FlowHandler {
   constructor(
+    private readonly userRepo: UserRepository,
+    private readonly siteRepo: SiteRepository,
     readonly transfers: TransferRepository,
     readonly rentals: RentalRepository,
     private readonly dir: DirectoryService,
@@ -67,7 +69,7 @@ export class SiteOpsFlow implements FlowHandler {
     const items = interp.material?.items ?? [];
     if (!items.length) return turn.reply('Kya bheja? Jaise: "40 bori cement Jhatikara se Sector 57 bheja"');
     // The receiving site may be one the sender doesn't work on: match against every company site.
-    const all = await this.dir.sites.find({ companyId: turn.company._id, active: true }).lean();
+    const all = await this.siteRepo.activeOf(turn.company._id);
     const from = this.dir.matchSite(interp.transfer?.fromSite ?? interp.siteName, turn.sites) ?? (turn.sites.length === 1 ? turn.sites[0] : undefined);
     const to = this.dir.matchSite(interp.transfer?.toSite, all);
     if (!from || !to || String(from._id) === String(to._id)) {
@@ -125,15 +127,12 @@ export class SiteOpsFlow implements FlowHandler {
       { _id: t._id, companyId: t.companyId },
       { $set: { status: 'RECEIVED', receivedBy: turn.user._id, receivedAt: new Date(), ...(note ? { note } : {}) } },
     );
-    const [from, to] = await Promise.all([
-      this.dir.sites.findOne({ _id: t.fromSiteId, companyId: t.companyId }).lean(),
-      this.dir.sites.findOne({ _id: t.toSiteId, companyId: t.companyId }).lean(),
-    ]);
+    const [from, to] = await Promise.all([this.siteRepo.inCompany(t.companyId, t.fromSiteId), this.siteRepo.inCompany(t.companyId, t.toSiteId)]);
     const msg = note
       ? `⚠️ *Transfer mein kami:* ${itemsText(t)} (${from?.name} → ${to?.name})\n${turn.user.name}: "${note}"`
       : `✅ *Received:* ${itemsText(t)} · ${from?.name} → ${to?.name} (${turn.user.name})`;
     await turn.reply(note ? `📝 Note bhej diya: "${note}"` : `✅ ${itemsText(t)} ${to?.name} par receive ho gaya.`);
-    const sender = await this.dir.users.findOne({ _id: t.sentBy, companyId: t.companyId }).lean();
+    const sender = await this.userRepo.inCompany(t.companyId, t.sentBy);
     const owner = await this.dir.owner(t.companyId);
     for (const u of [sender, note ? owner : null]) {
       if (!u || u.phone === turn.user.phone) continue;
@@ -213,7 +212,7 @@ export class SiteOpsFlow implements FlowHandler {
     await this.rentals.updateOne({ _id: r._id, companyId: r.companyId }, { $set: { returnedAt: now } });
     const days = rentDays({ ...r, returnedAt: now });
     const total = rentAccrued({ ...r, returnedAt: now });
-    const site = await this.dir.sites.findOne({ _id: r.siteId, companyId: r.companyId }).lean();
+    const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
     await turn.reply(
       `✅ *Return:* ${r.qty} ${r.item} · ${site?.name}\n${days} din × ${r.qty} × ${inr(r.ratePerDay)} = *${inr(total)}* kiraya bana${r.vendor ? ` (${r.vendor})` : ''}.`,
     );
@@ -225,7 +224,7 @@ export class SiteOpsFlow implements FlowHandler {
     if (!open.length) return 0;
     const owner = await this.dir.owner(companyId);
     if (!owner) return 0;
-    const sites = await this.dir.sites.find({ companyId }).lean();
+    const sites = await this.siteRepo.ofCompany(companyId);
     const siteName = (id: any) => sites.find((s: Site) => String(s._id) === String(id))?.name ?? '';
     for (const r of open) {
       const text = `⏱️ *Kiraya chal raha hai:* ${r.qty} ${r.item} = ${rentDays(r)} days, ${inr(rentAccrued(r))} accrued · ${siteName(r.siteId)}${r.vendor ? ` (${r.vendor})` : ''}\nKaam khatam ho to wapas karein — har din ${inr(r.qty * r.ratePerDay)} lag raha hai.`;

@@ -10,7 +10,7 @@ import { MessagingService } from '../core/messaging.service';
 import { Company, DailyProgress, LedgerEntry, Media, Site, Trade, TradeJob } from '../schemas';
 import { oid, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
-import { DailyProgressRepository, LedgerEntryRepository, TradeJobRepository } from '../repositories';
+import { DailyProgressRepository, LedgerEntryRepository, TradeJobRepository, SiteRepository, TradeRepository } from '../repositories';
 
 /** Payouts are booked with this item prefix, so they are not mistaken for advances. */
 const PAYOUT_ITEM = 'Trade payout';
@@ -24,6 +24,8 @@ const PAYOUT_ITEM = 'Trade payout';
 @Injectable()
 export class TradeFlow implements FlowHandler {
   constructor(
+    private readonly tradeRepo: TradeRepository,
+    private readonly siteRepo: SiteRepository,
     readonly jobs: TradeJobRepository,
     private readonly entries: LedgerEntryRepository,
     private readonly progress: DailyProgressRepository,
@@ -155,7 +157,7 @@ export class TradeFlow implements FlowHandler {
     if (!Types.ObjectId.isValid(id)) return null;
     const job = await this.jobs.findOne({ _id: oid(id), companyId: turn.company._id }).lean();
     if (!job) return null;
-    const trade = await this.dir.trades.findOne({ _id: job.tradeId, companyId: job.companyId }).lean();
+    const trade = await this.tradeRepo.inCompany(job.companyId, job.tradeId);
     return trade ? { job, trade } : null;
   }
 
@@ -166,7 +168,7 @@ export class TradeFlow implements FlowHandler {
     const { job, trade } = found;
     if (job.status !== 'PENDING_VERIFY') return turn.reply(`Ye pehle hi ${job.status === 'REJECTED' ? 'reject' : 'verify'} ho chuka hai.`);
     await this.jobs.updateOne({ _id: job._id, companyId: job.companyId }, { $set: { status: 'VERIFIED', verifiedBy: turn.user._id, verifiedAt: new Date() } });
-    const site = await this.dir.sites.findOne({ _id: job.siteId, companyId: job.companyId }).lean();
+    const site = await this.siteRepo.inCompany(job.companyId, job.siteId);
     if (job.kind === 'WORK') {
       // Verified work counts as the site's progress (and shows up in the client RA bill).
       await this.progress.updateOne(

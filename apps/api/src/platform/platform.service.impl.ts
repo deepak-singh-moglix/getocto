@@ -19,6 +19,11 @@ import {
   MessageLogRepository,
   TradeJobRepository,
   UpiPaymentRepository,
+  CompanyRepository,
+  DealerRepository,
+  SiteRepository,
+  TradeRepository,
+  UserRepository,
 } from '../repositories';
 import { PlatformService } from './platform.service';
 
@@ -33,6 +38,11 @@ const idStr = (v: unknown) => String(v);
 @Injectable()
 export class PlatformServiceImpl implements PlatformService {
   constructor(
+    private readonly userRepo: UserRepository,
+    private readonly tradeRepo: TradeRepository,
+    private readonly siteRepo: SiteRepository,
+    private readonly dealerRepo: DealerRepository,
+    private readonly companyRepo: CompanyRepository,
     private readonly leads: LeadRepository,
     private readonly messages: MessageLogRepository,
     private readonly entries: LedgerEntryRepository,
@@ -50,12 +60,9 @@ export class PlatformServiceImpl implements PlatformService {
   /** Every conversation key (phone or g:<group>) → the companies it belongs to. */
   private async phoneMap() {
     const [users, dealers, trades, groups] = await Promise.all([
-      this.dir.users.find({}, { phone: 1, companyId: 1 }).setOptions(ANY_COMPANY).lean(),
-      this.dir.dealers
-        .find({ phone: { $ne: null } }, { phone: 1, companyId: 1 })
-        .setOptions(ANY_COMPANY)
-        .lean(),
-      this.dir.trades.find({}, { phone: 1, companyId: 1 }).setOptions(ANY_COMPANY).lean(),
+      this.userRepo.allPhones(),
+      this.dealerRepo.allWithPhone(),
+      this.tradeRepo.allPhones(),
       this.groups.groups.find({}, { companyId: 1 }).setOptions(ANY_COMPANY).lean(),
     ]);
     const map = new Map<string, Set<string>>();
@@ -126,12 +133,12 @@ export class PlatformServiceImpl implements PlatformService {
     const month = periodRange('MONTH', now).from!;
     const [leads, companies, owners, supervisors, dealers, trades, sites, activity, spend, msgToday, msgIn7, openAlerts] = await Promise.all([
       this.leads.find({}, { activity: { $slice: -20 } }).lean(),
-      this.dir.companies.find().lean(),
-      this.dir.users.countDocuments({ role: 'OWNER' }).setOptions(ANY_COMPANY),
-      this.dir.users.countDocuments({ role: 'SUPERVISOR' }).setOptions(ANY_COMPANY),
-      this.dir.dealers.countDocuments().setOptions(ANY_COMPANY),
-      this.dir.trades.countDocuments().setOptions(ANY_COMPANY),
-      this.dir.sites.countDocuments({ active: true }).setOptions(ANY_COMPANY),
+      this.companyRepo.all(),
+      this.userRepo.countByRole('OWNER'),
+      this.userRepo.countByRole('SUPERVISOR'),
+      this.dealerRepo.countAll(),
+      this.tradeRepo.countAll(),
+      this.siteRepo.countActiveAll(),
       this.activityByCompany(),
       this.spendByCompany(month),
       this.messages.countDocuments({ createdAt: { $gte: today.start } }),
@@ -221,11 +228,11 @@ export class PlatformServiceImpl implements PlatformService {
   async customers() {
     const month = periodRange('MONTH').from!;
     const [companies, users, sites, dealers, trades, activity, spend, alerts, leads] = await Promise.all([
-      this.dir.companies.find().sort({ createdAt: -1 }).lean(),
-      this.dir.users.find().setOptions(ANY_COMPANY).lean(),
-      this.dir.sites.find().setOptions(ANY_COMPANY).lean(),
-      this.dir.dealers.find({}, { companyId: 1 }).setOptions(ANY_COMPANY).lean(),
-      this.dir.trades.find({}, { companyId: 1 }).setOptions(ANY_COMPANY).lean(),
+      this.companyRepo.all(),
+      this.userRepo.all(),
+      this.siteRepo.all(),
+      this.dealerRepo.allCompanyIds(),
+      this.tradeRepo.allCompanyIds(),
       this.activityByCompany(),
       this.spendByCompany(month),
       this.alerts.aggregate([{ $match: { status: 'OPEN' } }, { $group: { _id: '$companyId', n: { $sum: 1 } } }]).option(ANY_COMPANY),
@@ -259,17 +266,17 @@ export class PlatformServiceImpl implements PlatformService {
   async customer(id: string) {
     if (!Types.ObjectId.isValid(id)) throw new NotFoundException();
     const cid = new Types.ObjectId(id);
-    const company = await this.dir.companies.findById(cid).lean();
+    const company = await this.companyRepo.byId(cid);
     if (!company) throw new NotFoundException();
     const month = periodRange('MONTH').from!;
     const since14 = new Date(Date.now() - 13 * DAY);
     const todayKey = istDateKey();
     const [users, sites, dealers, trades, groups, spend, wallets, receipts, progress, attendance, alerts, pendingUpi, jobs, lead, activity] = await Promise.all(
       [
-        this.dir.users.find({ companyId: cid }).setOptions(ANY_COMPANY).lean(),
-        this.dir.sites.find({ companyId: cid }).setOptions(ANY_COMPANY).lean(),
-        this.dir.dealers.find({ companyId: cid }).setOptions(ANY_COMPANY).lean(),
-        this.dir.trades.find({ companyId: cid }).setOptions(ANY_COMPANY).lean(),
+        this.userRepo.ofCompany(cid),
+        this.siteRepo.ofCompany(cid),
+        this.dealerRepo.ofCompany(cid),
+        this.tradeRepo.ofCompany(cid),
         this.groups.groups.find({ companyId: cid, active: true }).setOptions(ANY_COMPANY).lean(),
         this.entries
           .aggregate([

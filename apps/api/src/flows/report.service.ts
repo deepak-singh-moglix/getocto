@@ -9,7 +9,15 @@ import { MediaService } from '../core/media.service';
 import { Alert, DailyProgress, LedgerEntry, MaterialReceipt, UpiPayment } from '../schemas';
 import { itemsText } from './material.flow';
 import { labourText, realWork } from './progress.flow';
-import { AlertRepository, DailyProgressRepository, MaterialReceiptRepository, UpiPaymentRepository } from '../repositories';
+import {
+  AlertRepository,
+  DailyProgressRepository,
+  MaterialReceiptRepository,
+  UpiPaymentRepository,
+  CompanyRepository,
+  UserRepository,
+  SiteRepository,
+} from '../repositories';
 
 export interface SiteSummary {
   siteId: string;
@@ -41,6 +49,9 @@ export interface DailySummary {
 @Injectable()
 export class ReportService {
   constructor(
+    private readonly siteRepo: SiteRepository,
+    private readonly userRepo: UserRepository,
+    private readonly companyRepo: CompanyRepository,
     private readonly receipts: MaterialReceiptRepository,
     private readonly progress: DailyProgressRepository,
     private readonly payments: UpiPaymentRepository,
@@ -52,10 +63,10 @@ export class ReportService {
 
   async build(companyId: Types.ObjectId, dateKey = istDateKey()): Promise<DailySummary> {
     const { start, end } = istDayRange(dateKey);
-    const company = await this.dir.companies.findById(companyId).lean();
+    const company = await this.companyRepo.byId(companyId);
     const owner = await this.dir.owner(companyId);
-    const sites = await this.dir.sites.find({ companyId, active: true }).sort({ createdAt: 1 }).lean();
-    const users = await this.dir.users.find({ companyId }).lean();
+    const sites = await this.siteRepo.activeOf(companyId);
+    const users = await this.userRepo.ofCompany(companyId);
     const uname = (id: any) => users.find((u) => String(u._id) === String(id))?.name ?? '—';
 
     const entries: LedgerEntry[] = await this.ledger.entries.find({ companyId, status: 'ACTIVE', occurredAt: { $gte: start, $lt: end } }).lean();

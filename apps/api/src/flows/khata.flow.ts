@@ -9,8 +9,15 @@ import { MessagingService } from '../core/messaging.service';
 import { Dealer, LedgerEntry, MaterialReceipt, Payee, UpiPayment } from '../schemas';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
-import { ANY_COMPANY } from '../core/tenancy';
-import { LedgerEntryRepository, MaterialReceiptRepository, PayeeRepository, UpiPaymentRepository } from '../repositories';
+import {
+  LedgerEntryRepository,
+  MaterialReceiptRepository,
+  PayeeRepository,
+  UpiPaymentRepository,
+  CompanyRepository,
+  DealerRepository,
+  SiteRepository,
+} from '../repositories';
 
 export interface KhataRow {
   at: Date;
@@ -43,6 +50,9 @@ export interface Khata {
 @Injectable()
 export class KhataFlow implements FlowHandler {
   constructor(
+    private readonly siteRepo: SiteRepository,
+    private readonly dealerRepo: DealerRepository,
+    private readonly companyRepo: CompanyRepository,
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
     private readonly auth: AuthService,
@@ -79,8 +89,8 @@ export class KhataFlow implements FlowHandler {
 
   async build(dealer: Dealer): Promise<Khata> {
     const companyId = dealer.companyId;
-    const company = await this.dir.companies.findById(companyId).lean();
-    const sites = await this.dir.sites.find({ companyId }).lean();
+    const company = await this.companyRepo.byId(companyId);
+    const sites = await this.siteRepo.ofCompany(companyId);
     const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name;
     const first =
       normName(dealer.name)
@@ -191,7 +201,7 @@ export class KhataFlow implements FlowHandler {
   }
 
   async shareLink(turn: Turn, dealerId: string) {
-    const dealer = await this.dir.dealers.findOne({ _id: dealerId, companyId: turn.company._id }).lean();
+    const dealer = await this.dealerRepo.inCompany(turn.company._id, dealerId);
     if (!dealer) return turn.reply('Dealer nahi mila.');
     const k = await this.build(dealer);
     await turn.reply(
@@ -204,7 +214,7 @@ export class KhataFlow implements FlowHandler {
     const d = this.auth.verifyLink<{ k: string; d: string }>(token);
     if (!d || d.k !== 'khata' || !Types.ObjectId.isValid(d.d)) return null;
     // The signed link names the dealer; whose company it is comes from the dealer itself.
-    const dealer = await this.dir.dealers.findById(d.d).setOptions(ANY_COMPANY).lean();
+    const dealer = await this.dealerRepo.byIdAnyCompany(d.d);
     return dealer ? this.build(dealer) : null;
   }
 
@@ -239,7 +249,7 @@ export class KhataFlow implements FlowHandler {
     await this.dir.setAwaiting(turn.user.phone, null);
     const r = await this.receipts.findOneAndUpdate({ _id: receiptId, companyId: turn.company._id }, { $set: { amount } }, { new: true }).lean();
     if (!r) return;
-    const dealer = r.dealerId ? await this.dir.dealers.findOne({ _id: r.dealerId, companyId: r.companyId }).lean() : null;
+    const dealer = r.dealerId ? await this.dealerRepo.inCompany(r.companyId, r.dealerId) : null;
     const k = dealer ? await this.build(dealer) : null;
     await turn.reply(`🧾 Bill ${inr(amount)} save · ${itemsText(r)}${k ? `\n📒 ${k.dealer.name} Balance Due: *${inr(k.due)}*` : ''}`);
   }

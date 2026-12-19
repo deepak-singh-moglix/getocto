@@ -12,7 +12,7 @@ import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { ANY_COMPANY } from '../core/tenancy';
-import { MaterialReceiptRepository } from '../repositories';
+import { MaterialReceiptRepository, CompanyRepository, DealerRepository, SiteRepository, UserRepository } from '../repositories';
 
 /** A question, not an answer: "kitna", "kya", "kab", "?"… */
 const QUESTION_RE = /\?|\b(kitna|kitne|kitni|kya|kab|kaise|kaun|kahan|kyu|kyun|how|what|when|which|batao|btao|bata do)\b/i;
@@ -23,6 +23,10 @@ export { itemsText } from '../common/util';
 @Injectable()
 export class MaterialFlow implements FlowHandler {
   constructor(
+    private readonly userRepo: UserRepository,
+    private readonly siteRepo: SiteRepository,
+    private readonly dealerRepo: DealerRepository,
+    private readonly companyRepo: CompanyRepository,
     private readonly receipts: MaterialReceiptRepository,
     private readonly dir: DirectoryService,
     private readonly sites: SiteResolver,
@@ -154,7 +158,7 @@ export class MaterialFlow implements FlowHandler {
     if (dealer.phone) {
       r.status = 'PENDING_DEALER';
       await r.save();
-      const site = await this.dir.sites.findOne({ _id: r.siteId, companyId: r.companyId }).lean();
+      const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
       await turn.reply(`${what}\n✅ ${dealer.name} ko delivery confirm ke liye bheja.`);
       return this.pingDealer(r.toObject(), dealer, site?.name ?? '');
     }
@@ -173,22 +177,22 @@ export class MaterialFlow implements FlowHandler {
     const r = await this.receipts.findOne({ _id: receiptId, companyId: turn.company._id });
     if (!r) return;
     const phone = normalizePhone(digits);
-    if (r.dealerId) await this.dir.dealers.updateOne({ _id: r.dealerId, companyId: r.companyId }, { $set: { phone } });
+    if (r.dealerId) await this.dealerRepo.setPhone(r.companyId, r.dealerId, phone);
     const dealer = r.dealerId
-      ? await this.dir.dealers.findOne({ _id: r.dealerId, companyId: r.companyId }).lean()
+      ? await this.dealerRepo.inCompany(r.companyId, r.dealerId)
       : (await this.dir.upsertDealer(turn.company._id, r.dealerName, phone)).dealer;
     r.status = 'PENDING_DEALER';
     r.dealerId = dealer!._id;
     await r.save();
-    const site = await this.dir.sites.findOne({ _id: r.siteId, companyId: r.companyId }).lean();
+    const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
     await turn.reply(`✅ Number save. ${dealer!.name} ko delivery confirm ke liye bheja.`);
     await this.pingDealer(r.toObject(), dealer!, site?.name ?? '');
   }
 
   /** Dealer gets the challan + Confirm / Dispute. Business-initiated → template outside 24h. */
   async pingDealer(r: MaterialReceipt, dealer: Dealer, siteName: string) {
-    const company = await this.dir.companies.findById(r.companyId).lean();
-    const logger = await this.dir.users.findOne({ _id: r.loggedBy, companyId: r.companyId }).lean();
+    const company = await this.companyRepo.byId(r.companyId);
+    const logger = await this.userRepo.inCompany(r.companyId, r.loggedBy);
     const text =
       `🚚 *Delivery confirm karein*\n${company?.name}: ${siteName} site par aapka maal receive hua:\n` +
       `*${itemsText(r)}*` +
@@ -222,7 +226,7 @@ export class MaterialFlow implements FlowHandler {
     // A dealer can supply several companies: find the receipt first, then check it is theirs.
     const r = Types.ObjectId.isValid(receiptId) ? await this.receipts.findById(receiptId).setOptions(ANY_COMPANY).lean() : null;
     if (!r || !r.dealerId) return null;
-    const dealer = await this.dir.dealers.findOne({ _id: r.dealerId, companyId: r.companyId, phone }).lean();
+    const dealer = await this.dealerRepo.withPhone(r.companyId, r.dealerId, phone);
     return dealer ? { r, dealer } : null;
   }
 
@@ -233,9 +237,9 @@ export class MaterialFlow implements FlowHandler {
     if (r.status === 'VERIFIED') return this.messaging.send(phone, { kind: 'text', text: '✅ Ye delivery pehle hi confirm ho chuki hai.' });
     await this.receipts.updateOne({ _id: r._id, companyId: r.companyId }, { $set: { status: 'VERIFIED', verifiedAt: new Date() } });
     await this.messaging.send(phone, { kind: 'text', text: `🙏 Dhanyavaad! Delivery confirm ho gayi (${itemsText(r)}).` });
-    const site = await this.dir.sites.findOne({ _id: r.siteId, companyId: r.companyId }).lean();
+    const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
     const msg = `✅ *VERIFIED* — ${dealer.name} ne confirm kiya: ${itemsText(r)} · ${site?.name}`;
-    const supervisor = await this.dir.users.findOne({ _id: r.loggedBy, companyId: r.companyId }).lean();
+    const supervisor = await this.userRepo.inCompany(r.companyId, r.loggedBy);
     if (supervisor) {
       // Khata needs the bill value: ask whoever logged it, if the challan didn't say.
       const ask = r.amount == null ? `\n💰 Is challan ka bill amount kitna hai? (${dealer.name} ke khate ke liye — ya "skip")` : '';
@@ -261,7 +265,7 @@ export class MaterialFlow implements FlowHandler {
     await this.receipts.updateOne({ _id: r._id, companyId: r.companyId }, { $set: { status: 'DISPUTED', disputedAt: new Date() } });
     await this.dir.setAwaiting(phone, 'DISPUTE_NOTE', { receiptId }, 240);
     await this.messaging.send(phone, { kind: 'text', text: 'Kya galat hai? Sahi quantity ya note likh ke / bol ke bhejein.' });
-    const site = await this.dir.sites.findOne({ _id: r.siteId, companyId: r.companyId }).lean();
+    const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
     await this.guard.alertOwner(
       r.companyId,
       'DISPUTE',

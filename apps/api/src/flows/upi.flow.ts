@@ -11,7 +11,7 @@ import { itemsText } from '../common/util';
 import { GuardService } from './guard.service';
 import { oid, siteList, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
-import { MaterialReceiptRepository, PayeeRepository, UpiPaymentRepository } from '../repositories';
+import { MaterialReceiptRepository, PayeeRepository, UpiPaymentRepository, SiteRepository } from '../repositories';
 
 /** A UPI screenshot this soon after a delivery entry is asked about ("is it for that material?"). */
 const MATERIAL_LINK_MINUTES = 5;
@@ -27,6 +27,7 @@ const TAG_OPTIONS: { cat: ExpenseCategory; title: string }[] = [
 @Injectable()
 export class UpiFlow implements FlowHandler {
   constructor(
+    private readonly siteRepo: SiteRepository,
     private readonly payments: UpiPaymentRepository,
     private readonly payees: PayeeRepository,
     private readonly receipts: MaterialReceiptRepository,
@@ -162,7 +163,7 @@ export class UpiFlow implements FlowHandler {
       const p = await this.payments.create({ ...base, status: 'AUTO_TAGGED', siteId: payee.siteId, category: payee.category });
       const groupId = await this.postToLedger(p.toObject(), payee, turn.user._id, turn.logId);
       await this.dir.setLastAction(turn.user.phone, 'LEDGER', groupId);
-      const site = await this.dir.sites.findOne({ _id: payee.siteId, companyId: payee.companyId }).lean();
+      const site = await this.siteRepo.inCompany(payee.companyId, payee.siteId);
       const linked =
         fresh && payee.category === 'MATERIAL' && String(fresh.siteId) === String(payee.siteId) ? await this.attachToReceipt(fresh, p.toObject()) : null;
       await turn.reply({
