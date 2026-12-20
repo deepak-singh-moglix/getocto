@@ -17,6 +17,33 @@ export interface Turn {
   /** Sends privately to the sender (same as reply() in a 1:1 chat). */
   replyPrivate?: (m: OutboundMessage | string) => Promise<void>;
   reply: (m: OutboundMessage | string) => Promise<void>;
+  /** Runs an understood intent as if the user had said it (a tap that means "Rakesh ko 50000 diye"). */
+  run: (interp: Interpretation) => Promise<void>;
+  /** Presses a button id as if the user had tapped it (a menu row that opens another flow's step). */
+  press: (id: string) => Promise<void>;
+}
+
+/** One option of a picker. Titles are cut to WhatsApp's limits; ids carry the context. */
+export interface Choice {
+  id: string;
+  title: string;
+  description?: string;
+}
+
+/**
+ * The tap version of "which one?": up to 3 choices become reply buttons, more become a list
+ * (WhatsApp shows at most 10 rows, so callers put the likeliest first).
+ */
+export function choose(text: string, choices: Choice[], buttonLabel = 'Chunein', section = 'Options'): OutboundMessage {
+  if (choices.length <= 3) {
+    return { kind: 'buttons', text, buttons: choices.map((c) => ({ id: c.id, title: shortLabel(c.title, 20) })) };
+  }
+  const rows = choices.slice(0, 10).map((c) => ({
+    id: c.id,
+    title: shortLabel(c.title, 24),
+    ...(c.description ? { description: c.description.slice(0, 72) } : {}),
+  }));
+  return { kind: 'list', text, buttonLabel: buttonLabel.slice(0, 20), sections: [{ title: section.slice(0, 24), rows }] };
 }
 
 /** Parsed intent waiting on a site choice; replayed once the user picks one. */
@@ -27,22 +54,8 @@ export interface PendingIntent {
 }
 
 export function siteList(text: string, sites: Site[], idPrefix: string): OutboundMessage {
-  if (sites.length <= 3) {
-    return { kind: 'buttons', text, buttons: sites.map((s) => ({ id: `${idPrefix}:${s._id}`, title: shortLabel(s.name, 20) })) };
-  }
-  return {
-    kind: 'list',
-    text,
-    buttonLabel: 'Site chunein',
-    sections: [
-      {
-        title: 'Sites',
-        rows: sites
-          .slice(0, 10)
-          .map((s) => ({ id: `${idPrefix}:${s._id}`, title: shortLabel(s.name, 24), ...(s.name.length > 24 ? { description: s.name.slice(0, 72) } : {}) })),
-      },
-    ],
-  };
+  const choices = sites.map((s) => ({ id: `${idPrefix}:${s._id}`, title: s.name, ...(s.name.length > 24 ? { description: s.name } : {}) }));
+  return choose(text, choices, 'Site chunein', 'Sites');
 }
 
 /**

@@ -47,6 +47,22 @@ for (const [kind, want] of [
   } else console.log(`✔ ${have.length} ${kind} routed${extra.length ? ` (new: ${extra.join(', ')})` : ''}`);
 }
 
+// Menus and tap buttons: every row and every tap intent lands on a handler.
+const { MENUS, SITE_ACTIONS } = require(join(dist, 'flows/menu.js'));
+const { TAP_INTENTS } = require(join(dist, 'flows/tap.js'));
+const dead = [
+  ...Object.values(MENUS)
+    .flat()
+    .map((r) => r.id.split(':')[0])
+    .filter((b) => !table.buttons[b]),
+  ...[...SITE_ACTIONS].filter((b) => !table.buttons[b]),
+  ...[...TAP_INTENTS].filter((i) => !table.intents[i]).map((i) => `go:${i}`),
+];
+if (dead.length) {
+  failures++;
+  console.log(`✘ menu rows / taps with no handler: ${dead.join(', ')}`);
+} else console.log('✔ every menu row and tap intent has a handler');
+
 // A key claimed twice must stop the server, not override silently.
 try {
   new FlowRegistry([{ routes: () => ({ intents: { HELP: async () => {} } }) }, { routes: () => ({ intents: { HELP: async () => {} } }) }]);

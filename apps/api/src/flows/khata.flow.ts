@@ -6,7 +6,8 @@ import { DirectoryService } from '../core/directory.service';
 import { MessagingService } from '../core/messaging.service';
 import { Dealer } from '../schemas';
 import { DealerRepository, MaterialReceiptRepository } from '../repositories';
-import { Turn } from './turn';
+import { choose, Turn } from './turn';
+import { parseAmount } from './tap';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { Khata, KhataService } from './khata.service';
 
@@ -32,8 +33,23 @@ export class KhataFlow implements FlowHandler {
 
   routes(): FlowRoutes {
     return {
-      buttons: { khata_link: (t, [dealer]) => this.shareLink(t, dealer) },
+      buttons: {
+        khata_link: (t, [dealer]) => this.shareLink(t, dealer),
+        khata: (t, [dealer]) => this.showById(t, dealer),
+        khata_pay: (t, [dealer]) => this.askPayment(t, dealer),
+        khata_paid: (t, [dealer, amount]) => this.pay(t, dealer, Number(amount)),
+      },
       replies: {
+        // After [Doosra amount]: "50000", "50k", "₹50,000".
+        DEALER_PAY: async (turn, a, ctx) => {
+          const amount = parseAmount(ctx.text);
+          if (!amount || turn.media) {
+            await this.dir.setAwaiting(turn.user.phone, null);
+            return ctx.isSkip;
+          }
+          await this.pay(turn, a.data.dealerId, amount);
+          return true;
+        },
         // The bill amount for a delivery: "76000", "₹76,000", "76000 ka bill".
         RECEIPT_AMOUNT: async (turn, a, ctx) => {
           if (!ctx.text || turn.media) return false;
@@ -76,14 +92,50 @@ export class KhataFlow implements FlowHandler {
     const dealer = dealerOverride ?? (await this.findDealer(turn.company._id, interp.query?.name ?? interp.material?.dealerName ?? interp.person?.name));
     if (!dealer) {
       const all = await this.dir.companyDealers(turn.company._id);
-      return turn.reply(`Kaunse dealer ka khata? Dealers: ${all.map((d) => d.name).join(', ') || 'koi nahi'}\nJaise: "Rakesh Traders hisaab"`);
+      if (!all.length) return turn.reply('Abhi koi dealer nahi. Dealer ka contact share karein (📎 → Contact), phir 🚚 Dealer chunein.');
+      return turn.reply(
+        choose(
+          '📒 Kaunse dealer ka khata?',
+          all.map((d) => ({ id: `khata:${d._id}`, title: d.name })),
+          'Dealer chunein',
+          'Dealers',
+        ),
+      );
     }
     const k = await this.khata.build(dealer);
+    const buttons = [{ id: `khata_link:${dealer._id}`, title: '🔗 Balance link bhejo' }];
+    if (k.due > 0) buttons.unshift({ id: `khata_pay:${dealer._id}`, title: '💸 Payment likho' });
+    return turn.reply({ kind: 'buttons', text: this.text(k), buttons });
+  }
+
+  async showById(turn: Turn, dealerId: string) {
+    const dealer = await this.dealerRepo.inCompany(turn.company._id, dealerId);
+    if (!dealer) return turn.reply('Dealer nahi mila.');
+    return this.show(turn, { intent: 'DEALER_KHATA', confidence: 1 }, dealer);
+  }
+
+  /** [Payment likho]: the whole due in one tap, or any other amount typed / spoken. */
+  async askPayment(turn: Turn, dealerId: string) {
+    const dealer = await this.dealerRepo.inCompany(turn.company._id, dealerId);
+    if (!dealer) return turn.reply('Dealer nahi mila.');
+    const k = await this.khata.build(dealer);
+    if (k.due <= 0) return turn.reply(`✅ ${dealer.name} ka kuch baaki nahi.`);
+    await this.dir.setAwaiting(turn.user.phone, 'DEALER_PAY', { dealerId }, 30);
+    const buttons = [{ id: `khata_paid:${dealer._id}:${Math.round(k.due)}`, title: `Poora ${inr(Math.round(k.due))}` }];
     return turn.reply({
       kind: 'buttons',
-      text: this.text(k),
-      buttons: [{ id: `khata_link:${dealer._id}`, title: '🔗 Share Balance Link' }],
+      text: `💸 *${dealer.name}* ko kitna diya? Baaki ${inr(k.due)}.\nPoora diya to dabayein, warna amount bolein ya likhein (jaise "50000").`,
+      buttons,
     });
+  }
+
+  /** Books the payment as an expense naming the dealer (how the khata counts payments). */
+  async pay(turn: Turn, dealerId: string, amount: number) {
+    await this.dir.setAwaiting(turn.user.phone, null);
+    const dealer = await this.dealerRepo.inCompany(turn.company._id, dealerId);
+    if (!dealer || !(amount > 0)) return turn.reply('Dealer nahi mila.');
+    const items = [{ category: 'MATERIAL' as const, item: `Payment · ${dealer.name}`, amount }];
+    return turn.run({ intent: 'EXPENSE', confidence: 1, engine: 'tap', expense: { items, total: amount, paidTo: dealer.name } });
   }
 
   async shareLink(turn: Turn, dealerId: string) {

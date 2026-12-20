@@ -37,6 +37,7 @@ import { DevController } from './dev/dev.controller';
 import { DevService } from './dev/dev.service';
 import { DevServiceImpl } from './dev/dev.service.impl';
 import { AdminFlow } from './flows/admin.flow';
+import { MenuFlow } from './flows/menu.flow';
 import { ExpenseFlow } from './flows/expense.flow';
 import { GuardService } from './flows/guard.service';
 import { GuardServiceImpl } from './flows/guard.service.impl';
@@ -97,6 +98,7 @@ const ROOT = findRepoRoot();
  * in routes() (flows/flow-registry.ts); add a new flow here and the router picks it up.
  */
 const FLOW_HANDLER_CLASSES = [
+  MenuFlow,
   AdminFlow,
   ExpenseFlow,
   UpiFlow,

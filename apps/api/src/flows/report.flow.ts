@@ -5,6 +5,9 @@ import { MessagingService } from '../core/messaging.service';
 import { Company, User } from '../schemas';
 import { ReportService } from './report.service';
 import { Turn } from './turn';
+import { OutboundMessage } from '../channels/channel.types';
+import { MENU_BUTTON } from './menu';
+import { goId } from './tap';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 
 /** Flow D: "Report" / "Hisaab" on demand, and the 7 PM push. */
@@ -42,14 +45,14 @@ export class ReportFlow implements FlowHandler {
     const pdf = await this.reports.pdf(s, owner.phone, company._id);
     const text = this.reports.text(s);
     const doc = { kind: 'document' as const, mediaId: String(pdf._id), filename: pdf.filename!, caption: `Malik Summary · ${s.dateLabel}` };
+    const messages = summaryMessages(text, s.pendingUpi.length, doc);
     if (!proactive) {
-      await this.messaging.send(owner.phone, { kind: 'text', text });
-      await this.messaging.send(owner.phone, doc);
+      for (const m of messages) await this.messaging.send(owner.phone, m);
       return;
     }
     await this.messaging.sendProactive(
       owner.phone,
-      [{ kind: 'text', text }, doc],
+      messages,
       {
         kind: 'template',
         name: 'octo_daily_summary',
@@ -64,4 +67,18 @@ export class ReportFlow implements FlowHandler {
       { job: 'daily_summary' },
     );
   }
+}
+
+/**
+ * The summary, its PDF and what to do next: [Tag N UPI] [Dashboard] [Menu]. A WhatsApp button
+ * message holds 1024 characters, so a longer summary goes as text and the buttons follow the PDF.
+ */
+export function summaryMessages(text: string, pendingUpi: number, doc: OutboundMessage): OutboundMessage[] {
+  const buttons = [
+    ...(pendingUpi ? [{ id: 'upi_next', title: `🧷 ${pendingUpi} UPI tag karein` }] : []),
+    { id: goId('DASHBOARD'), title: '📊 Dashboard' },
+    MENU_BUTTON,
+  ];
+  if (text.length <= 1024) return [{ kind: 'buttons', text, buttons }, doc];
+  return [{ kind: 'text', text }, doc, { kind: 'buttons', text: 'Aage kya karein?', buttons }];
 }

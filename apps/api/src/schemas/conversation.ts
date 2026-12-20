@@ -21,7 +21,10 @@ export type AwaitingType =
   | 'HAAZRI'
   | 'TRANSFER_NOTE'
   | 'INDENT_QTY'
-  | 'RECEIPT_AMOUNT';
+  | 'RECEIPT_AMOUNT'
+  | 'SITE_NAME'
+  | 'DEALER_PAY'
+  | 'FIX_AMOUNT';
 
 export interface Awaiting {
   type: AwaitingType;

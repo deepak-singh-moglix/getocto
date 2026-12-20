@@ -124,7 +124,7 @@ export class ReportServiceImpl implements ReportService {
     }
     L.push('', `📦 Material: ✅ ${s.materialCounts.VERIFIED} confirmed · ⏳ ${s.materialCounts.PENDING} pending · ⚠️ ${s.materialCounts.DISPUTED} disputed`);
     if (s.pendingUpi.length)
-      L.push(`🧾 ${s.pendingUpi.length} UPI payment tag baaki (${inr(s.pendingUpi.reduce((a, b) => a + b.amount, 0))}) — "pending" likhein`);
+      L.push(`🧾 ${s.pendingUpi.length} UPI payment tag baaki (${inr(s.pendingUpi.reduce((a, b) => a + b.amount, 0))}) — niche [Tag] dabayein`);
     if (s.alerts.length) L.push(`🕵️ ${s.alerts.length} alert aaj`);
     return L.join('\n');
   }

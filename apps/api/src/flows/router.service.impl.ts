@@ -4,14 +4,14 @@ import { Types } from 'mongoose';
 import { AiService } from '../ai/ai.service';
 import { bareContact } from '../ai/heuristic.parse';
 import { InboundMessage, OutboundMessage } from '../channels/channel.types';
-import { Intent, Interpretation } from '../common/types';
+import { Interpretation } from '../common/types';
 import { istDateKey } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { EventsService } from '../core/events.service';
 import { GroupService, groupKey } from '../core/group.service';
 import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
-import { ConversationState, Group, Media, MessageLog } from '../schemas';
+import { Company, ConversationState, Group, Media, MessageLog, Site, User } from '../schemas';
 import { AdminFlow, isSelfSupervisor } from './admin.flow';
 import { FlowRegistry, FlowRoutes } from './flow-registry';
 import { KhataFlow } from './khata.flow';
@@ -19,43 +19,11 @@ import { LabourFlow } from './labour.flow';
 import { TradeFlow } from './trade.flow';
 import { MaterialFlow } from './material.flow';
 import { PendingIntent, Turn } from './turn';
+import { GROUP_ENTRY_INTENTS, headsOf, MENTION_RE, PRIVATE_INTENTS, unsupportedReply } from './router.helpers';
+import { menuMessage } from './menu';
+import { isTapIntent } from './tap';
 import { MessageLogRepository, SiteRepository } from '../repositories';
 import { RouterService } from './router.service';
-
-/** In a group, these are acted on even without "@octo": they are the site's bookkeeping. */
-const GROUP_ENTRY_INTENTS: Intent[] = [
-  'EXPENSE',
-  'UPI_PAYMENT',
-  'MATERIAL_RECEIPT',
-  'PROGRESS_UPDATE',
-  'IMPREST_CREDIT',
-  'UNDO',
-  'CORRECTION',
-  'ATTENDANCE',
-  'INDENT',
-  'TRANSFER',
-  'RENTAL_START',
-  'RENTAL_RETURN',
-];
-
-/** Answered in the sender's private chat when asked in a group (cash positions, admin). */
-const PRIVATE_INTENTS: Intent[] = [
-  'BALANCE',
-  'REPORT',
-  'PENDING_TAGS',
-  'LIST_SITES',
-  'ADD_SITE',
-  'ADD_SUPERVISOR',
-  'ADD_DEALER',
-  'SWITCH_SITE',
-  'DEALER_KHATA',
-  'HAFTA',
-  'ADD_WORKER',
-  'RA_BILL',
-  'DASHBOARD',
-];
-
-const MENTION_RE = /@\s?octo\b/i;
 
 type Extras = { transcriptHint?: string };
 
@@ -232,6 +200,8 @@ export class RouterServiceImpl implements RouterService {
       replyPrivate: async (m) => {
         await this.messaging.send(sender, typeof m === 'string' ? { kind: 'text', text: m } : m);
       },
+      run: (i) => this.runIntent(turn, i),
+      press: (id) => this.onInteractive(turn, id),
     };
     const before = state.awaiting?.expiresAt ? new Date(state.awaiting.expiresAt).getTime() : null;
     try {
@@ -328,19 +298,7 @@ export class RouterServiceImpl implements RouterService {
     }
 
     /* ── Owner / supervisor ── */
-    const turn: Turn = {
-      msg,
-      logId: log._id,
-      media,
-      user: actor.user,
-      company: actor.company,
-      sites: actor.sites,
-      state,
-      reply: async (m) => {
-        await this.messaging.send(phone, typeof m === 'string' ? { kind: 'text', text: m } : m);
-      },
-    };
-    turn.replyPrivate = turn.reply;
+    const turn = this.directTurn(msg, log, media, actor, state);
 
     if (iid) return this.onInteractive(turn, iid);
     if (msg.unsupportedKind && !media) return turn.reply(unsupportedReply(msg.unsupportedKind));
@@ -356,6 +314,31 @@ export class RouterServiceImpl implements RouterService {
     await this.logs.update(log._id, { 'meta.interpretation': interp });
     this.events.emit({ type: 'message', message: { ...log, status: 'read', meta: { ...(log.meta ?? {}), interpretation: interp } } });
     return this.route(turn, interp);
+  }
+
+  /** A 1:1 chat turn: replies go back to the sender. */
+  private directTurn(
+    msg: InboundMessage,
+    log: MessageLog,
+    media: Media | null,
+    actor: { user: User; company: Company; sites: Site[] },
+    state: ConversationState,
+  ) {
+    const reply = (m: OutboundMessage | string) => this.messaging.send(msg.from, typeof m === 'string' ? { kind: 'text', text: m } : m).then(() => undefined);
+    const turn: Turn = {
+      msg,
+      logId: log._id,
+      media,
+      user: actor.user,
+      company: actor.company,
+      sites: actor.sites,
+      state,
+      reply,
+      replyPrivate: reply,
+      run: (i) => this.runIntent(turn, i),
+      press: (id) => this.onInteractive(turn, id),
+    };
+    return turn;
   }
 
   /** Deterministic messages that need no AI: a live-location pin, "Rakesh Traders bill 76000". */
@@ -496,11 +479,9 @@ export class RouterServiceImpl implements RouterService {
       await handler(turn, interp, siteId);
       return;
     }
-    return turn.reply({
-      kind: 'buttons',
-      text: interp.reply && interp.engine !== 'heuristic' ? interp.reply : '🤔 Samajh nahi aaya. Kharcha, material, kaam ya UPI screenshot bhejein.',
-      buttons: [{ id: 'help', title: 'Help' }],
-    });
+    const text = interp.reply && interp.engine !== 'heuristic' ? interp.reply : '🤔 Samajh nahi aaya. Bolein, photo bhejein, ya menu se chunein.';
+    if (!turn.group) return turn.reply(menuMessage(turn.user.role, text));
+    return turn.reply({ kind: 'buttons', text, buttons: [{ id: 'help', title: 'Help' }] });
   }
 
   /** Button / list replies carry their own context in the id, so they never need the AI. */
@@ -530,6 +511,9 @@ export class RouterServiceImpl implements RouterService {
   private ownRoutes(): FlowRoutes {
     return {
       buttons: {
+        // A tap that means a whole sentence ("go:REPORT" = "aaj ka hisaab"); see tap.ts.
+        go: (turn, [intent]) =>
+          isTapIntent(intent) ? this.runIntent(turn, { intent, confidence: 1, engine: 'tap' }) : turn.reply('Ye option ab valid nahi hai.'),
         pick_site: async (turn, [siteId]) => {
           const pending = turn.state.awaiting?.type === 'PICK_SITE' ? (turn.state.awaiting.data as PendingIntent) : null;
           await this.dir.setAwaiting(turn.user.phone, null);
@@ -558,20 +542,4 @@ export class RouterServiceImpl implements RouterService {
   send(phone: string, m: OutboundMessage) {
     return this.messaging.send(phone, m);
   }
-}
-
-/** Head count from whatever the photo reading gave (attendance, or progress labour counts). */
-function headsOf(i: Interpretation): number | null {
-  if (i.attendance?.headCount) return i.attendance.headCount;
-  const p = i.progress;
-  const n = (p?.mistriCount ?? 0) + (p?.beldarCount ?? 0) + (p?.otherLabourCount ?? 0);
-  return n || null;
-}
-
-/** What to say about a message OCTO could not open (instead of "Message khali hai"). */
-export function unsupportedReply(kind: string): string {
-  if (kind === 'download_failed') return '📷 Photo / file WhatsApp se download nahi ho payi. Kripya dobara bhejein.';
-  if (kind === 'video') return '🎥 Video abhi save nahi hota. Kaam dikhana hai to 2-3 photo bhejein.';
-  if (kind === 'sticker') return '🙂';
-  return '📷 Ye message WhatsApp se poora nahi aaya (album ya forward ho sakta hai). Photos ek-ek karke bhejein, ya caption ke saath.';
 }

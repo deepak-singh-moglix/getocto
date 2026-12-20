@@ -376,6 +376,7 @@ async function dashboard(companyId) {
   await phaseC();
   await website();
   await platform();
+  await tapJourneys();
 
   console.log(failures ? `\n${failures} FAILED` : '\nALL CHECKS PASSED');
   process.exit(failures ? 1 : 0);
@@ -455,10 +456,10 @@ async function phaseB() {
   await send(OWNER, { text: 'Rakesh Traders hisaab' });
   let r = await lastOut(OWNER);
   expect(
-    r.text.includes('khata') && r.text.includes('Balance Due: Rs. 36,000') && r.payload.buttons?.[0]?.title.includes('Share'),
+    r.text.includes('khata') && r.text.includes('Balance Due: Rs. 36,000') && r.payload.buttons?.some((b) => b.id.startsWith('khata_link:')),
     'khata: bill − paid = balance due, with share button',
   );
-  await send(OWNER, { interactive: r.payload.buttons[0] });
+  await send(OWNER, { interactive: r.payload.buttons.find((b) => b.id.startsWith('khata_link:')) });
   r = await lastOut(OWNER);
   const token = r.text.match(/\/k\/([A-Za-z0-9_.-]+)/)?.[1];
   expect(!!token, 'share link generated');
@@ -1024,4 +1025,108 @@ async function platform() {
     (await fetch(`${API}/admin/customers/${me.id}`)).status === 401 && (await fetch(`${API}/admin/platform/stats`)).status === 401,
     'admin portal needs admin login',
   );
+}
+
+/* ═══════════════ Tap journeys: menus and pickers instead of typed formats (runs last: it books money) ═══════════════ */
+async function tapJourneys() {
+  const rows = (m) => m?.payload?.sections?.flatMap((x) => x.rows) ?? [];
+  const options = (m) => [...(m?.payload?.buttons ?? []), ...rows(m)];
+  const tap = (phone, b) => send(phone, { interactive: { id: b.id, title: b.title } });
+  const recent = async (phone, pred) => [...(await history(phone))].reverse().find((m) => m.direction === 'out' && pred(m));
+
+  console.log('\n═══ TAP 1: menu ═══');
+  await send(OWNER, { text: 'hi' });
+  let r = await lastOut(OWNER);
+  expect(r.type === 'list' && rows(r).length === 10 && rows(r)[0].id === 'go:REPORT', '"hi" opens the owner menu');
+  await tap(OWNER, rows(r)[0]);
+  r = await recent(OWNER, (m) => m.payload?.buttons?.some((b) => b.id === 'go:DASHBOARD'));
+  expect(!!r && r.payload.buttons.some((b) => b.id === 'menu'), 'summary ends with [Dashboard] [Menu] taps');
+  await tap(
+    OWNER,
+    r.payload.buttons.find((b) => b.id === 'go:DASHBOARD'),
+  );
+  expect((await lastOut(OWNER)).text.includes('/d/'), '[Dashboard] sends the login link');
+  await send(SUNIL, { text: 'menu' });
+  r = await lastOut(SUNIL);
+  expect(
+    r.type === 'list' && rows(r).some((x) => x.id === 'at_site:haazri_now') && !rows(r).some((x) => x.id === 'go:REPORT'),
+    'supervisor gets their own menu',
+  );
+  await tap(
+    SUNIL,
+    rows(r).find((x) => x.id === 'tip:kharcha'),
+  );
+  expect((await lastOut(SUNIL)).text.includes('Voice note'), 'a tip row says how (voice note / photo)');
+  await send(OWNER, { text: 'xq zzv blorp' });
+  expect((await lastOut(OWNER)).type === 'list', 'not understood → the menu, not a dead end');
+
+  console.log('\n═══ TAP 2: dealer khata ═══');
+  await tap(OWNER, { id: 'go:DEALER_KHATA', title: 'Dealer khata' });
+  r = await lastOut(OWNER);
+  const rakesh = options(r).find((b) => b.title.includes('Rakesh'));
+  expect(!!rakesh && rakesh.id.startsWith('khata:'), 'khata asks which dealer with a picker');
+  await tap(OWNER, rakesh);
+  r = await lastOut(OWNER);
+  const due = Number(r.text.match(/Balance Due: Rs\. ([\d,]+)/)?.[1].replace(/,/g, ''));
+  expect(due > 5000 && r.payload.buttons[0].title === '💸 Payment likho', 'khata offers [Payment likho]');
+  await tap(OWNER, r.payload.buttons[0]);
+  r = await lastOut(OWNER);
+  expect(r.payload.buttons?.[0]?.title.startsWith('Poora'), 'payment: whole due in one tap, or an amount');
+  await send(OWNER, { text: '5000' });
+  r = await lastOut(OWNER);
+  if (!r.text.includes('5,000') && options(r).length) {
+    await tap(OWNER, options(r)[0]); // which site
+    r = await lastOut(OWNER);
+  }
+  expect(r.text.includes('5,000'), 'a typed number books the dealer payment');
+  await send(OWNER, { text: 'Rakesh Traders hisaab' });
+  expect((await lastOut(OWNER)).text.includes(`Balance Due: Rs. ${(due - 5000).toLocaleString('en-IN')}`), 'khata due goes down by the payment');
+
+  console.log('\n═══ TAP 4: haazri by absentees ═══');
+  await tap(SUNIL, { id: 'at_site:haazri_now', title: 'Haazri lagao' });
+  r = await lastOut(SUNIL);
+  expect(
+    options(r).some((b) => b.title === 'Kuch nahi aaye'),
+    'menu → haazri offers [Sab aaye] [Kuch nahi aaye]',
+  );
+  await tap(
+    SUNIL,
+    options(r).find((b) => b.title === 'Kuch nahi aaye'),
+  );
+  r = await lastOut(SUNIL);
+  const shyam = options(r).find((b) => b.title === 'Shyam');
+  expect(!!shyam, 'absent picker lists the site workers');
+  await tap(SUNIL, shyam);
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('Absent: Shyam'), 'one tap marks Shyam absent');
+  await tap(
+    SUNIL,
+    r.payload.buttons.find((b) => b.id.startsWith('haazri_done:')),
+  );
+  r = await lastOut(SUNIL);
+  expect(/Present: .*Raju/.test(r.text) && !/Present: .*Shyam/.test(r.text) && r.text.includes('Absent: Shyam'), '[Ho gaya] saves everyone except the absent');
+
+  console.log('\n═══ TAP 5: amount badlo ═══');
+  await send(SUNIL, { text: '300 ka diesel' });
+  r = await lastOut(SUNIL);
+  const fix = r.payload?.buttons?.find((b) => b.id.startsWith('fix_amt:'));
+  expect(!!fix, 'saved entry offers [Amount badlo]');
+  await tap(SUNIL, fix);
+  expect((await lastOut(SUNIL)).text.includes('Sahi amount'), 'asks only for the number');
+  await send(SUNIL, { text: '350' });
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('Rs. 300') && r.text.includes('Rs. 350'), 'the typed number fixes the entry');
+
+  console.log('\n═══ TAP 3: people and sites without formats ═══');
+  await send(OWNER, { text: 'add supervisor Ramesh 9811100099' });
+  r = await lastOut(OWNER);
+  const jh = options(r).find((b) => b.id.startsWith('add_site_for:') && b.title.includes('Jhatikara'));
+  expect(!!jh, 'no site said → site picker, not a format to retype');
+  await tap(OWNER, jh);
+  r = await lastOut(OWNER);
+  expect(r.text.includes('Ramesh') && r.text.includes('Jhatikara'), 'tapped site adds the supervisor');
+  await tap(OWNER, { id: 'go:ADD_SITE', title: 'Nayi site' });
+  expect((await lastOut(OWNER)).text.includes('naam bhejein'), '[Nayi site] asks just for the name');
+  await send(OWNER, { text: 'Sector 99' });
+  expect((await lastOut(OWNER)).text.includes('Sector 99* add ho gayi'), 'the next text is the site name');
 }

@@ -11,6 +11,8 @@ export interface HaazriMark {
   reportedBy: Ref;
   headCount?: number | null;
   present?: Ref[];
+  /** `present` is the whole day's list (Sab aaye / absent taps), not names to add. */
+  exact?: boolean;
   mediaId?: Ref | null;
   location?: Attendance['location'];
 }
@@ -27,12 +29,13 @@ export class AttendanceRepository extends BaseRepository<Attendance> {
     const $set: Record<string, unknown> = { reportedBy: m.reportedBy };
     if (m.headCount) $set.headCount = m.headCount;
     if (m.location) $set.location = m.location;
+    if (m.exact) $set.present = m.present ?? [];
     return this.model
       .findOneAndUpdate(
         { companyId, siteId, dateKey },
         {
           $set,
-          ...(m.present?.length ? { $addToSet: { present: { $each: m.present } } } : {}),
+          ...(!m.exact && m.present?.length ? { $addToSet: { present: { $each: m.present } } } : {}),
           ...(m.mediaId ? { $push: { mediaIds: m.mediaId } } : {}),
         },
         { upsert: true, new: true },

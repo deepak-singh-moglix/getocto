@@ -8,7 +8,9 @@ import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
 import { GuardService } from './guard.service';
 import { SiteResolver } from './site.resolver';
-import { oid, siteList, Turn } from './turn';
+import { choose, oid, siteList, Turn } from './turn';
+import { parseAmount } from './tap';
+import { LedgerEntry } from '../schemas';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 
 const OCR_MIN = 0.75;
@@ -36,11 +38,24 @@ export class ExpenseFlow implements FlowHandler {
       },
       buttons: {
         undo: (t, [entry]) => this.undo(t, entry),
+        fix_amt: (t, [entry, line]) => this.askFix(t, entry, line),
         switch_site: (t, [entry]) => this.askSwitch(t, entry),
         move: (t, [entry, site]) => this.moveGroup(t, entry, site),
         set_site: (t, [site]) => this.setActive(t, site),
       },
       replies: {
+        // After [Amount badlo]: "3500", "3.5k", or a voice note saying it.
+        FIX_AMOUNT: async (turn, a, ctx) => {
+          let amount = parseAmount(ctx.text);
+          if (!amount && turn.media?.mimeType.startsWith('audio/')) {
+            const i = await ctx.interpret('one corrected rupee amount for the last entry');
+            amount = i.correction?.newAmount ?? i.expense?.total ?? null;
+          }
+          await this.dir.setAwaiting(turn.user.phone, null);
+          if (!amount) return ctx.isSkip;
+          await this.applyFix(turn, a.data.groupId, a.data.entryId, amount);
+          return true;
+        },
         // The total and items of a blurry parchi, typed or spoken after the photo.
         EXPENSE_CLARIFY: async (turn, _a, ctx) => {
           if (turn.media?.mimeType.startsWith('image/')) return false;
@@ -191,7 +206,10 @@ export class ExpenseFlow implements FlowHandler {
       text += `\nRemaining Site Cash: *${inr(bal.balance)}*`;
       if (bal.balance < 0) text += ' ⚠️ (imprest se zyada kharcha)';
     }
-    const buttons = [{ id: `undo:${groupId}`, title: 'Undo' }];
+    const buttons = [
+      { id: `fix_amt:${groupId}`, title: '✏️ Amount badlo' },
+      { id: `undo:${groupId}`, title: 'Undo' },
+    ];
     if (res.how === 'active' && turn.sites.length > 1) buttons.unshift({ id: `switch_site:${groupId}`, title: 'Switch Site' });
     await turn.reply({ kind: 'buttons', text, buttons });
 
@@ -271,7 +289,38 @@ export class ExpenseFlow implements FlowHandler {
       );
       return;
     }
-    const newGroup = await this.ledger.reissue(turn.company._id, last, 'CORRECTION', (e) =>
+    return this.reissue(turn, last, target, newAmount);
+  }
+
+  /** [Amount badlo]: which line (if the entry has several), then the new amount. */
+  async askFix(turn: Turn, groupId: string, entryId?: string) {
+    const active = await this.ownActive(turn, groupId);
+    if (!active.length) return turn.reply('Entry nahi mili ya pehle hi hata di gayi.');
+    const target = entryId ? active.find((e) => String(e._id) === entryId) : active.length === 1 ? active[0] : undefined;
+    if (!target) {
+      const rows = active.map((e) => ({ id: `fix_amt:${groupId}:${e._id}`, title: `${e.item ?? 'Entry'} ${inr(e.amount)}` }));
+      return turn.reply(choose('✏️ Kaunsa amount badalna hai?', rows, 'Line chunein', 'Entry'));
+    }
+    await this.dir.setAwaiting(turn.user.phone, 'FIX_AMOUNT', { groupId, entryId: String(target._id) }, 30);
+    return turn.reply(`✏️ ${target.item ?? 'Entry'} abhi ${inr(target.amount)} hai. Sahi amount bolein ya likhein (jaise "3500").`);
+  }
+
+  async applyFix(turn: Turn, groupId: string, entryId: string, newAmount: number) {
+    const target = (await this.ownActive(turn, groupId)).find((e) => String(e._id) === entryId);
+    if (!target) return turn.reply('Entry nahi mili ya pehle hi hata di gayi.');
+    return this.reissue(turn, groupId, target, newAmount);
+  }
+
+  /** The entry's live lines, only for the person who made it. */
+  private async ownActive(turn: Turn, groupId: string) {
+    const entries = await this.ledger.group(turn.company._id, groupId);
+    if (!entries.length || String(entries[0].createdBy) !== String(turn.user._id)) return [];
+    return entries.filter((e) => e.status === 'ACTIVE');
+  }
+
+  /** Re-books the entry with one line's amount changed, and says so with [Undo]. */
+  private async reissue(turn: Turn, groupId: string, target: LedgerEntry, newAmount: number) {
+    const newGroup = await this.ledger.reissue(turn.company._id, groupId, 'CORRECTION', (e) =>
       String(e._id) === String(target._id) ? { amount: newAmount } : {},
     );
     if (!newGroup) return;

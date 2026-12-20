@@ -4,6 +4,7 @@ import { extractName, isGreeting, titleCase } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { MessagingService } from '../core/messaging.service';
 import { oid, siteList, Turn } from './turn';
+import { MENU_BUTTON } from './menu';
 import { Types } from 'mongoose';
 import { FlowHandler, FlowRoutes, IntentRoute } from './flow-registry';
 import { CompanyRepository } from '../repositories';
@@ -34,16 +35,18 @@ Bas WhatsApp par bolo ya bhejo:
 • 🔎 "Ab tak Ramu ko kitne diye?" — kisi ko kul kitna gaya
 • 🧷 "Pending" — untagged UPI payments
 • 🏗️ "add site Sector 57"
-• 👷 "add supervisor Sunil 9876543210 Jhatikara"
-• 🚚 "add dealer Rakesh Traders 9811122233"
+• 📇 Supervisor / dealer / thekedar jodna: unka contact share karo (📎 → Contact)
 • ↩️ "Undo" · ✏️ "3000 nahi 3500 tha"`;
+
+/** What to do instead of typing "add supervisor <naam> <number> <site>". */
+const SHARE_CONTACT = '📇 Unka contact share karein (📎 → Contact), phir ek tap mein role aur site chunein.\nYa likhein: "add supervisor Sunil 9876543210"';
 
 /** First message after signup: just the three things to try. Everything else is under "Help". */
 export const OWNER_WELCOME = `Shuru karne ke liye bas 3 cheezein:
 🎙️ Voice note bolo — "Aaj 5 beldar aaye 3000, 800 ka diesel"
 📸 Bill ya UPI screenshot ki photo bhejo
-📊 "Hisaab" likho — aaj ka poora summary
-Baaki sab ke liye "Help" likhein.`;
+📊 "Hisaab" — aaj ka poora summary
+Baaki sab 📋 Menu mein hai.`;
 
 export const SUPERVISOR_HELP = `🤖 *OCTO — site ka hisaab WhatsApp par*
 • 🎙️ Voice note: "Aaj 5 beldar aaye 3000, aur 800 ka JCB diesel"
@@ -95,10 +98,9 @@ export class AdminFlow implements FlowHandler {
         ADD_SUPERVISOR: addPerson((t, i) => this.addSupervisor(t, i)),
         ADD_DEALER: addPerson((t, i) => this.addDealer(t, i)),
         LIST_SITES: (t) => this.listSites(t),
-        HELP: (t, i) => this.help(t, i),
       },
       buttons: {
-        help: (t) => this.help(t),
+        owner_self: (t) => this.ownerIsSupervisor(t),
         add_as: (t, [kind, name, phone]) =>
           kind === 'NONE' || !name || !phone ? t.reply('Theek hai, kisi ko add nahi kiya.') : this.onRole(t, kind, name, phone),
         add_trade: (t, _args, id) => this.onTradeType(t, id.slice('add_trade:'.length)),
@@ -108,6 +110,13 @@ export class AdminFlow implements FlowHandler {
         ONBOARD_SITE: async (turn, _a, ctx) => {
           if (!ctx.text || turn.media) return false;
           await this.onboardSite(turn, ctx.text);
+          return true;
+        },
+        // After [Nayi site]: the next short text is the name ("Sector 57").
+        SITE_NAME: async (turn, _a, ctx) => {
+          await this.dir.setAwaiting(turn.user.phone, null);
+          if (ctx.isSkip || !ctx.text || turn.media || ctx.text.length > 60 || isGreeting(ctx.text)) return ctx.isSkip;
+          await this.addSite(turn, { intent: 'ADD_SITE', confidence: 1, newSiteName: extractName(ctx.text) });
           return true;
         },
       },
@@ -143,14 +152,11 @@ export class AdminFlow implements FlowHandler {
     await this.dir.setAwaiting(turn.user.phone, null);
     const { site } = await this.dir.addSite(turn.company._id, extractName(text));
     await this.dir.setActiveSite(turn.user.phone, site._id);
-    await turn.reply(
-      `🏗️ Site *${site.name}* add ho gayi.\n\n${OWNER_WELCOME}\n\nSite pe supervisor hai? "add supervisor Sunil 9876543210 ${site.name}"\nKhud dekhte hain to likhein: "main hi supervisor hu"`,
-    );
-  }
-
-  help(turn: Turn, interp?: Interpretation) {
-    const base = turn.user.role === 'OWNER' ? OWNER_HELP : SUPERVISOR_HELP;
-    return turn.reply(interp?.reply && interp.intent === 'HELP' && interp.engine !== 'heuristic' ? `${interp.reply}\n\n${base}` : base);
+    await turn.reply({
+      kind: 'buttons',
+      text: `🏗️ Site *${site.name}* add ho gayi.\n\n${OWNER_WELCOME}\n\nSite kaun dekhta hai?`,
+      buttons: [{ id: 'tip:people', title: '👷 Supervisor hai' }, { id: 'owner_self', title: '🙋 Main khud' }, MENU_BUTTON],
+    });
   }
 
   groupHelp(turn: Turn) {
@@ -167,7 +173,10 @@ export class AdminFlow implements FlowHandler {
   async addSite(turn: Turn, interp: Interpretation) {
     if (turn.user.role !== 'OWNER') return turn.reply('Site sirf Malik add kar sakte hain.');
     const name = interp.newSiteName?.trim();
-    if (!name) return turn.reply('Site ka naam? Jaise: "add site Sector 57"');
+    if (!name) {
+      await this.dir.setAwaiting(turn.user.phone, 'SITE_NAME', {}, 15);
+      return turn.reply('🏗️ Nayi site ka naam bhejein (jaise "Sector 57").');
+    }
     const { site, created } = await this.dir.addSite(turn.company._id, name);
     await turn.reply(created ? `🏗️ Site *${site.name}* add ho gayi.` : `Site *${site.name}* pehle se hai.`);
   }
@@ -179,7 +188,7 @@ export class AdminFlow implements FlowHandler {
     await turn.reply(
       `👍 Theek hai ${turn.user.name} ji, site aap khud dekh rahe hain — aap hi supervisor hain.\n` +
         `Kharcha, maal, kaam aur UPI screenshot seedha yahin bhejiye. Subah haazri aur shaam 6 baje kaam ka update bhi aapse hi poochenge.\n` +
-        `Baad mein kisi aur ko rakhna ho: "add supervisor <naam> <number> <site>"`,
+        `Baad mein kisi aur ko rakhna ho: unka contact share karein (📎 → Contact).`,
     );
   }
 
@@ -187,7 +196,7 @@ export class AdminFlow implements FlowHandler {
     if (turn.user.role !== 'OWNER') return turn.reply('Supervisor sirf Malik add kar sakte hain.');
     if (isSelfSupervisor(turn.msg.text ?? '') && !interp.person?.phone) return this.ownerIsSupervisor(turn);
     const p = interp.person;
-    if (!p?.name || !p.phone || p.phone.replace(/\D/g, '').length < 10) return turn.reply('Format: "add supervisor <naam> <10 digit number> <site>"');
+    if (!p?.name || !p.phone || p.phone.replace(/\D/g, '').length < 10) return turn.reply(SHARE_CONTACT);
     const sites = interp.siteName
       ? interp.siteName
           .split(/,|\band\b|\baur\b|&/)
@@ -196,8 +205,10 @@ export class AdminFlow implements FlowHandler {
       : turn.sites.length === 1
         ? [turn.sites[0]]
         : [];
-    if (!sites.length)
-      return turn.reply(`Kaunsi site? Sites: ${turn.sites.map((s) => s.name).join(', ') || 'none'}\nFormat: "add supervisor ${p.name} ${p.phone} <site>"`);
+    if (!sites.length) {
+      if (!turn.sites.length) return turn.reply('Pehle site add karein: 📋 Menu → Nayi site.');
+      return this.pickSiteFor(turn, { role: 'SUPERVISOR', name: titleCase(p.name), phone: p.phone.replace(/\D/g, '') });
+    }
     try {
       const { user, created } = await this.dir.addSupervisor(
         turn.company._id,
@@ -228,7 +239,7 @@ export class AdminFlow implements FlowHandler {
   async addDealer(turn: Turn, interp: Interpretation) {
     if (turn.user.role !== 'OWNER') return turn.reply('Dealer sirf Malik add kar sakte hain.');
     const p = interp.person;
-    if (!p?.name || !p.phone) return turn.reply('Format: "add dealer <naam> <10 digit number>"');
+    if (!p?.name || !p.phone) return turn.reply(SHARE_CONTACT);
     const { dealer, created } = await this.dir.upsertDealer(turn.company._id, titleCase(p.name), p.phone);
     await turn.reply(
       `🚚 Dealer ${dealer.name} (${dealer.phone}) ${created ? 'add ho gaye' : 'update ho gaye'}. Unhe signup ki zarurat nahi — delivery aate hi confirm ka message jayega.`,
@@ -289,7 +300,7 @@ export class AdminFlow implements FlowHandler {
     return this.pickSiteFor(turn, { ...a, trade });
   }
 
-  private async pickSiteFor(turn: Turn, a: { role: string; name: string; phone: string; trade?: string }) {
+  private async pickSiteFor(turn: Turn, a: { role: string; name: string; phone: string; trade?: string }): Promise<unknown> {
     if (turn.sites.length <= 1)
       return this.finishPerson(
         turn,
@@ -310,7 +321,7 @@ export class AdminFlow implements FlowHandler {
     return this.finishPerson(turn, a, ids);
   }
 
-  private async finishPerson(turn: Turn, a: { role: string; name: string; phone: string; trade?: string }, siteIds: Types.ObjectId[]) {
+  private async finishPerson(turn: Turn, a: { role: string; name: string; phone: string; trade?: string }, siteIds: Types.ObjectId[]): Promise<unknown> {
     await this.dir.setAwaiting(turn.user.phone, null);
     const siteNames = turn.sites.filter((s) => siteIds.some((id) => String(id) === String(s._id))).map((s) => s.name);
     if (a.role === 'SUPERVISOR') {
