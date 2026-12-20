@@ -11,6 +11,7 @@ import { RentalSchema, TransferSchema } from './transfers';
 import { RaBillSchema } from './ra-bill';
 import { LeadSchema } from './leads';
 import { LlmCallSchema, LlmPromptSchema } from './ai-audit';
+import { StockEntrySchema, StockRegisterSchema } from './stock';
 
 /*
  * Every MongoDB collection, one file per area. Import from '../schemas' (this file), not the
@@ -28,6 +29,7 @@ export * from './transfers';
 export * from './ra-bill';
 export * from './leads';
 export * from './ai-audit';
+export * from './stock';
 
 export const MODELS = [
   { name: 'Lead', schema: LeadSchema },
@@ -54,6 +56,8 @@ export const MODELS = [
   { name: 'Transfer', schema: TransferSchema },
   { name: 'Rental', schema: RentalSchema },
   { name: 'RaBill', schema: RaBillSchema },
+  { name: 'StockEntry', schema: StockEntrySchema },
+  { name: 'StockRegister', schema: StockRegisterSchema },
   { name: 'LlmCall', schema: LlmCallSchema },
   { name: 'LlmPrompt', schema: LlmPromptSchema },
 ];

@@ -21,7 +21,7 @@ Bind every service in `app.module.ts` with `{ provide: X, useClass: XImpl }`. Ca
 Internal services follow the same split, even with no controller:
 - `core/`: Directory, Group, Ledger, Media, Messaging
 - `ai/`: Ai, LlmAudit
-- `flows/`: Router, Scheduler, Guard, Budget, Report, Wages, Khata, Labour, SiteResolver
+- `flows/`: Router, Scheduler, Guard, Budget, Report, Wages, Khata, Labour, Stock, SiteResolver
 
 The one exception is `EventsService`, a plain event bus.
 

@@ -14,6 +14,8 @@ export const GROUP_ENTRY_INTENTS: Intent[] = [
   'TRANSFER',
   'RENTAL_START',
   'RENTAL_RETURN',
+  'STOCK_REGISTER',
+  'STOCK_USED',
 ];
 
 /** Answered in the sender's private chat when asked in a group (cash positions, admin). */
@@ -32,6 +34,9 @@ export const PRIVATE_INTENTS: Intent[] = [
   'RA_BILL',
   'DASHBOARD',
 ];
+
+/** Photos that are an entry of their own, never a haazri photo even while haazri is being asked. */
+export const PHOTO_ENTRY_INTENTS: Intent[] = ['UPI_PAYMENT', 'MATERIAL_RECEIPT', 'STOCK_REGISTER'];
 
 export const MENTION_RE = /@\s?octo\b/i;
 

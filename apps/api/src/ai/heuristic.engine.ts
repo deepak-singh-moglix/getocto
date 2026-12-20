@@ -23,6 +23,7 @@ import {
   preNormalize,
   tradeIntent,
 } from './heuristic.parse';
+import { parseRegister, stockQuestion, stockUsed } from './heuristic.stock';
 
 /** A whole word or phrase, as a regex: "Sector 57" matches "sector 57" but not "sector 570". */
 const wordRe = (name: string, flags = '') => new RegExp(`\\b${name.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\b`, flags);
@@ -39,6 +40,16 @@ interface Reading {
   ctx: AiContext;
 }
 type Stage = (m: Reading) => Partial<Interpretation> | null | undefined;
+
+/** A typed register page (or photo caption), and "cement kitna bacha". Before questions: "site pe kitna cement bacha" is stock, not cash. */
+const stockStage: Stage = ({ t, raw, hasImage, ctx }) => {
+  const register = parseRegister(raw, ctx.today);
+  if (register) return { intent: 'STOCK_REGISTER', register, imageKind: hasImage ? 'REGISTER' : null };
+  return hasImage ? null : stockQuestion(t);
+};
+
+/** "aaj 50 bori cement laga": use, before deliveries and expenses read the same words. */
+const stockUsedStage: Stage = ({ t, hasImage }) => (hasImage ? null : stockUsed(t));
 
 const MATERIAL_WORD_RE = CATEGORY_WORDS.find(([c]) => c === 'MATERIAL')![1];
 
@@ -223,6 +234,7 @@ const expenseStage: Stage = ({ t, hasImage, imageKind }) => {
 
 /** Tried in this order; the first stage that recognises the message wins. */
 const STAGES: Stage[] = [
+  stockStage,
   questionStage,
   commandStage,
   correctionStage,
@@ -232,6 +244,7 @@ const STAGES: Stage[] = [
   attendanceStage,
   transferStage,
   rentalStage,
+  stockUsedStage,
   indentStage,
   receiptStage,
   progressStage,

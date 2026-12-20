@@ -56,6 +56,9 @@ import { WagesFlow } from './flows/wages.flow';
 import { WagesService } from './flows/wages.service';
 import { WagesServiceImpl } from './flows/wages.service.impl';
 import { SiteOpsFlow } from './flows/site-ops.flow';
+import { StockFlow } from './flows/stock.flow';
+import { StockService } from './flows/stock.service';
+import { StockServiceImpl } from './flows/stock.service.impl';
 import { TradeFlow } from './flows/trade.flow';
 import { DashboardService } from './dashboard/dashboard.service';
 import { DashboardServiceImpl } from './dashboard/dashboard.service.impl';
@@ -114,6 +117,7 @@ const FLOW_HANDLER_CLASSES = [
   RaBillFlow,
   BudgetFlow,
   WagesFlow,
+  StockFlow,
   CrossFlowRoutes,
 ];
 
@@ -166,6 +170,7 @@ const FLOW_HANDLER_CLASSES = [
     { provide: GuardService, useClass: GuardServiceImpl },
     { provide: KhataService, useClass: KhataServiceImpl },
     { provide: LabourService, useClass: LabourServiceImpl },
+    { provide: StockService, useClass: StockServiceImpl },
     { provide: FLOW_HANDLERS, useFactory: (...flows: FlowHandler[]) => flows, inject: [...FLOW_HANDLER_CLASSES, GuardService] },
     FlowRegistry,
     { provide: RouterService, useClass: RouterServiceImpl },

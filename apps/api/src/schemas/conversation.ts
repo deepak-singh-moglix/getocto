@@ -24,7 +24,8 @@ export type AwaitingType =
   | 'RECEIPT_AMOUNT'
   | 'SITE_NAME'
   | 'DEALER_PAY'
-  | 'FIX_AMOUNT';
+  | 'FIX_AMOUNT'
+  | 'STOCK_FIX';
 
 export interface Awaiting {
   type: AwaitingType;

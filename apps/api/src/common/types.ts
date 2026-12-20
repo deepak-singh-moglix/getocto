@@ -26,7 +26,7 @@ export interface Crew {
   location?: string | null;
 }
 
-export type ImageKind = 'PARCHI' | 'UPI_SCREENSHOT' | 'CHALLAN' | 'SITE_PHOTO' | 'OTHER';
+export type ImageKind = 'PARCHI' | 'UPI_SCREENSHOT' | 'CHALLAN' | 'SITE_PHOTO' | 'REGISTER' | 'OTHER';
 
 export type Intent =
   | 'IMPREST_CREDIT'
@@ -62,6 +62,9 @@ export type Intent =
   | 'DASHBOARD'
   | 'EXPENSE_TOTAL'
   | 'LABOUR_COUNT'
+  | 'STOCK_REGISTER'
+  | 'STOCK_USED'
+  | 'STOCK'
   | 'HELP'
   | 'UNKNOWN';
 
@@ -80,6 +83,17 @@ export interface MaterialItem {
   brand?: string | null;
   qty?: number | null;
   unit?: string | null;
+}
+
+/** One line of a stock register page (date as YYYY-MM-DD). */
+export interface RegisterLine {
+  date?: string | null;
+  opening?: number | null;
+  received?: number | null;
+  used?: number | null;
+  balance?: number | null;
+  note?: string | null;
+  dealerName?: string | null;
 }
 
 /** Channel-agnostic structured reading of one inbound message, produced by the AI layer. */
@@ -136,6 +150,8 @@ export interface Interpretation {
   rental?: { item: string; qty?: number | null; unit?: string | null; ratePerDay?: number | null; vendor?: string | null } | null;
   /** TRADE_UPDATE / PAYOUT_REQUEST from a subcontractor. */
   trade?: { work?: string | null; qty?: number | null; unit?: string | null; amount?: number | null } | null;
+  /** STOCK_REGISTER: a photographed (or typed) stock register page for one material. */
+  register?: { material: string; unit?: string | null; rows: RegisterLine[] } | null;
   reply?: string | null;
   /** Which engine produced this (llm:<model> | heuristic). */
   engine?: string;

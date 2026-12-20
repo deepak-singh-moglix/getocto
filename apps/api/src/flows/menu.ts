@@ -29,7 +29,7 @@ export const MENUS: Record<Role, MenuRow[]> = {
     { title: 'Dealer khata', description: 'Bill, payment aur baaki', id: goId('DEALER_KHATA') },
     { title: 'Worker hafta', description: 'Haazri × rate − kharchi', id: goId('HAFTA') },
     { title: 'Budget', description: 'Har site ka kharcha vs budget', id: goId('BUDGET_STATUS') },
-    { title: 'Dashboard link', description: 'Phone par poora hisaab', id: goId('DASHBOARD') },
+    { title: 'Maal stock', description: 'Site par kitna bacha, kitne din ka', id: goId('STOCK') },
     { title: 'Aadmi jodein', description: 'Supervisor, dealer, thekedar: contact share karein', id: 'tip:people' },
     { title: 'Nayi site', description: 'Site ka naam bhejein', id: goId('ADD_SITE') },
     { title: 'Aur kya kar sakte hain', description: 'Saari baatein ek jagah', id: 'help_all' },
@@ -43,7 +43,7 @@ export const MENUS: Record<Role, MenuRow[]> = {
     { title: 'Mera cash', description: 'Mila, kharcha, bacha', id: goId('BALANCE') },
     { title: 'Worker hafta', description: 'Haazri × rate − kharchi', id: goId('HAFTA') },
     { title: 'Site badlo', description: 'Active site chunein', id: goId('SWITCH_SITE') },
-    { title: 'Dashboard link', description: 'Wallet passbook aur bills', id: goId('DASHBOARD') },
+    { title: 'Stock register', description: 'Register page ki photo, ya kitna bacha', id: 'tip:register' },
     { title: 'Aur kya kar sakte hain', description: 'Saari baatein ek jagah', id: 'help_all' },
   ],
 };
@@ -52,6 +52,8 @@ export const MENUS: Record<Role, MenuRow[]> = {
 export const TIPS: Record<string, string> = {
   kharcha: '🎙️ Voice note bolein: "Aaj 5 beldar aaye 3000, 800 ka diesel"\n📄 Ya parchi ki photo bhejein. Amount khud padh lenge.',
   maal: '📦 Challan ki photo bhejein aur bolein kya aaya: "200 bori cement Rakesh Traders se". Dealer se confirm karwa lenge.',
+  register:
+    '📒 Stock register ke page ki photo bhejein. Har line padh ke hisaab check karenge, aapke [Save] dabane par hi judega.\n📉 Ya likhein: "aaj 50 bori cement laga"\n📦 Bacha kitna: "cement kitna bacha"',
   upi: '🧾 UPI screenshot yahan forward karein. Amount, kisko aur UTR khud padh lenge.',
   people: '📇 Jise jodna hai unka contact share karein: 📎 → Contact.\nPhir ek tap mein chunein: Supervisor, Thekedar ya Dealer.',
 };

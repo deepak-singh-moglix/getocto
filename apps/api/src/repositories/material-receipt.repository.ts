@@ -102,6 +102,11 @@ export class MaterialReceiptRepository extends BaseRepository<MaterialReceipt> {
     ]);
   }
 
+  /** Takes back deliveries a register page created, unless their dealer already confirmed them. */
+  removeUnconfirmed(companyId: Ref, ids: Ref[]) {
+    return this.model.deleteMany({ companyId, _id: { $in: ids }, status: { $ne: 'VERIFIED' } });
+  }
+
   /** Latest deliveries of a company (simulator). */
   recent(companyId: Ref, limit: number) {
     return this.model.find({ companyId }).sort({ createdAt: -1 }).limit(limit).lean();

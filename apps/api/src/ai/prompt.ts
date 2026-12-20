@@ -35,6 +35,9 @@ export const INTENTS = [
   'DASHBOARD',
   'EXPENSE_TOTAL',
   'LABOUR_COUNT',
+  'STOCK_REGISTER',
+  'STOCK_USED',
+  'STOCK',
   'HELP',
   'UNKNOWN',
 ];
@@ -49,7 +52,7 @@ export const SCHEMA = {
     confidence: { type: 'number', description: '0..1 confidence in the intent and extracted fields' },
     transcript: { ...str, description: 'Verbatim Hinglish transcript if the input had audio' },
     siteName: { ...str, description: 'Site mentioned, matched to one of the known sites if possible' },
-    imageKind: { type: ['string', 'null'], enum: ['PARCHI', 'UPI_SCREENSHOT', 'CHALLAN', 'SITE_PHOTO', 'OTHER', null] },
+    imageKind: { type: ['string', 'null'], enum: ['PARCHI', 'UPI_SCREENSHOT', 'CHALLAN', 'SITE_PHOTO', 'REGISTER', 'OTHER', null] },
     ocrConfidence: { ...num, description: '0..1 legibility of the image text; low for blurry/cut parchi' },
     expense: {
       type: ['object', 'null'],
@@ -169,6 +172,33 @@ export const SCHEMA = {
         remove: { type: ['boolean', 'null'], description: 'true for "budget hatao / remove budget"' },
       },
     },
+    register: {
+      type: ['object', 'null'],
+      description: 'STOCK_REGISTER only: one material register page, every line in order',
+      properties: {
+        material: { type: 'string', description: 'The material the page is for (its heading), e.g. "Cement"' },
+        unit: { ...str, description: 'bori / ton / trolley / nos, if written or obvious (cement = bori)' },
+        rows: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              date: { ...str, description: 'YYYY-MM-DD. Pages write DD-MM-YY ("5-10-26" = 2026-10-05); a blank date repeats the line above' },
+              opening: { ...num, description: 'O.B. / opening / B/F / brought forward balance on this line' },
+              received: { ...num, description: 'Quantity received (aaya / receipt / in) on this line' },
+              used: {
+                ...num,
+                description: 'Quantity issued or used (daily issue / kharch / out); add up a line that lists parts ("66 + 24" = 90 when the column says 90)',
+              },
+              balance: { ...num, description: 'Balance written on the line, exactly as written; "Nil" = 0; null if blank' },
+              note: { ...str, description: 'Particulars: what it was used for ("PCC 6+3"), short' },
+              dealerName: { ...str, description: 'Supplier written on a received line, if any' },
+            },
+          },
+        },
+      },
+      required: ['material', 'rows'],
+    },
     reply: { ...str, description: 'Only for HELP/UNKNOWN: a short friendly Hinglish reply' },
   },
   required: ['intent', 'confidence'],
@@ -196,6 +226,9 @@ Intents — PAISA:
 - UPI_PAYMENT: a UPI/net-banking payment screenshot or message. Extract amount, payee name, payee UPI id, UTR/reference no., time, app. Ignore the payer's own details.
 Intents — MAAL:
 - MATERIAL_RECEIPT: material arrived at site ("200 bori UltraTech cement aaya Rakesh Traders se", "4 ton sariya leke aaya", or a challan/truck photo). dealerName = supplier if named, else null. One item per material with qty + unit. Not money.
+- STOCK_REGISTER: a photo of a handwritten stock / material register page (columns like Date, Received, Issue / Daily issue, Balance, under a material heading such as "Cement"). imageKind REGISTER. Copy every line into register.rows in order, numbers exactly as written: never fix the balances yourself, OCTO checks them. A line with only a balance and "O.B." is opening. Not a parchi: a register has running balances, a parchi has rupee amounts.
+- STOCK_USED: material used up / issued on site today, typed or said ("aaj 50 bori cement laga", "40 bori cement kharch hua PCC mein", "2 trolley ret lag gayi"). material.items with qty + unit. Not a question.
+- STOCK: how much material is left on site ("cement kitna bacha", "stock dikhao", "kitna maal bacha hai", "sariya kitna hai site pe"). query.material if named. Stock left is STOCK, not BALANCE (BALANCE is cash) and not MATERIAL_TOTAL (that is how much came in).
 Intents — KAAM:
 - PROGRESS_UPDATE: work done and/or labour headcount ("plaster 400 sqft complete, 8 mistri 12 beldar", "aaj lenter dal gaya"), or plain site photos.
   A formal DPR ("Contractor: Manoj / Manpower: 7 Nos / Team: Steel Fixing Team / Location: Block C / Work Progress: …") → one progress.crews entry per block {contractor "Manoj", trade "Steel Fixing", count 7, location "Block C"}; put that manpower ONLY in crews, not in mistriCount/beldarCount/otherLabourCount; work = each block's work prefixed with its location.

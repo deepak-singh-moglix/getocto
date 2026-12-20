@@ -377,6 +377,7 @@ async function dashboard(companyId) {
   await website();
   await platform();
   await tapJourneys();
+  await stockRegister();
 
   console.log(failures ? `\n${failures} FAILED` : '\nALL CHECKS PASSED');
   process.exit(failures ? 1 : 0);
@@ -1129,4 +1130,67 @@ async function tapJourneys() {
   expect((await lastOut(OWNER)).text.includes('naam bhejein'), '[Nayi site] asks just for the name');
   await send(OWNER, { text: 'Sector 99' });
   expect((await lastOut(OWNER)).text.includes('Sector 99* add ho gayi'), 'the next text is the site name');
+}
+
+async function stockRegister() {
+  const rows = (m) => m?.payload?.sections?.flatMap((x) => x.rows) ?? [];
+  const options = (m) => [...(m?.payload?.buttons ?? []), ...rows(m)];
+  const tap = (phone, b) => send(phone, { interactive: { id: b.id, title: b.title } });
+  const recent = async (phone, pred) => [...(await history(phone))].reverse().find((m) => m.direction === 'out' && pred(m));
+  const find = (m, prefix) => options(m).find((b) => b.id.startsWith(prefix));
+
+  console.log('\n═══ STOCK: register photo → check → confirm ═══');
+  // 3 Oct says 40 left, but 40 + 20 − 15 = 45: one line doesn't add up.
+  const caption = 'register gitti\nOB 50 1/10\n1/10 kharch 10 bacha 40\n3/10 aaya 20 kharch 15 bacha 40';
+  await send(SUNIL, { file: { buf: await png('register page', 'fdf6e3'), type: 'image/png', name: 'register.png' }, text: caption });
+  let r = await lastOut(SUNIL);
+  if (!find(r, 'stock_save:') && options(r).length) {
+    await tap(SUNIL, options(r)[0]); // which site
+    r = await lastOut(SUNIL);
+  }
+  expect(r.text.includes('Rodi register padha') && r.text.includes('```'), 'the page comes back as a table');
+  expect(r.text.includes('register mein 40 trolley, hisaab se 45 trolley'), 'the line that does not add up is pointed out');
+  expect(!!find(r, 'stock_save:') && options(r).some((b) => b.id.endsWith(':match')), 'mismatch: [Save] or [Register wala] or [Line badlo]');
+  const regId = find(r, 'stock_save:').id.split(':')[1];
+
+  await tap(SUNIL, find(r, 'stock_edit:'));
+  r = await lastOut(SUNIL);
+  expect(options(r).some((b) => b.id === `stock_row:${regId}:2`) && options(r).some((b) => b.id.startsWith('stock_cancel:')), '[Line badlo] lists the lines');
+  await tap(SUNIL, { id: `stock_row:${regId}:2`, title: '03 Oct' });
+  r = await lastOut(SUNIL);
+  const kharch = options(r).find((b) => b.title.startsWith('Kharch'));
+  expect(kharch?.title === 'Kharch (15)', 'a line offers [Aaya] [Kharch] [Bacha]');
+  await tap(SUNIL, kharch);
+  expect((await lastOut(SUNIL)).text.includes('bas number'), 'one number is all it asks');
+  await send(SUNIL, { text: '20' });
+  r = await lastOut(SUNIL);
+  expect(
+    r.text.includes('15 → 20') && r.text.includes('Hisaab sahi') && find(r, 'stock_save:')?.title === '✅ Sahi hai, save',
+    'fixed: the page adds up, [Sahi hai, save]',
+  );
+  expect(r.text.includes('stock: 0 trolley → *40 trolley*'), 'it says what the stock will be before saving');
+
+  await send(SUNIL, { interactive: { id: `stock_save:${regId}`, title: '✅ Sahi hai, save' } });
+  const saved = await recent(SUNIL, (m) => m.text?.includes('Register save ho gaya'));
+  expect(!!saved && saved.text.includes('Rodi stock abhi: 40 trolley'), 'saved only on the tap, stock 40');
+  r = await lastOut(SUNIL);
+  const rakesh = options(r).find((b) => b.title.includes('Rakesh'));
+  expect(r.text.includes('Kis dealer se?') && !!rakesh, 'the delivery on the page asks for its dealer');
+  await tap(SUNIL, rakesh);
+  expect((await recent(SUNIL, (m) => m.text?.includes('Rakesh Traders'))) != null, 'the delivery goes to the dealer like a challan');
+  await send(SUNIL, { interactive: { id: `stock_save:${regId}`, title: '✅ Sahi hai, save' } });
+  expect((await lastOut(SUNIL)).text.includes('pehle hi save'), 'a second tap saves nothing twice');
+
+  await send(SUNIL, { text: 'gitti kitna bacha' });
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('Rodi') && r.text.includes('40 trolley'), '"gitti kitna bacha" → site stock');
+  await send(SUNIL, { text: 'aaj 5 trolley gitti laga' });
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('Kharch likha') && r.text.includes('bacha 35 trolley'), 'use typed in chat comes off the stock');
+  await tap(SUNIL, find(r, 'stock_undo:'));
+  await send(SUNIL, { text: 'gitti kitna bacha' });
+  expect((await lastOut(SUNIL)).text.includes('40 trolley'), '[Undo] puts it back');
+  await send(SUNIL, { interactive: { id: `stock_undo:${regId}`, title: '↩️ Undo' } });
+  await send(SUNIL, { text: 'gitti kitna bacha' });
+  expect((await lastOut(SUNIL)).text.includes('koi stock record nahi'), 'undoing the page takes all of it back');
 }

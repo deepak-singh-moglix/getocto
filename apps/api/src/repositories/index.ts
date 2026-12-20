@@ -27,6 +27,8 @@ import { RentalRepository } from './rental.repository';
 import { RaBillRepository } from './ra-bill.repository';
 import { LlmCallRepository } from './llm-call.repository';
 import { LlmPromptRepository } from './llm-prompt.repository';
+import { StockEntryRepository } from './stock-entry.repository';
+import { StockRegisterRepository } from './stock-register.repository';
 
 import { DatabaseRepository } from './database.repository';
 
@@ -65,6 +67,8 @@ export {
   RaBillRepository,
   LlmCallRepository,
   LlmPromptRepository,
+  StockEntryRepository,
+  StockRegisterRepository,
 };
 
 export const REPOSITORIES = [
@@ -95,4 +99,6 @@ export const REPOSITORIES = [
   RaBillRepository,
   LlmCallRepository,
   LlmPromptRepository,
+  StockEntryRepository,
+  StockRegisterRepository,
 ];

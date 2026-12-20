@@ -30,7 +30,7 @@ export class GeminiEngine implements AiEngine {
     if (input.transcriptHint) lines.push(`Browser speech-to-text of the voice note (may have errors): ${input.transcriptHint}`);
     if (input.images?.length)
       lines.push(
-        `${input.images.length} image(s) attached. Read them carefully (handwritten parchi, UPI screenshot, challan, labour or site photo) and set imageKind.`,
+        `${input.images.length} image(s) attached. Read them carefully (handwritten parchi, UPI screenshot, challan, stock register page, labour or site photo) and set imageKind.`,
       );
     if (input.text) lines.push(`${input.images?.length ? 'Caption' : 'Message'}: ${input.text}`);
     lines.push('Respond with ONE JSON object only, matching the schema.');

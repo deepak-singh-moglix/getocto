@@ -19,7 +19,7 @@ import { LabourFlow } from './labour.flow';
 import { TradeFlow } from './trade.flow';
 import { MaterialFlow } from './material.flow';
 import { PendingIntent, Turn } from './turn';
-import { GROUP_ENTRY_INTENTS, headsOf, MENTION_RE, PRIVATE_INTENTS, unsupportedReply } from './router.helpers';
+import { GROUP_ENTRY_INTENTS, headsOf, MENTION_RE, PHOTO_ENTRY_INTENTS, PRIVATE_INTENTS, unsupportedReply } from './router.helpers';
 import { menuMessage } from './menu';
 import { isTapIntent } from './tap';
 import { MessageLogRepository, SiteRepository } from '../repositories';
@@ -436,12 +436,7 @@ export class RouterServiceImpl implements RouterService {
     }
 
     // Image with no understood intent: progress window → site photo; else ask.
-    if (
-      isImage &&
-      (turn.state.awaiting?.type === 'HAAZRI' || interp.intent === 'ATTENDANCE') &&
-      interp.intent !== 'UPI_PAYMENT' &&
-      interp.intent !== 'MATERIAL_RECEIPT'
-    ) {
+    if (isImage && (turn.state.awaiting?.type === 'HAAZRI' || interp.intent === 'ATTENDANCE') && !PHOTO_ENTRY_INTENTS.includes(interp.intent)) {
       return this.runIntent(turn, { ...interp, intent: 'ATTENDANCE', attendance: interp.attendance ?? { headCount: headsOf(interp) } }, forcedSiteId);
     }
     if (isImage && interp.intent === 'UNKNOWN') {

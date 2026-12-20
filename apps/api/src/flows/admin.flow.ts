@@ -34,6 +34,7 @@ Bas WhatsApp par bolo ya bhejo:
 • 💼 "Balance" — engineers ke paas kitna cash
 • 🔎 "Ab tak Ramu ko kitne diye?" — kisi ko kul kitna gaya
 • 🧷 "Pending" — untagged UPI payments
+• 📦 "Stock" / "Cement kitna bacha" — site ka maal
 • 🏗️ "add site Sector 57"
 • 📇 Supervisor / dealer / thekedar jodna: unka contact share karo (📎 → Contact)
 • ↩️ "Undo" · ✏️ "3000 nahi 3500 tha"`;
@@ -53,6 +54,7 @@ export const SUPERVISOR_HELP = `🤖 *OCTO — site ka hisaab WhatsApp par*
 • 📄 Parchi ki photo bhejo
 • 🧾 UPI screenshot forward karo
 • 📦 "200 bori UltraTech cement aaya Rakesh Traders se" + challan photo
+• 📒 Stock register ke page ki photo · "aaj 50 bori cement laga"
 • 🏗️ "Plaster 400 sqft complete, 8 mistri 12 beldar" + 2 photos
 • 🔎 "Ab tak Ramu ko kitne diye?"
 • 💼 "Balance" · ↩️ "Undo" · ✏️ "3000 nahi 3500 tha" · 📍 "Switch site"`;
