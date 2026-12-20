@@ -1,10 +1,11 @@
 // Stock register: the balance check, units, the tally, and reading stock messages offline.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { RegisterLine } from '../../src/common/types';
 import { HeuristicEngine } from '../../src/ai/heuristic.engine';
 import { parseRegister, registerDate, stockQuestion, stockUsed } from '../../src/ai/heuristic.stock';
 import { checkRows, materialKey, mismatchLines, normQty, registerTable } from '../../src/flows/stock';
-import { planLines, stockMessage, withDates } from '../../src/flows/stock.flow';
+import { planLines, stockMessage, withDates, withOpening } from '../../src/flows/stock.flow';
 import { Move, tally } from '../../src/flows/stock.service.impl';
 
 // The cement page from the photo: O.B. 189, used 99 → 90, used 90 → Nil, 200 in, 155 used → 45.
@@ -130,6 +131,21 @@ describe('withDates: every line gets a day', () => {
       ['2026-10-01', '2026-10-01', '2026-10-01', '2026-10-03'],
     );
   });
+});
+
+describe('withOpening: a balance-only first line is the opening', () => {
+  // How Gemini read the real photo: O.B. 189 in the balance column.
+  const read: RegisterLine[] = [
+    { date: '2026-10-01', balance: 189, note: 'O.B.' },
+    { date: '2026-10-01', used: 99, balance: 90 },
+    { date: '2026-10-05', balance: 45, note: 'B/F' },
+    { date: '2026-10-06', balance: 40 },
+  ];
+  const rows = withOpening(read);
+  test('O.B. becomes the opening', () => assert.deepEqual([rows[0].opening, rows[0].balance], [189, null]));
+  test('a marked B/F line later is an opening too', () => assert.equal(rows[2].opening, 45));
+  test('an unmarked balance-only line stays a balance', () => assert.deepEqual([rows[3].opening, rows[3].balance], [undefined, 40]));
+  test('a line with use keeps its balance', () => assert.equal(rows[1].balance, 90));
 });
 
 describe('replies fit WhatsApp', () => {

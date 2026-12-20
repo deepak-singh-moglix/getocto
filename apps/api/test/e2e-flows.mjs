@@ -1193,4 +1193,10 @@ async function stockRegister() {
   await send(SUNIL, { interactive: { id: `stock_undo:${regId}`, title: '↩️ Undo' } });
   await send(SUNIL, { text: 'gitti kitna bacha' });
   expect((await lastOut(SUNIL)).text.includes('koi stock record nahi'), 'undoing the page takes all of it back');
+
+  console.log('\n═══ A blurry-photo question never traps the chat ═══');
+  await send(SUNIL, { file: { buf: await png('blur', 'eeeeee'), type: 'image/png', name: 'blur.png' }, text: 'parchi' });
+  expect((await lastOut(SUNIL)).text.includes('Parchi blur'), 'blurry parchi asks for the amount');
+  await send(SUNIL, { text: 'Hi' });
+  expect((await lastOut(SUNIL)).type === 'list', '"Hi" after it opens the menu, not "Amount nahi mila" again');
 }

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { OutboundMessage } from '../channels/channel.types';
-import { Interpretation } from '../common/types';
+import { Interpretation, RegisterLine } from '../common/types';
 import { fuzzyPick, istDateKey } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { MediaService } from '../core/media.service';
@@ -92,7 +92,7 @@ export class StockFlow implements FlowHandler {
       key: m.key,
       material: m.label,
       unit,
-      rows: withDates(rows).map((r) => ({
+      rows: withOpening(withDates(rows)).map((r) => ({
         dateKey: r.date ?? null,
         opening: scale(r.opening),
         received: scale(r.received),
@@ -372,6 +372,18 @@ export function withDates<T extends { date?: string | null }>(rows: T[]): T[] {
   const forward = rows.map((r) => ({ ...r, date: (last = r.date || last) }));
   const first = forward.find((r) => r.date)?.date ?? null;
   return forward.map((r) => ({ ...r, date: r.date ?? first }));
+}
+
+/**
+ * A line with only a balance is where counting started: the page's first line, or one marked
+ * O.B. / opening / B/F. Models often put that number in the balance column; it is an opening.
+ */
+export function withOpening<T extends RegisterLine>(rows: T[]): T[] {
+  return rows.map((r, i) => {
+    const balanceOnly = r.opening == null && r.balance != null && !r.received && !r.used;
+    const marked = /\b(o\.?\s?b\.?|opening|b\/?f|brought)\b/i.test(r.note ?? '');
+    return balanceOnly && (i === 0 || marked) ? { ...r, opening: r.balance, balance: null } : r;
+  });
 }
 
 const sum = (ns: number[]) => round3(ns.reduce((s, n) => s + n, 0));

@@ -78,9 +78,12 @@ export class ExpenseFlow implements FlowHandler {
                     },
                   ]
                 : []);
+          // No amount: "skip" drops the photo; anything else ("Hi", a question) is a new message.
+          // Asking again here kept people stuck for the question's two hours.
           if (!items.length) {
-            await turn.reply('Amount nahi mila. Jaise: "3800 - beldar 3000, diesel 800" — ya "skip"');
-            if (ctx.isSkip) await this.dir.setAwaiting(turn.user.phone, null);
+            await this.dir.setAwaiting(turn.user.phone, null);
+            if (!ctx.isSkip) return false;
+            await turn.reply('Theek hai, ye parchi chhod di.');
             return true;
           }
           await this.expense(turn, { ...interp, intent: 'EXPENSE', expense: { items, total: items.reduce((x, y) => x + y.amount, 0) } });

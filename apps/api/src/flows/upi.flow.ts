@@ -76,11 +76,11 @@ export class UpiFlow implements FlowHandler {
           const interp = await ctx.interpret('UPI payment details: amount, payee name, UTR');
           const upi =
             interp.upi ?? (interp.expense ? { amount: interp.expense.total, payeeName: interp.expense.paidTo ?? interp.expense.items[0]?.item } : null);
+          // No amount: "skip" drops it; anything else is a new message, not the same question again.
           if (!upi?.amount) {
-            if (ctx.isSkip) {
-              await this.dir.setAwaiting(turn.user.phone, null);
-              await turn.reply('Theek hai, screenshot skip kiya.');
-            } else await turn.reply('Amount nahi mila. Jaise: "4500 Ramesh Kumar UTR 434112345678" — ya "skip"');
+            await this.dir.setAwaiting(turn.user.phone, null);
+            if (!ctx.isSkip) return false;
+            await turn.reply('Theek hai, screenshot skip kiya.');
             return true;
           }
           await this.dir.setAwaiting(turn.user.phone, null);
