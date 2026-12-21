@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { Types } from 'mongoose';
-import { templateParam } from '../../src/channels/whatsapp/whatsapp.adapter';
+import { templateButtons, templateParam } from '../../src/channels/whatsapp/whatsapp.adapter';
 import { safeUrl } from '../../src/common/logger';
 import { hasCompany } from '../../src/core/tenancy';
 
@@ -32,4 +32,16 @@ describe('company guard: does a filter name a company?', () => {
   test('inside $or does not count (another branch could match any company)', () =>
     assert.equal(hasCompany({ $or: [{ companyId: id }, { phone: '91' }] }), false));
   test('an empty filter', () => assert.equal(hasCompany({}), false));
+});
+
+describe('WhatsApp template buttons', () => {
+  test('authentication template sends the code to its Copy code button', () =>
+    assert.deepEqual(templateButtons({ copyCode: '275018' }), [
+      { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: '275018' }] },
+    ]));
+  test('quick replies keep their payloads', () =>
+    assert.deepEqual(templateButtons({ buttons: [{ id: 'mat_ok', title: 'OK' }] }), [
+      { type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: 'mat_ok' }] },
+    ]));
+  test('no buttons', () => assert.deepEqual(templateButtons({}), []));
 });

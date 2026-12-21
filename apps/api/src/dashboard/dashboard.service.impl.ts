@@ -78,7 +78,7 @@ export class DashboardServiceImpl implements DashboardService {
     await this.messaging.sendProactive(
       phone,
       { kind: 'text', text },
-      { kind: 'template', name: 'octo_login_otp', language: 'en', params: [code], preview: text },
+      { kind: 'template', name: 'octo_login_otp', language: 'en', params: [code], copyCode: code, preview: text },
     );
     return { sent: true };
   }

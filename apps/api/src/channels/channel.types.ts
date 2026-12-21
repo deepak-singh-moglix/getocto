@@ -59,6 +59,8 @@ export type OutboundMessage =
       headerMediaId?: string;
       headerType?: 'image' | 'document';
       headerFilename?: string;
+      /** Authentication template: the one-time code for its Copy code button. */
+      copyCode?: string;
     };
 
 export interface SendContext {

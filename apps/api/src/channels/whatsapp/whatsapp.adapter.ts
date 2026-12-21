@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { GROUP_PREFIX, GroupService, isGroupKey } from '../../core/group.service';
 import { MediaService } from '../../core/media.service';
 import { ChannelAdapter, InboundMessage, OutboundMessage, SendContext } from '../channel.types';
+type TemplateMessage = Extract<OutboundMessage, { kind: 'template' }>;
 import { config } from '../../config';
 
 /** Group lifecycle webhook (`group_lifecycle_update`): the result of a create-group call. */
@@ -137,9 +138,7 @@ export class WhatsAppAdapter implements ChannelAdapter {
           });
         }
         if (msg.params.length) components.push({ type: 'body', parameters: msg.params.map((p) => ({ type: 'text', text: templateParam(p) })) });
-        msg.buttons?.forEach((b, i) =>
-          components.push({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: b.id }] }),
-        );
+        components.push(...templateButtons(msg));
         payload = { ...base, type: 'template', template: { name: msg.name, language: { code: msg.language }, components } };
         break;
       }
@@ -265,6 +264,12 @@ export class WhatsAppAdapter implements ChannelAdapter {
     }
     return out;
   }
+}
+
+/** Button components of a template send: the Copy code button of an authentication template, or quick replies. */
+export function templateButtons(msg: Pick<TemplateMessage, 'buttons' | 'copyCode'>): any[] {
+  if (msg.copyCode) return [{ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: msg.copyCode }] }];
+  return (msg.buttons ?? []).map((b, i) => ({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: b.id }] }));
 }
 
 /** Meta rejects template params with newlines, tabs or 4+ spaces in a row. */
