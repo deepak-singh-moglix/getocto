@@ -2,7 +2,8 @@ import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { CallsQuery, LlmUsageService, UsageQuery } from '../ai/llm-usage.service';
 import { AdminGuard } from '../auth/auth.guards';
 import { PlatformService } from './platform.service';
-import type { AiCallDetail, AiCallPage, AiUsageSummary, Customer, CustomerRow, PlatformStats } from '@octo/shared';
+import type { AiCallDetail, AiCallPage, AiUsageSummary, Customer, CustomerRow, MessageTraceDto, PlatformStats } from '@octo/shared';
+import { TraceService } from '../core/trace.service';
 import { Wire } from '../common/wire';
 
 /** OCTO team portal: business overview and customers (admin login). */
@@ -12,6 +13,7 @@ export class PlatformController {
   constructor(
     private readonly platform: PlatformService,
     private readonly llm: LlmUsageService,
+    private readonly trace: TraceService,
   ) {}
 
   @Get('platform/stats')
@@ -43,5 +45,17 @@ export class PlatformController {
   @Get('ai-calls/:id')
   async aiCall(@Param('id') id: string): Promise<Wire<AiCallDetail>> {
     return this.llm.detail(id);
+  }
+
+  /** Step-by-step traces of inbound messages, newest first (`conv`: one chat). */
+  @Get('traces')
+  async traces(@Query('conv') conv?: string, @Query('limit') limit?: string): Promise<Wire<MessageTraceDto>[]> {
+    return this.trace.latest({ conv, limit: Number(limit) || undefined });
+  }
+
+  /** The trace of one inbound message, by its message log id. */
+  @Get('traces/message/:id')
+  async traceOf(@Param('id') id: string): Promise<Wire<MessageTraceDto> | null> {
+    return this.trace.ofMessage(id);
   }
 }

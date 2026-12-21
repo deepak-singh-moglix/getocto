@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { adminCtx, Auth } from './auth';
 import { ChatMessage, DevInfo, LiveEvent, Person } from './models';
-import type { DevDirectory } from '@octo/shared';
+import type { DevDirectory, MessageTraceDto } from '@octo/shared';
 
 const ACTIVE_KEY = 'octo.admin.activePhone';
 
@@ -152,6 +152,11 @@ export class Store {
 
   private post<T>(url: string, body: any = {}) {
     return firstValueFrom(this.http.post<T>(url, body, adminCtx()));
+  }
+
+  /** What happened to one inbound message, step by step (null when it has no trace yet). */
+  trace(messageLogId: string) {
+    return this.get<MessageTraceDto | null>(`/api/admin/traces/message/${messageLogId}`);
   }
 
   async loadInfo() {

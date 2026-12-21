@@ -280,3 +280,78 @@
   margin: 0 auto 8px;
   opacity: 0.9;
 }
+
+/* Message trace panel (admin monitor). */
+.trace-sheet {
+  width: min(560px, 100%);
+  max-height: 85%;
+}
+.trace-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  padding: 10px 16px 0;
+  font-size: 13px;
+  color: var(--muted, #64748b);
+}
+.trace-sum .pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(20, 184, 166, 0.15);
+  color: #0f766e;
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+.trace-sum .pill.bad {
+  background: rgba(239, 68, 68, 0.15);
+  color: #b91c1c;
+}
+.trace-text {
+  margin: 8px 16px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.steps {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0 16px;
+}
+.steps li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13px;
+}
+.steps li.bad b,
+.trace-note.bad {
+  color: #dc2626;
+}
+.steps .at {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--muted, #64748b);
+  text-align: right;
+}
+.steps .what {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.steps em {
+  font-style: normal;
+  font-size: 11px;
+  color: #0d9488;
+}
+.steps small {
+  color: var(--muted, #64748b);
+  overflow-wrap: anywhere;
+}
+.trace-note {
+  padding: 12px 16px;
+  font-size: 13px;
+  color: var(--muted, #64748b);
+}

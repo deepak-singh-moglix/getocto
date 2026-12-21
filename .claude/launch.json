@@ -21,6 +21,15 @@
         "PORT=3100 MONGO_URI=mongodb://127.0.0.1:27017/octo_sitetest SCHEDULER_ENABLED=false DEFAULT_CHANNEL=web WA_PHONE_NUMBER_ID= WA_ACCESS_TOKEN= node apps/api/dist/main.js"
       ],
       "port": 3100
+    },
+    {
+      "name": "octo-local-gemini",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "PORT=3100 MONGO_URI=mongodb://127.0.0.1:27017/octo_sitetest SCHEDULER_ENABLED=false DEFAULT_CHANNEL=web WA_PHONE_NUMBER_ID= WA_ACCESS_TOKEN= LLM_API_KEY= node apps/api/dist/main.js"
+      ],
+      "port": 3100
     }
   ]
 }

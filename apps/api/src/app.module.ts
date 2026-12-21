@@ -33,6 +33,8 @@ import { MediaService } from './core/media.service';
 import { MediaServiceImpl } from './core/media.service.impl';
 import { MessagingService } from './core/messaging.service';
 import { MessagingServiceImpl } from './core/messaging.service.impl';
+import { TraceService } from './core/trace.service';
+import { TraceServiceImpl } from './core/trace.service.impl';
 import { DevController } from './dev/dev.controller';
 import { DevService } from './dev/dev.service';
 import { DevServiceImpl } from './dev/dev.service.impl';
@@ -151,6 +153,7 @@ const FLOW_HANDLER_CLASSES = [
     EventsService,
     { provide: MediaService, useClass: MediaServiceImpl },
     { provide: MessagingService, useClass: MessagingServiceImpl },
+    { provide: TraceService, useClass: TraceServiceImpl },
     { provide: DirectoryService, useClass: DirectoryServiceImpl },
     { provide: GroupService, useClass: GroupServiceImpl },
     { provide: LedgerService, useClass: LedgerServiceImpl },

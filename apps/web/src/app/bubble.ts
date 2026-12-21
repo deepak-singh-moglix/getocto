@@ -74,22 +74,26 @@ import { timeLabel, WaFormatPipe } from './wa-format';
         </div>
       }
     </div>
-    @if (brain() && m.direction === 'in' && m.meta?.interpretation; as i) {
+    @if (brain() && m.direction === 'in') {
       <div class="brain" [class.theirs]="theirs()">
-        🧠 {{ i.intent }}
-        @if (i.imageKind) {
-          · {{ i.imageKind }}
+        @if (m.meta?.interpretation; as i) {
+          🧠 {{ i.intent }}
+          @if (i.imageKind) {
+            · {{ i.imageKind }}
+          }
+          · {{ i.engine }} · conf {{ i.confidence }}
+          @if (i.expense) {
+            · {{ i.expense.items.length }} item(s) = {{ i.expense.total }}
+          }
+          @if (i.upi) {
+            · ₹{{ i.upi.amount }} → {{ i.upi.payeeName }} {{ i.upi.utr }}
+          }
+          @if (i.material) {
+            · {{ i.material.dealerName }}
+          }
+          ·
         }
-        · {{ i.engine }} · conf {{ i.confidence }}
-        @if (i.expense) {
-          · {{ i.expense.items.length }} item(s) = {{ i.expense.total }}
-        }
-        @if (i.upi) {
-          · ₹{{ i.upi.amount }} → {{ i.upi.payeeName }} {{ i.upi.utr }}
-        }
-        @if (i.material) {
-          · {{ i.material.dealerName }}
-        }
+        <button class="trace" (click)="trace.emit(m)" title="Every step from arrival to the last reply">⏱ trace</button>
       </div>
     }
   `,
@@ -261,6 +265,15 @@ import { timeLabel, WaFormatPipe } from './wa-format';
       max-width: 72%;
       font-family: ui-monospace, monospace;
     }
+    .brain .trace {
+      border: 0;
+      background: none;
+      padding: 0;
+      font: inherit;
+      color: #0d9488;
+      cursor: pointer;
+      text-decoration: underline;
+    }
   `,
 })
 export class Bubble {
@@ -282,6 +295,8 @@ export class Bubble {
   readonly token = input('');
   readonly tap = output<Button>();
   readonly openList = output<ChatMessage>();
+  /** Admin monitor: show this message's step-by-step trace. */
+  readonly trace = output<ChatMessage>();
   readonly time = timeLabel;
 
   readonly mediaUrl = computed(() => {

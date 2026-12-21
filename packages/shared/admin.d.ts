@@ -201,3 +201,32 @@ export interface AiCallPage {
   total: number;
   items: AiCallRow[];
 }
+
+/** One step of a message trace: `at` is ms since the message reached OCTO, `ms` the step's own time. */
+export interface TraceStep {
+  at: number;
+  name: string;
+  detail?: string | null;
+  ms?: number | null;
+  ok: boolean;
+}
+
+/** GET /admin/traces and /admin/traces/message/:id — what happened to one inbound message. */
+export interface MessageTraceDto {
+  _id: string;
+  messageLogId?: string | null;
+  conv: string;
+  phone: string;
+  channel: string;
+  kind: string;
+  text?: string | null;
+  who: { companyId?: string | null; userId?: string | null; role?: string | null; name?: string | null };
+  sentAt?: string | null;
+  receivedAt: string;
+  totalMs: number;
+  status: 'ok' | 'error' | 'skipped';
+  error?: string | null;
+  replies: number;
+  steps: TraceStep[];
+  createdAt: string;
+}

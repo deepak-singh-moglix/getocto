@@ -55,6 +55,7 @@
         [sender]="p.role === 'GROUP' ? (m.direction === 'out' ? 'OCTO' : (m.meta?.senderName ?? '+' + m.meta?.from)) : null"
         (tap)="readonly()"
         (openList)="sheet.set($event)"
+        (trace)="openTrace($event)"
       />
     }
     @if (store.typing()[p.phone]) {
@@ -74,6 +75,52 @@
     }
   </footer>
 
+  @if (traceView(); as tv) {
+    <div class="backdrop" (click)="traceView.set(null)">
+      <div class="sheet trace-sheet" role="dialog" aria-label="Message trace" (click)="$event.stopPropagation()">
+        <div class="sheet-head">
+          <button aria-label="Close" (click)="traceView.set(null)">✕</button>
+          <b>⏱ Message trace</b>
+        </div>
+        @if (tv.loading) {
+          <p class="trace-note">Loading…</p>
+        } @else if (tv.trace; as t) {
+          <div class="trace-sum">
+            <span class="pill" [class.bad]="t.status === 'error'">{{ t.status }}</span>
+            <span>{{ dur(t.totalMs) }} total</span>
+            <span>{{ t.replies }} sent</span>
+            @if (t.who.name) {
+              <span>{{ t.who.role }} · {{ t.who.name }}</span>
+            }
+          </div>
+          @if (t.text) {
+            <p class="trace-text">“{{ t.text }}”</p>
+          }
+          <ol class="steps">
+            @for (s of t.steps; track $index) {
+              <li [class.bad]="!s.ok">
+                <span class="at">{{ s.at < 0 ? '−' : '+' }}{{ dur(s.at < 0 ? -s.at : s.at) }}</span>
+                <span class="what">
+                  <b>{{ $index + 1 }}. {{ s.name }}</b>
+                  @if (s.ms != null) {
+                    <em>{{ dur(s.ms) }}</em>
+                  }
+                  @if (s.detail) {
+                    <small>{{ s.detail }}</small>
+                  }
+                </span>
+              </li>
+            }
+          </ol>
+          @if (t.error) {
+            <p class="trace-note bad">Error: {{ t.error }}</p>
+          }
+        } @else {
+          <p class="trace-note">No trace for this message. Traces are kept for 30 days and start with messages received after this feature went live.</p>
+        }
+      </div>
+    </div>
+  }
   @if (hint()) {
     <div class="toast">{{ hint() }}</div>
   }

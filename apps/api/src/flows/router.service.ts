@@ -1,7 +1,7 @@
 import { InboundMessage, OutboundMessage } from '../channels/channel.types';
 import { MessageLog } from '../schemas';
 
-type Extras = { transcriptHint?: string };
+type Extras = { transcriptHint?: string; receivedAt?: Date };
 
 /**
  * The single entry point for every inbound message from every channel.

@@ -37,10 +37,11 @@ export class WhatsAppWebhookServiceImpl implements WhatsAppWebhookService {
       this.log.warn('WhatsApp webhook hit but WA_PHONE_NUMBER_ID / WA_ACCESS_TOKEN not set');
       return { ok: true };
     }
+    const receivedAt = new Date();
     setImmediate(async () => {
       try {
         for (const ev of this.adapter.parseGroupEvents(body)) await this.onGroupEvent(ev);
-        for (const msg of await this.adapter.parseWebhook(body)) await this.router.accept(msg);
+        for (const msg of await this.adapter.parseWebhook(body)) await this.router.accept(msg, { receivedAt });
       } catch (e) {
         this.log.error(`webhook: ${e.stack ?? e}`);
       }

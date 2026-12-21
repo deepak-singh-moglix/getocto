@@ -1,4 +1,8 @@
+import { InboundMessage } from '../channels/channel.types';
 import { Intent, Interpretation } from '../common/types';
+import type { Actor } from '../core/directory.service';
+import { TracePatch, TraceStart } from '../core/trace.service';
+import { MessageLog } from '../schemas';
 
 /** In a group, these are acted on even without "@octo": they are the site's bookkeeping. */
 export const GROUP_ENTRY_INTENTS: Intent[] = [
@@ -54,4 +58,59 @@ export function unsupportedReply(kind: string): string {
   if (kind === 'video') return '🎥 Video abhi save nahi hota. Kaam dikhana hai to 2-3 photo bhejein.';
   if (kind === 'sticker') return '🙂';
   return '📷 Ye message WhatsApp se poora nahi aaya (album ya forward ho sakta hai). Photos ek-ek karke bhejein, ya caption ke saath.';
+}
+
+/** What an inbound log stores besides its text: the tap, the contact cards or the pin. */
+export function inboundPayload(msg: InboundMessage) {
+  if (msg.interactive) return { interactive: msg.interactive };
+  if (msg.contacts) return { contacts: msg.contacts };
+  if (msg.location) return { location: msg.location };
+  return null;
+}
+
+const CHAT_MEDIA: Record<string, string> = { image: '[photo]', audio: '[voice note]', document: '[PDF document]', location: '[location]' };
+
+/** One line of recent chat for the model: "User: [photo] ye bill hai", "OCTO: …". */
+export function chatLine(r: Pick<MessageLog, 'direction' | 'type' | 'text'>): string {
+  const who = r.direction === 'in' ? 'User' : 'OCTO';
+  const text = (r.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
+  return `${who}: ${[CHAT_MEDIA[r.type] ?? '', text].filter(Boolean).join(' ') || '[message]'}`;
+}
+
+/** The start of a message's trace: what arrived, from whom, and (WhatsApp) when it was sent. */
+export function traceStart(msg: InboundMessage, receivedAt?: Date): TraceStart {
+  const tap = msg.interactive ? `[tap] ${msg.interactive.title} (${msg.interactive.id})` : null;
+  return {
+    phone: msg.from,
+    channel: msg.channel,
+    kind: msg.interactive ? 'interactive' : msg.type,
+    text: tap ?? msg.text ?? (msg.location ? '[location]' : msg.contacts ? '[contact card]' : null),
+    sentAt: msg.channel === 'whatsapp' ? msg.timestamp : null,
+    receivedAt,
+  };
+}
+
+const ROLE_NAME: Record<string, string> = { OWNER: 'Owner', SUPERVISOR: 'Supervisor' };
+
+/** Who is speaking, for the trace: the patch to store and a readable line. */
+export function traceWho(actor: Actor): { patch: TracePatch['who']; label: string } {
+  switch (actor.kind) {
+    case 'user':
+      return {
+        patch: { companyId: actor.company._id, userId: actor.user._id, role: actor.user.role, name: actor.user.name },
+        label: `${ROLE_NAME[actor.user.role] ?? actor.user.role} ${actor.user.name} · ${actor.company.name}`,
+      };
+    case 'dealer':
+      return {
+        patch: { companyId: actor.dealers[0]?.companyId, role: 'DEALER', name: actor.dealers[0]?.name },
+        label: `Dealer ${actor.dealers.map((d) => d.name).join(', ')}`,
+      };
+    case 'trade':
+      return {
+        patch: { companyId: actor.company._id, role: 'TRADE', name: actor.trade.name },
+        label: `Subcontractor ${actor.trade.name} · ${actor.company.name}`,
+      };
+    default:
+      return { patch: { role: 'UNKNOWN' }, label: 'Unknown number → onboarding' };
+  }
 }

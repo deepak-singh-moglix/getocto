@@ -4,6 +4,8 @@ import { EventsService } from './events.service';
 import { config } from '../config';
 import { ConversationStateRepository, MessageLogRepository } from '../repositories';
 import { MessagingService, TemplateSpec } from './messaging.service';
+import { TraceService } from './trace.service';
+import { clip } from '../common/util';
 
 const WINDOW_MS = 24 * 3600 * 1000;
 
@@ -20,6 +22,7 @@ export class MessagingServiceImpl implements MessagingService {
     private readonly logs: MessageLogRepository,
     private readonly states: ConversationStateRepository,
     private readonly events: EventsService,
+    private readonly trace: TraceService,
   ) {}
 
   register(adapter: ChannelAdapter) {
@@ -51,6 +54,7 @@ export class MessagingServiceImpl implements MessagingService {
       meta: meta ?? null,
     });
     const adapter = this.adapters.get(channel) ?? this.adapters.get('web');
+    const started = Date.now();
     try {
       const res = await adapter!.send(phone, msg, { logId: doc._id.toHexString() });
       doc.status = 'sent';
@@ -61,6 +65,11 @@ export class MessagingServiceImpl implements MessagingService {
       doc.meta = { ...(doc.meta ?? {}), error: e.message };
     }
     await doc.save();
+    this.trace.step(
+      `Sent ${msg.kind === 'template' ? `template ${msg.name}` : msg.kind} via ${channel}${doc.status === 'failed' ? ' (FAILED)' : ''}`,
+      [clip(this.previewText(msg)), doc.status === 'failed' ? doc.meta?.error : null].filter(Boolean).join(' · ') || null,
+      { ms: Date.now() - started, ok: doc.status !== 'failed', reply: true, to: phone },
+    );
     this.events.emit({ type: 'message', message: doc.toObject() });
     return doc;
   }

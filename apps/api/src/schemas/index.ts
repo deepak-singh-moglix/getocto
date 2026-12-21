@@ -12,6 +12,7 @@ import { RaBillSchema } from './ra-bill';
 import { LeadSchema } from './leads';
 import { LlmCallSchema, LlmPromptSchema } from './ai-audit';
 import { StockEntrySchema, StockRegisterSchema } from './stock';
+import { MessageTraceSchema } from './trace';
 
 /*
  * Every MongoDB collection, one file per area. Import from '../schemas' (this file), not the
@@ -30,6 +31,7 @@ export * from './ra-bill';
 export * from './leads';
 export * from './ai-audit';
 export * from './stock';
+export * from './trace';
 
 export const MODELS = [
   { name: 'Lead', schema: LeadSchema },
@@ -60,10 +62,11 @@ export const MODELS = [
   { name: 'StockRegister', schema: StockRegisterSchema },
   { name: 'LlmCall', schema: LlmCallSchema },
   { name: 'LlmPrompt', schema: LlmPromptSchema },
+  { name: 'MessageTrace', schema: MessageTraceSchema },
 ];
 
 /** Platform-wide collections, read by the OCTO admin across customers: not company-scoped. */
-const PLATFORM_MODELS = new Set(['Lead', 'LlmCall']);
+const PLATFORM_MODELS = new Set(['Lead', 'LlmCall', 'MessageTrace']);
 for (const m of MODELS) {
   const schema = m.schema as unknown as Schema;
   if (!PLATFORM_MODELS.has(m.name) && schema.path('companyId')) schema.plugin(companyScoped, { model: m.name });

@@ -214,3 +214,10 @@ export function mentionsName(text: string | null | undefined, name: string | nul
 export function escapeRe(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+/** Shortens text to one line of at most `n` characters. */
+export function clip(text: string | null | undefined, n = 120): string | null {
+  if (!text) return null;
+  const t = text.replace(/\s+/g, ' ').trim();
+  return t.length > n ? `${t.slice(0, n - 1)}…` : t;
+}

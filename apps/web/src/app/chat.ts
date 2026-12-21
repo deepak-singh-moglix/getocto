@@ -1,5 +1,6 @@
 import { Component, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { Bubble } from './bubble';
+import type { MessageTraceDto } from '@octo/shared';
 import { ChatMessage, Person, ROLE_LABEL } from './models';
 import { Store } from './store';
 import { initials } from './wa-format';
@@ -31,6 +32,24 @@ export class Chat {
   }
 
   readonly hint = signal('');
+  /** The trace panel: loading, the trace, or "none yet" for messages from before tracing. */
+  readonly traceView = signal<{ msg: ChatMessage; trace?: MessageTraceDto | null; loading: boolean } | null>(null);
+
+  async openTrace(msg: ChatMessage) {
+    this.traceView.set({ msg, loading: true });
+    try {
+      const trace = await this.store.trace(msg._id);
+      if (this.traceView()?.msg === msg) this.traceView.set({ msg, trace, loading: false });
+    } catch {
+      this.traceView.set({ msg, trace: null, loading: false });
+    }
+  }
+
+  /** 840 → "840 ms", 2300 → "2.3 s". */
+  dur(ms: number | null | undefined) {
+    if (ms == null) return '';
+    return Math.abs(ms) < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+  }
 
   memberNames(p: Person) {
     const names = (p.members ?? []).map((m) => m.name.split(' ')[0]);

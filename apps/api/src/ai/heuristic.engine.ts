@@ -91,6 +91,9 @@ function spendQuestion(q: string, raw: string): Partial<Interpretation> | null {
   return wide ? { intent: 'PAYEE_TOTAL', query: { name: null, period } } : { intent: 'REPORT' };
 }
 
+/** "menu", "hi", "help": always the menu, whatever the chat before it was about. */
+export const GREETING_RE = /^\s*(help|madad|menu|\?|hi|hello|hey|namaste|namaskar|start)\s*!?\s*$/i;
+
 /** Exact-ish one-word commands. */
 const commandStage: Stage = ({ t }) => {
   if (/^\s*(undo|cancel last|delete last|galat entry|last entry hatao|hatao)\s*$/.test(t)) return { intent: 'UNDO' };
@@ -98,7 +101,7 @@ const commandStage: Stage = ({ t }) => {
   if (/^\s*(balance|bal|kitna bacha|bacha|cash balance|imprest)\s*\??\s*$/.test(t)) return { intent: 'BALANCE' };
   if (/^\s*(sites?|meri sites|site list)\s*$/.test(t)) return { intent: 'LIST_SITES' };
   if (/^\s*(pending|untagged|tag|pending tag)\s*$/.test(t)) return { intent: 'PENDING_TAGS' };
-  if (/^\s*(help|madad|menu|\?|hi|hello|hey|namaste|namaskar|start)\s*!?\s*$/.test(t)) return { intent: 'HELP' };
+  if (GREETING_RE.test(t)) return { intent: 'HELP' };
   return null;
 };
 

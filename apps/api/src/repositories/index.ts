@@ -29,6 +29,7 @@ import { LlmCallRepository } from './llm-call.repository';
 import { LlmPromptRepository } from './llm-prompt.repository';
 import { StockEntryRepository } from './stock-entry.repository';
 import { StockRegisterRepository } from './stock-register.repository';
+import { MessageTraceRepository } from './message-trace.repository';
 
 import { DatabaseRepository } from './database.repository';
 
@@ -69,6 +70,7 @@ export {
   LlmPromptRepository,
   StockEntryRepository,
   StockRegisterRepository,
+  MessageTraceRepository,
 };
 
 export const REPOSITORIES = [
@@ -101,4 +103,5 @@ export const REPOSITORIES = [
   LlmPromptRepository,
   StockEntryRepository,
   StockRegisterRepository,
+  MessageTraceRepository,
 ];

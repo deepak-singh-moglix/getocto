@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { AiService } from '../ai/ai.service';
+import { InboundMessage } from '../channels/channel.types';
 import { Interpretation } from '../common/types';
-import { itemsText, istTime, looksLikeName, normName, normalizePhone, OPTIONAL_PROMPT_MINUTES, titleCase } from '../common/util';
+import { istDateKey, itemsText, istTime, looksLikeName, normName, normalizePhone, OPTIONAL_PROMPT_MINUTES, titleCase } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
-import { Dealer, MaterialReceipt } from '../schemas';
+import { Awaiting, Dealer, Media, MaterialReceipt } from '../schemas';
 import { GuardService } from './guard.service';
 import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
@@ -32,6 +34,7 @@ export class MaterialFlow implements FlowHandler {
     private readonly media: MediaService,
     private readonly guard: GuardService,
     private readonly indentRepo: IndentRepository,
+    private readonly ai: AiService,
   ) {}
 
   routes(): FlowRoutes {
@@ -223,6 +226,35 @@ export class MaterialFlow implements FlowHandler {
     if (!r || !r.dealerId) return null;
     const dealer = await this.dealerRepo.withPhone(r.companyId, r.dealerId, phone);
     return dealer ? { r, dealer } : null;
+  }
+
+  /**
+   * A dealer's own message: Confirm / Dispute taps, and the note after a dispute (typed or a
+   * voice note). Returns false when it is none of these, for the router's general dealer reply.
+   */
+  async onDealerMessage(dealers: Dealer[], msg: InboundMessage, media: Media | null, awaiting: Awaiting | null | undefined, transcriptHint?: string) {
+    const phone = msg.from;
+    const iid = msg.interactive?.id;
+    if (iid?.startsWith('mat_ok:')) return this.dealerConfirm(phone, iid.split(':')[1]).then(() => true);
+    if (iid?.startsWith('mat_dispute:')) return this.dealerDispute(phone, iid.split(':')[1]).then(() => true);
+    if (awaiting?.type !== 'DISPUTE_NOTE') return false;
+    let note = msg.text?.trim();
+    if (!note && media?.mimeType.startsWith('audio/')) {
+      const i = await this.ai.interpret(
+        { audio: { buffer: await this.media.read(media), mimeType: media.mimeType }, transcriptHint },
+        {
+          role: 'DEALER',
+          sites: [],
+          engineers: [],
+          dealers: [],
+          today: istDateKey(),
+          audit: { companyId: dealers[0]?.companyId, phone, channel: msg.channel, mediaId: media._id, purpose: 'dealer_note' },
+        },
+      );
+      note = i.transcript ?? transcriptHint ?? '(voice note)';
+    }
+    await this.dealerNote(phone, awaiting.data.receiptId, note || '(photo)');
+    return true;
   }
 
   async dealerConfirm(phone: string, receiptId: string) {

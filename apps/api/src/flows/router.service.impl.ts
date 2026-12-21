@@ -19,13 +19,25 @@ import { LabourFlow } from './labour.flow';
 import { TradeFlow } from './trade.flow';
 import { MaterialFlow } from './material.flow';
 import { PendingIntent, Turn } from './turn';
-import { GROUP_ENTRY_INTENTS, headsOf, MENTION_RE, PHOTO_ENTRY_INTENTS, PRIVATE_INTENTS, unsupportedReply } from './router.helpers';
+import {
+  chatLine,
+  GROUP_ENTRY_INTENTS,
+  headsOf,
+  inboundPayload,
+  MENTION_RE,
+  PHOTO_ENTRY_INTENTS,
+  PRIVATE_INTENTS,
+  traceStart,
+  traceWho,
+  unsupportedReply,
+} from './router.helpers';
+import { TraceService } from '../core/trace.service';
 import { menuMessage } from './menu';
 import { isTapIntent } from './tap';
 import { MessageLogRepository, SiteRepository } from '../repositories';
 import { RouterService } from './router.service';
 
-type Extras = { transcriptHint?: string };
+type Extras = { transcriptHint?: string; receivedAt?: Date };
 
 /**
  * The single entry point for every inbound message from every channel.
@@ -51,6 +63,7 @@ export class RouterServiceImpl implements RouterService {
     private readonly messaging: MessagingService,
     private readonly events: EventsService,
     private readonly ai: AiService,
+    private readonly trace: TraceService,
     private readonly groups: GroupService,
     private readonly registry: FlowRegistry,
     // Not routed by intent: onboarding (unknown numbers), dealer and subcontractor chats,
@@ -68,9 +81,19 @@ export class RouterServiceImpl implements RouterService {
    * Accepts a message: dedupes, stores media, logs it, and queues processing.
    * Returns the inbound log (or null for a duplicate delivery).
    */
-  async accept(msg: InboundMessage, extras: Extras = {}) {
-    const existing = await this.logs.inbound(msg.channel, msg.externalId);
-    if (existing) return null;
+  accept(msg: InboundMessage, extras: Extras = {}) {
+    return this.trace.begin(traceStart(msg, extras.receivedAt), async () => {
+      const log = await this.admit(msg, extras);
+      if (!log) await this.trace.end('skipped');
+      return log;
+    });
+  }
+
+  private async admit(msg: InboundMessage, extras: Extras) {
+    if (await this.logs.inbound(msg.channel, msg.externalId)) {
+      this.trace.step('Already received (Meta sent it again)');
+      return null;
+    }
 
     let group: Group | null = null;
     if (msg.group) {
@@ -81,17 +104,27 @@ export class RouterServiceImpl implements RouterService {
           : null;
       if (!group) {
         this.log.warn(`message for unknown group ${JSON.stringify(msg.group)} dropped`);
+        this.trace.step('Unknown group', JSON.stringify(msg.group), { ok: false });
         return null;
       }
     }
     const conv = group ? groupKey(group) : msg.from;
 
-    const actor = await this.dir.resolve(msg.from);
+    const actor = await this.trace.timed(
+      'Sender looked up',
+      () => this.dir.resolve(msg.from),
+      (a) => traceWho(a).label,
+    );
+    this.trace.set({ conv, who: traceWho(actor).patch });
     const companyId =
       group?.companyId ??
       (actor.kind === 'user' ? actor.company._id : actor.kind === 'dealer' ? actor.dealers[0].companyId : actor.kind === 'trade' ? actor.company._id : null);
     const media = msg.media
-      ? await this.media.save({ buffer: msg.media.buffer, mimeType: msg.media.mimeType, filename: msg.media.filename, phone: msg.from, companyId })
+      ? await this.trace.timed(
+          'Media saved',
+          () => this.media.save({ buffer: msg.media!.buffer, mimeType: msg.media!.mimeType, filename: msg.media!.filename, phone: msg.from, companyId }),
+          (m) => `${m.mimeType} · ${Math.round(msg.media!.buffer.length / 1024)} KB`,
+        )
       : null;
 
     let log;
@@ -104,13 +137,7 @@ export class RouterServiceImpl implements RouterService {
         type: msg.interactive ? 'interactive' : msg.type,
         text: msg.interactive ? msg.interactive.title : (msg.text ?? null),
         mediaId: media?._id ?? null,
-        payload: msg.interactive
-          ? { interactive: msg.interactive }
-          : msg.contacts
-            ? { contacts: msg.contacts }
-            : msg.location
-              ? { location: msg.location }
-              : null,
+        payload: inboundPayload(msg),
         status: 'received',
         meta: {
           profileName: msg.profileName,
@@ -129,6 +156,8 @@ export class RouterServiceImpl implements RouterService {
       throw e;
     }
     await this.dir.setState(conv, { lastInboundAt: msg.timestamp ?? new Date(), channel: msg.channel });
+    this.trace.set({ messageLogId: log._id });
+    this.trace.step('Logged, 24h window open', this.queues.has(msg.from) ? 'waiting for the previous message of this chat' : null);
     this.events.emit({ type: 'message', message: log.toObject() });
 
     const prev = this.queues.get(msg.from) ?? Promise.resolve();
@@ -143,6 +172,7 @@ export class RouterServiceImpl implements RouterService {
   private async process(msg: InboundMessage, log: MessageLog, media: Media | null, extras: Extras, group: Group | null) {
     const conv = group ? groupKey(group) : msg.from;
     this.events.emit({ type: 'typing', phone: conv, on: true });
+    this.trace.step('Processing started');
     try {
       await this.logs.update(log._id, { status: 'read' });
       this.events.emit({ type: 'message', message: { ...log, status: 'read' } });
@@ -150,10 +180,12 @@ export class RouterServiceImpl implements RouterService {
       else await this.dispatch(msg, log, media, extras);
     } catch (e) {
       this.log.error(e.stack ?? e);
+      this.trace.fail(e);
       await this.messaging.send(conv, { kind: 'text', text: '⚠️ Kuch gadbad ho gayi, dobara bhejein. (Error logged)' });
     } finally {
       this.events.emit({ type: 'typing', phone: conv, on: false });
       this.events.emit({ type: 'data-changed' });
+      await this.trace.end();
     }
   }
 
@@ -269,22 +301,7 @@ export class RouterServiceImpl implements RouterService {
 
     /* ── Dealer: only delivery confirmations ── */
     if (actor.kind === 'dealer') {
-      if (iid?.startsWith('mat_ok:')) return this.material.dealerConfirm(phone, iid.split(':')[1]);
-      if (iid?.startsWith('mat_dispute:')) return this.material.dealerDispute(phone, iid.split(':')[1]);
-      if (awaiting?.type === 'DISPUTE_NOTE') {
-        let note = text;
-        if (!note && media?.mimeType.startsWith('audio/')) {
-          const i = await this.ai.interpret(
-            { audio: { buffer: await this.media.read(media), mimeType: media.mimeType }, transcriptHint: extras.transcriptHint },
-            {
-              ...this.dealerCtx(),
-              audit: { companyId: actor.dealers?.[0]?.companyId, phone, channel: msg.channel, mediaId: media._id, purpose: 'dealer_note' },
-            },
-          );
-          note = i.transcript ?? extras.transcriptHint ?? '(voice note)';
-        }
-        return this.material.dealerNote(phone, awaiting.data.receiptId, note || '(photo)');
-      }
+      if (await this.material.onDealerMessage(actor.dealers, msg, media, awaiting, extras.transcriptHint)) return;
       if (text && /\b(hisaab|hisab|khata|khaata|baaki|baki|balance|statement|ledger)\b/i.test(text)) return this.khata.dealerSelf(phone, actor.dealers);
       return this.messaging.send(phone, {
         kind: 'text',
@@ -357,10 +374,6 @@ export class RouterServiceImpl implements RouterService {
     return false;
   }
 
-  private dealerCtx() {
-    return { role: 'DEALER' as const, sites: [], engineers: [], dealers: [], today: istDateKey() };
-  }
-
   private async interpret(turn: Turn, media: Media | null, extras: Extras, awaitingHint?: string) {
     const engineers = (await this.dir.companySupervisors(turn.company._id)).map((u) => u.name);
     const dealers = (await this.dir.companyDealers(turn.company._id)).map((d) => d.name);
@@ -409,21 +422,7 @@ export class RouterServiceImpl implements RouterService {
     const conv = turn.group ? groupKey(turn.group) : turn.msg.from;
     const since = new Date(Date.now() - 30 * 60_000);
     const rows = await this.logs.recent(conv, since, turn.logId, 6);
-    return rows.reverse().map((r) => {
-      const who = r.direction === 'in' ? 'User' : 'OCTO';
-      const what =
-        r.type === 'image'
-          ? '[photo]'
-          : r.type === 'audio'
-            ? '[voice note]'
-            : r.type === 'document'
-              ? '[PDF document]'
-              : r.type === 'location'
-                ? '[location]'
-                : '';
-      const text = (r.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
-      return `${who}: ${[what, text].filter(Boolean).join(' ') || '[message]'}`;
-    });
+    return rows.reverse().map(chatLine);
   }
 
   /** Intent → flow. `forcedSiteId` is set when replaying a parked intent after a site pick. */

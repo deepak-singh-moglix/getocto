@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { TraceService } from '../core/trace.service';
 import { Intent, Interpretation } from '../common/types';
 import { Awaiting, AwaitingType } from '../schemas';
 import { Turn } from './turn';
@@ -48,7 +49,10 @@ export class FlowRegistry {
   private readonly buttons = new Map<string, { owner: string; run: ButtonRoute }>();
   private readonly replies = new Map<string, { owner: string; run: ReplyRoute }>();
 
-  constructor(@Inject(FLOW_HANDLERS) handlers: FlowHandler[]) {
+  constructor(
+    @Inject(FLOW_HANDLERS) handlers: FlowHandler[],
+    @Optional() private readonly trace?: TraceService,
+  ) {
     for (const h of handlers) this.add(h.constructor.name.replace(/Impl$/, ''), h.routes());
   }
 
@@ -63,15 +67,27 @@ export class FlowRegistry {
   }
 
   intent(intent: Intent): IntentRoute | undefined {
-    return this.intents.get(intent)?.run;
+    const r = this.intents.get(intent);
+    this.trace?.step(r ? `Flow ${r.owner}` : 'No flow for this intent', `intent ${intent}`, { ok: !!r });
+    return r?.run;
   }
 
   button(action: string): ButtonRoute | undefined {
-    return this.buttons.get(action)?.run;
+    const r = this.buttons.get(action);
+    this.trace?.step(r ? `Button → ${r.owner}` : 'Unknown button', action, { ok: !!r });
+    return r?.run;
   }
 
+  /** The handler of a pending question; the trace notes when the message turns out not to be its answer. */
   reply(type: string): ReplyRoute | undefined {
-    return this.replies.get(type)?.run;
+    const r = this.replies.get(type);
+    if (!r) return undefined;
+    this.trace?.step(`Pending question → ${r.owner}`, `awaiting ${type}`);
+    return async (turn, awaiting, ctx) => {
+      const answered = await r.run(turn, awaiting, ctx);
+      if (!answered) this.trace?.step('Not an answer to it', 'read as a new message');
+      return answered;
+    };
   }
 
   /** Who handles what, for tests and debugging. */
