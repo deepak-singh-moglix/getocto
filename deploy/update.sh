@@ -15,7 +15,7 @@ npm run build
 
 echo "== Check settings =="
 # Stops here (the running server stays up) if .env has a value OCTO would refuse.
-node apps/api/dist/config.js
+NODE_ENV=production node apps/api/dist/config.js
 
 echo "== Restart =="
 sudo systemctl restart octo
