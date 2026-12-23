@@ -46,12 +46,12 @@ export interface RotateOptions {
 }
 
 function rotating(dir: string, name: string, keep: string, level: string, opts: RotateOptions) {
-  return new DailyRotateFile({
+  const t = new DailyRotateFile({
     dirname: dir,
     filename: `${name}-%DATE%.log`,
     datePattern: opts.datePattern ?? 'YYYY-MM-DD',
     zippedArchive: true, // finished days are gzip-compressed
-    maxSize: '100m', // a very busy day splits into .1, .2 … instead of one huge file
+    // No size split: one file per day, so app.log keeps pointing at the file being written.
     maxFiles: keep,
     createSymlink: true,
     symlinkName: `${name}.log`, // always the current file: tail -f /var/log/getocto/access.log
@@ -59,6 +59,25 @@ function rotating(dir: string, name: string, keep: string, level: string, opts: 
     level,
     utc: false,
   });
+  watchFile(t, `${dir}/${name}.log`);
+  return t;
+}
+
+/**
+ * A file that cannot be written (disk full, permissions, the folder removed) must not go quiet:
+ * say why on the console (journalctl) and keep the app running. A new file starts with the next day.
+ */
+function watchFile(t: DailyRotateFile, path: string) {
+  let last = 0;
+  const report = (e: Error) => {
+    if (Date.now() - last < 60_000) return; // once a minute is enough
+    last = Date.now();
+    process.stderr.write(`${stamp()} [error] [-]: [Logger] cannot write ${path}: ${e?.message ?? e}\n`);
+  };
+  t.on('error', report);
+  // The file stream's own errors (ENOSPC, EACCES) are not passed on by the transport.
+  (t as unknown as { logStream?: NodeJS.EventEmitter }).logStream?.on('error', report);
+  t.on('new', (file: string) => process.stdout.write(`${stamp()} [info] [-]: [Logger] writing ${file}\n`));
 }
 
 /** Stamps the request id of the work in progress (HTTP request, chat message, job) on the entry. */
