@@ -3,15 +3,14 @@ import { elapsedMs } from './request-context';
 
 /**
  * Timing lines for service and flow methods, without touching each method:
- *   method: ExpenseFlow.capture: COMPLETED - args: (turn(Ramesh), {intent,amount}) - total_time: 23.41ms
+ *   method: LedgerService.creditImprest: COMPLETED - args: ({"amount":5000,…}) - result: "83acdf6a-…" - total_time: 23.41ms
  *   method: AiService.interpret: FAILED - args: (…) - total_time: 9001.2ms - error: timeout
+ * Arguments and results are logged as they are (JSON).
  * Only async methods are timed (sync helpers would only add noise). The wrapper keeps the
  * method's decorator metadata (@Cron and the like), so Nest still finds it.
  */
 
 const log = new Logger('Method');
-/** Methods whose arguments are credentials (passwords, OTP codes, signed links): never logged. */
-const SECRET_METHOD = /login|otp|password|secret|token|magic|verify|sign/i;
 const DONE = Symbol('octo.instrumented');
 
 type Ctor = { prototype: any; name: string };
@@ -33,13 +32,13 @@ export function instrument(cls: Ctor, opts: InstrumentOptions = {}, name = cls.n
     const orig = desc.value as (...a: unknown[]) => unknown;
     const wrapped = function (this: unknown, ...args: unknown[]) {
       const t0 = process.hrtime.bigint();
-      const shown = () => (SECRET_METHOD.test(key) ? '[redacted]' : args.map(brief).join(', '));
+      const shown = () => args.map(show).join(', ');
       if (opts.start) log.log(`method: ${name}.${key}: START - args: (${shown()})`);
       const out = orig.apply(this, args);
       if (!isPromise(out)) return out;
       return out.then(
         (r) => {
-          log.log(`method: ${name}.${key}: COMPLETED - args: (${shown()}) - total_time: ${elapsedMs(t0)}ms`);
+          log.log(`method: ${name}.${key}: COMPLETED - args: (${shown()}) - result: ${show(r)} - total_time: ${elapsedMs(t0)}ms`);
           return r;
         },
         (e) => {
@@ -76,30 +75,47 @@ function copyMetadata(from: object, to: object) {
   for (const k of R.getOwnMetadataKeys(from)) R.defineMetadata(k, R.getOwnMetadata(k, from), to);
 }
 
-/** Phone numbers keep only their last 4 digits in logs. */
-export const maskPhones = (s: string) => s.replace(/\+?\d{10,13}/g, (m) => `…${m.slice(-4)}`);
+/** One argument or result, in full, as JSON (ids and dates readable; binary data shows only its size). */
+export function show(v: unknown): string {
+  return json(v);
+}
 
-/** A short, safe picture of one argument: no message text, no phone numbers, no buffers. */
-export function brief(v: unknown): string {
-  if (v === null || v === undefined) return String(v);
-  if (typeof v === 'string') {
-    if (/^eyJ[\w-]+\./.test(v)) return '[token]';
-    const s = maskPhones(v);
-    return JSON.stringify(s.length > 40 ? `${s.slice(0, 40)}…` : s);
+function json(v: unknown): string {
+  const seen = new WeakSet<object>();
+  try {
+    return JSON.stringify(plain(v, seen)) ?? String(v);
+  } catch {
+    return String(v);
   }
-  if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint') return String(v);
-  if (typeof v === 'function') return 'fn';
+}
+
+function plain(v: unknown, seen: WeakSet<object>): unknown {
+  if (v === null || v === undefined) return v ?? null;
+  if (typeof v === 'bigint') return String(v);
+  if (typeof v !== 'object') return typeof v === 'function' ? undefined : v;
   if (Buffer.isBuffer(v)) return `<buffer ${Math.round(v.length / 1024)}KB>`;
   if (v instanceof Date) return v.toISOString();
-  if (Array.isArray(v)) return `[${v.length}]`;
   const o = v as Record<string, any>;
   if (typeof o.toHexString === 'function') return o.toHexString();
-  // Express request / response objects: their bodies would be noise.
-  if (o.headers && o.method && (o.url || o.originalUrl)) return 'req';
+  if (seen.has(o)) return '[circular]';
+  seen.add(o);
+  // Express request: what was asked and what was sent. Response objects carry nothing useful.
+  if (o.headers && o.method && (o.url || o.originalUrl)) return { method: o.method, url: o.originalUrl ?? o.url, body: plain(o.body, seen) };
   if (typeof o.setHeader === 'function') return 'res';
-  // A chat turn: who sent it is enough.
-  if (o.msg && o.user && o.company) return `turn(${o.user.name ?? 'user'})`;
-  if (o._id) return `${o.name ? `${maskPhones(String(o.name))}#` : '#'}${String(o._id).slice(-6)}`;
-  const keys = Object.keys(o);
-  return `{${keys.slice(0, 4).join(',')}${keys.length > 4 ? ',…' : ''}}`;
+  // A chat turn: who, which company, which sites, and the message itself (not the whole state).
+  if (o.msg && o.user && o.company && typeof o.reply === 'function') {
+    return {
+      user: { name: o.user.name, phone: o.user.phone, role: o.user.role },
+      company: o.company.name,
+      sites: (o.sites ?? []).map((x: any) => x.name),
+      lang: o.lang,
+      group: o.group?.name,
+      msg: plain(o.msg, seen),
+    };
+  }
+  if (typeof o.toObject === 'function') return plain(o.toObject(), seen);
+  if (Array.isArray(o)) return o.map((x) => plain(x, seen));
+  const r: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(o)) r[k] = plain(x, seen);
+  return r;
 }

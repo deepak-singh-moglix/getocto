@@ -4,12 +4,11 @@ import { Types } from 'mongoose';
 import { MessageTrace, TraceStep } from '../schemas';
 import { MessageTraceRepository } from '../repositories';
 import { clip } from '../common/util';
-import { maskPhones } from '../common/instrument';
 import { newRequestId, withRequest } from '../common/request-context';
 import { StepOptions, TracePatch, TraceService, TraceStart } from './trace.service';
 
 /** Message text in a log line: one line, phone numbers masked, at most 80 characters. */
-const logText = (t: string) => JSON.stringify(clip(maskPhones(t.replace(/\s+/g, ' ')), 80));
+const logText = (t: string) => JSON.stringify(t);
 
 /** A loop that keeps sending must not grow a trace without end. */
 const MAX_STEPS = 200;
@@ -64,7 +63,7 @@ export class TraceServiceImpl implements TraceService {
   begin<T>(start: TraceStart, fn: () => Promise<T>): Promise<T> {
     return withRequest(newRequestId('wa'), () => {
       this.log.log(
-        `turn: START - from: ${maskPhones(start.phone)} - channel: ${start.channel} - type: ${start.kind}${start.text ? ` - text: ${logText(start.text)}` : ''}`,
+        `turn: START - from: ${start.phone} - channel: ${start.channel} - type: ${start.kind}${start.text ? ` - text: ${logText(start.text)}` : ''}`,
       );
       return this.als.run(draftOf(start), fn);
     });

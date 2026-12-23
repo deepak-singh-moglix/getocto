@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
-import { maskPhones } from '../common/instrument';
 import { createHash, randomInt } from 'crypto';
 import { Types } from 'mongoose';
 import { AuthService } from '../auth/auth.service';
@@ -74,7 +73,7 @@ export class DashboardServiceImpl implements DashboardService {
     const phone = normalizePhone(raw ?? '');
     const actor = await this.dir.resolve(phone);
     if (actor.kind !== 'user') {
-      this.log.warn(`otp: NOT_SENT - ${maskPhones(phone)} is not a registered user`);
+      this.log.warn(`otp: NOT_SENT - ${phone} is not a registered user`);
       return { sent: true }; // same answer either way: no account probing
     }
     const code = String(randomInt(100000, 1000000));
@@ -86,7 +85,7 @@ export class DashboardServiceImpl implements DashboardService {
       { kind: 'text', text },
       { kind: 'template', name: 'octo_login_otp', language: 'en', params: [code], copyCode: code, preview: text },
     );
-    this.log.log(`otp: SENT - to: ${maskPhones(phone)} - valid: ${OTP_TTL_MS / 60_000} min`);
+    this.log.log(`otp: SENT - to: ${phone} - valid: ${OTP_TTL_MS / 60_000} min`);
     return { sent: true };
   }
 
@@ -94,13 +93,13 @@ export class DashboardServiceImpl implements DashboardService {
     const phone = normalizePhone(raw ?? '');
     const o = this.otps.get(phone);
     if (!o || o.exp < Date.now() || o.tries >= 5) {
-      this.log.warn(`otp: EXPIRED - ${maskPhones(phone)}${o ? ` - tries: ${o.tries}` : ' - none requested'}`);
+      this.log.warn(`otp: EXPIRED - ${phone}${o ? ` - tries: ${o.tries}` : ' - none requested'}`);
       this.otps.delete(phone);
       throw new UnauthorizedException('Code expired. Naya code mangwayein.');
     }
     o.tries++;
     if (sha(String(code ?? '').trim()) !== o.hash) {
-      this.log.warn(`otp: WRONG_CODE - ${maskPhones(phone)} - tries: ${o.tries}`);
+      this.log.warn(`otp: WRONG_CODE - ${phone} - tries: ${o.tries}`);
       throw new UnauthorizedException('Galat code');
     }
     this.otps.delete(phone);
@@ -110,7 +109,7 @@ export class DashboardServiceImpl implements DashboardService {
   private async session(phone: string, via: string) {
     const user = await this.userRepo.activeByPhone(phone);
     if (!user) {
-      this.log.warn(`dashboard: LOGIN_REFUSED - ${maskPhones(phone)} - via: ${via} - not registered`);
+      this.log.warn(`dashboard: LOGIN_REFUSED - ${phone} - via: ${via} - not registered`);
       throw new UnauthorizedException('Ye number OCTO par registered nahi hai');
     }
     this.log.log(`dashboard: LOGIN - ${user.name} (${user.role}) - via: ${via}`);

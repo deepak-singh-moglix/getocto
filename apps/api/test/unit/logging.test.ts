@@ -4,7 +4,7 @@ import { describe, test } from 'node:test';
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { formatLine, stamp } from '../../src/common/logger';
-import { brief, instrument } from '../../src/common/instrument';
+import { instrument, show } from '../../src/common/instrument';
 import { newRequestId, requestId, withRequest } from '../../src/common/request-context';
 import { parseStatuses } from '../../src/channels/whatsapp/whatsapp.adapter';
 
@@ -70,7 +70,7 @@ describe('method timing', () => {
     try {
       assert.equal(await new DemoImpl().twice(21), 42);
       assert.equal(lines.length, 1);
-      assert.match(lines[0], /^log method: Demo\.twice: COMPLETED - args: \(21\) - total_time: [\d.]+ms$/);
+      assert.match(lines[0], /^log method: Demo\.twice: COMPLETED - args: \(21\) - result: 42 - total_time: [\d.]+ms$/);
     } finally {
       restore();
     }
@@ -102,15 +102,44 @@ describe('method timing', () => {
 });
 
 describe('arguments in logs', () => {
-  test('phone numbers keep only the last 4 digits', () => assert.equal(brief('919026922007'), '"…2007"'));
-  test('long text is cut', () => assert.equal(brief('a'.repeat(60)), JSON.stringify(`${'a'.repeat(40)}…`)));
-  test('a chat turn shows who sent it', () => assert.equal(brief({ msg: {}, user: { name: 'Ramesh' }, company: {} }), 'turn(Ramesh)'));
-  test('records show name and short id', () => assert.equal(brief({ _id: '65f0aa11bb22cc33dd44ee55', name: 'Octo Test' }), 'Octo Test#44ee55'));
-  test('buffers, arrays and plain objects stay short', () => {
-    assert.equal(brief(Buffer.alloc(2048)), '<buffer 2KB>');
-    assert.equal(brief([1, 2, 3]), '[3]');
-    assert.equal(brief({ a: 1, b: 2, c: 3, d: 4, e: 5 }), '{a,b,c,d,…}');
+  test('phone numbers and text are logged as they are', () => {
+    assert.equal(show('919026922007'), '"919026922007"');
+    assert.equal(show('a'.repeat(60)), JSON.stringify('a'.repeat(60)));
   });
+  test('objects are logged in full', () => {
+    assert.equal(show({ a: 1, b: { c: [1, 2] }, d: 'x' }), '{"a":1,"b":{"c":[1,2]},"d":"x"}');
+    assert.equal(show({ _id: { toHexString: () => '65f0aa11bb22cc33dd44ee55' }, name: 'Octo Test' }), '{"_id":"65f0aa11bb22cc33dd44ee55","name":"Octo Test"}');
+  });
+  test('a chat turn shows the sender and the whole message', () => {
+    const turn = {
+      msg: { from: '919026922007', text: 'aaj 450 ki chai' },
+      user: { name: 'Ramesh', phone: '919026922007', role: 'SUPERVISOR' },
+      company: { name: 'Moglix' },
+      sites: [{ name: 'Jhatikara' }],
+      lang: 'hinglish',
+      state: { big: 1 },
+      reply: () => {},
+    };
+    const j = JSON.parse(show(turn));
+    assert.deepEqual(j, {
+      user: { name: 'Ramesh', phone: '919026922007', role: 'SUPERVISOR' },
+      company: 'Moglix',
+      sites: ['Jhatikara'],
+      lang: 'hinglish',
+      msg: { from: '919026922007', text: 'aaj 450 ki chai' },
+    });
+  });
+  test('an Express request shows its body; binary only its size; loops do not hang', () => {
+    assert.equal(
+      show({ method: 'POST', url: '/api/whatsapp/webhook', headers: {}, body: { object: 'whatsapp_business_account', entry: [{ id: '1' }] } }),
+      '{"method":"POST","url":"/api/whatsapp/webhook","body":{"object":"whatsapp_business_account","entry":[{"id":"1"}]}}',
+    );
+    assert.equal(show(Buffer.alloc(2048)), '"<buffer 2KB>"');
+    const loop: any = { a: 1 };
+    loop.self = loop;
+    assert.equal(show(loop), '{"a":1,"self":"[circular]"}');
+  });
+  test('large values are logged whole', () => assert.equal(show('x'.repeat(5000)), JSON.stringify('x'.repeat(5000))));
 });
 
 describe('entry points and secrets', () => {
@@ -141,26 +170,22 @@ describe('entry points and secrets', () => {
 
   test('START with inputs, then COMPLETED', async () => {
     const out = await run(() => new EntryImpl().summary('919026922007'));
-    assert.equal(out[0], 'method: Entry.summary: START - args: ("…2007")');
-    assert.match(out[1], /^method: Entry\.summary: COMPLETED - args: \("…2007"\) - total_time/);
+    assert.equal(out[0], 'method: Entry.summary: START - args: ("919026922007")');
+    assert.match(out[1], /^method: Entry\.summary: COMPLETED - args: \("919026922007"\) - result: "919026922007" - total_time/);
   });
 
-  test('OTP codes and passwords never reach the log', async () => {
+  test('sign-in calls are logged with their values as they are', async () => {
     const out = [
       ...(await run(() => new EntryImpl().verifyOtp('919026922007', '482913'))),
       ...(await run(() => new EntryImpl().adminLogin('admin', 'hunter2'))),
     ];
-    assert.equal(out.length, 4);
-    for (const l of out) {
-      assert.match(l, /args: \(\[redacted\]\)/);
-      assert.doesNotMatch(l, /482913|hunter2/);
-    }
-  });
-
-  test('signed tokens and Express objects are hidden', () => {
-    assert.equal(brief('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig'), '[token]');
-    assert.equal(brief({ method: 'GET', url: '/api/x', headers: {} }), 'req');
-    assert.equal(brief({ setHeader() {} }), 'res');
+    assert.equal(out[0], 'method: Entry.verifyOtp: START - args: ("919026922007", "482913")');
+    assert.equal(out[2], 'method: Entry.adminLogin: START - args: ("admin", "hunter2")');
+    assert.equal(
+      show({ phone: '919026922007', code: '482913', token: 'eyJrIjoiZGFzaCJ9.c2ln' }),
+      '{"phone":"919026922007","code":"482913","token":"eyJrIjoiZGFzaCJ9.c2ln"}',
+    );
+    assert.equal(show({ setHeader() {} }), '"res"');
   });
 });
 

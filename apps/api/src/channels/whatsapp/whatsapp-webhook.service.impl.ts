@@ -4,7 +4,6 @@ import { config } from '../../config';
 import { GroupService } from '../../core/group.service';
 import { RouterService } from '../../flows/router.service';
 import { DeliveryStatus, WhatsAppAdapter } from './whatsapp.adapter';
-import { maskPhones } from '../../common/instrument';
 import { WhatsAppWebhookService } from './whatsapp-webhook.service';
 import { GroupRepository } from '../../repositories';
 
@@ -56,7 +55,7 @@ export class WhatsAppWebhookServiceImpl implements WhatsAppWebhookService {
    * (no payment method, number not on WhatsApp, 24h window closed) shows up in error.log.
    */
   private logStatus(st: DeliveryStatus) {
-    const line = `status: ${st.status.toUpperCase()} - to: ${maskPhones(st.to)} - wamid: …${st.id.slice(-12)}${st.category ? ` - category: ${st.category}` : ''}`;
+    const line = `status: ${st.status.toUpperCase()} - to: ${st.to} - wamid: ${st.id}${st.category ? ` - category: ${st.category}` : ''}`;
     if (st.status === 'failed') {
       const why = st.errors.map((e) => `${e.code ?? '?'} ${e.title}${e.detail ? ` (${e.detail})` : ''}`).join('; ') || 'no reason given';
       this.log.error(`${line} - error: ${why}`);

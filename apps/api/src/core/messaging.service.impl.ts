@@ -6,7 +6,6 @@ import { ConversationStateRepository, MessageLogRepository } from '../repositori
 import { MessagingService, TemplateSpec } from './messaging.service';
 import { TraceService } from './trace.service';
 import { clip } from '../common/util';
-import { maskPhones } from '../common/instrument';
 
 const WINDOW_MS = 24 * 3600 * 1000;
 
@@ -66,7 +65,7 @@ export class MessagingServiceImpl implements MessagingService {
     }
     await doc.save();
     const what = msg.kind === 'template' ? `template:${msg.name}` : msg.kind;
-    const line = `send: ${doc.status.toUpperCase()} - to: ${maskPhones(phone)} - via: ${channel} - type: ${what} - log: ${doc._id}${doc.externalId ? ` - wamid: …${doc.externalId.slice(-12)}` : ''} - et: ${Date.now() - started}ms`;
+    const line = `send: ${doc.status.toUpperCase()} - to: ${phone} - via: ${channel} - type: ${what} - log: ${doc._id}${doc.externalId ? ` - wamid: ${doc.externalId}` : ''} - et: ${Date.now() - started}ms`;
     if (doc.status === 'failed') this.log.error(`${line} - error: ${doc.meta?.error}`);
     else this.log.log(line);
     this.trace.step(
@@ -85,11 +84,11 @@ export class MessagingServiceImpl implements MessagingService {
   async sendProactive(phone: string, freeform: OutboundMessage | OutboundMessage[], template: TemplateSpec, meta?: any) {
     if (await this.isWindowOpen(phone)) {
       const list = Array.isArray(freeform) ? freeform : [freeform];
-      this.log.log(`proactive: FREEFORM - to: ${maskPhones(phone)} - 24h window open - messages: ${list.length}`);
+      this.log.log(`proactive: FREEFORM - to: ${phone} - 24h window open - messages: ${list.length}`);
       for (const m of list) await this.send(phone, m, meta);
       return 'freeform' as const;
     }
-    this.log.log(`proactive: TEMPLATE - to: ${maskPhones(phone)} - 24h window closed - template: ${template.name}`);
+    this.log.log(`proactive: TEMPLATE - to: ${phone} - 24h window closed - template: ${template.name}`);
     await this.send(phone, template, { ...(meta ?? {}), template: true });
     return 'template' as const;
   }

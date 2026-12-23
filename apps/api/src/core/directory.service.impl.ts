@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { maskPhones } from '../common/instrument';
 import { Types } from 'mongoose';
 import { Lang } from '../common/i18n';
 import { fuzzyPick, normalizePhone, titleCase } from '../common/util';
@@ -105,11 +104,11 @@ export class DirectoryServiceImpl implements DirectoryService {
         existing.active = true;
         await existing.save();
       }
-      this.log.log(`people: SUPERVISOR_UPDATED - ${existing.name} - ${maskPhones(p)} - role: ${existing.role} - sites: ${existing.siteIds.length}`);
+      this.log.log(`people: SUPERVISOR_UPDATED - ${existing.name} - ${p} - role: ${existing.role} - sites: ${existing.siteIds.length}`);
       return { user: existing.toObject(), created: false };
     }
     const user = await this.users.create({ phone: p, name: titleCase(name), companyId, role: 'SUPERVISOR', siteIds });
-    this.log.log(`people: SUPERVISOR_ADDED - ${user.name} - ${maskPhones(p)} - company: ${companyId} - sites: ${siteIds.length}`);
+    this.log.log(`people: SUPERVISOR_ADDED - ${user.name} - ${p} - company: ${companyId} - sites: ${siteIds.length}`);
     return { user: user.toObject(), created: true };
   }
 
@@ -124,7 +123,7 @@ export class DirectoryServiceImpl implements DirectoryService {
       return { dealer: found, created: false };
     }
     const d = await this.dealers.create({ companyId, name: titleCase(name), phone: phone ? normalizePhone(phone) : null });
-    this.log.log(`people: DEALER_ADDED - ${d.name} - ${phone ? maskPhones(normalizePhone(phone)) : 'no phone'} - company: ${companyId}`);
+    this.log.log(`people: DEALER_ADDED - ${d.name} - ${phone ? normalizePhone(phone) : 'no phone'} - company: ${companyId}`);
     return { dealer: d.toObject(), created: true };
   }
 
@@ -142,7 +141,7 @@ export class DirectoryServiceImpl implements DirectoryService {
       return { trade: existing.toObject(), created: false };
     }
     const t = await this.trades.create({ companyId, name: titleCase(name), phone: p, trade, siteIds });
-    this.log.log(`people: TRADE_ADDED - ${t.name} (${trade}) - ${maskPhones(p)} - company: ${companyId} - sites: ${siteIds.length}`);
+    this.log.log(`people: TRADE_ADDED - ${t.name} (${trade}) - ${p} - company: ${companyId} - sites: ${siteIds.length}`);
     return { trade: t.toObject(), created: true };
   }
 
