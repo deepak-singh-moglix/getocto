@@ -38,7 +38,7 @@ export class OpenAICompatEngine implements AiEngine {
 
     const contextText = contextOf(ctx);
     const parts: string[] = [contextText];
-    if (spoken) parts.push(`Voice note transcript (Hinglish, may have speech-to-text errors): ${spoken}`);
+    if (spoken) parts.push(`Voice note transcript (Hinglish or English, may have speech-to-text errors): ${spoken}`);
     if (input.text) parts.push(`${hasImage ? 'Image caption' : 'Message'}: ${input.text}`);
     if (hasImage && !this.cfg.vision)
       parts.push('An image was attached but cannot be seen. Use the caption only; if there is no caption, set intent UNKNOWN and ocrConfidence 0.');
@@ -158,6 +158,7 @@ export function normalizeInterpretation(p: any, engine: string): Interpretation 
   }
   if (out.upi && !(Number(out.upi.amount) > 0)) out.upi = null;
   if (out.imprest && !(Number(out.imprest.amount) > 0)) out.imprest = null;
+  if (out.intent !== 'LANGUAGE' || !['en', 'hinglish'].includes(out.language as string)) out.language = out.intent === 'LANGUAGE' ? null : undefined;
   if (out.budget) {
     const amount = Number(out.budget.amount);
     out.budget = {
@@ -176,6 +177,7 @@ export function contextOf(ctx: AiContext): string {
     `- Known sites: ${ctx.sites.join(', ') || 'none'}\n${ctx.otherSites?.length ? `- Other company sites (only as a transfer destination): ${ctx.otherSites.join(', ')}\n` : ''}- Active site: ${ctx.activeSite ?? 'none'}\n` +
     `- Engineers/supervisors: ${ctx.engineers.join(', ') || 'none'}\n- Known dealers: ${ctx.dealers.join(', ') || 'none'}\n` +
     (ctx.awaiting ? `- Bot is currently waiting for: ${ctx.awaiting}\n` : '') +
+    `- Reply language: ${ctx.replyLanguage === 'en' ? 'English (write any reply in plain English; the user may still type Hinglish)' : 'Hinglish (Roman-script Hindi + English)'}\n` +
     (ctx.recent?.length ? `Recent chat (oldest first; for context only, read the new message below):\n${ctx.recent.map((l) => `  ${l}`).join('\n')}\n` : '')
   );
 }

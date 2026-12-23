@@ -16,6 +16,8 @@ export interface AiContext {
   /** The last few messages of this chat, oldest first ("User: …", "OCTO: …"), for references like "ye", "abhi bheja". */
   recent?: string[];
   today: string;
+  /** The language OCTO replies in for this sender; any text the model writes for them (reply) uses it. */
+  replyLanguage?: 'en' | 'hinglish';
   /** Not sent to the model: who the call is for, saved in llm_calls for the spend audit. */
   audit?: AiAudit;
 }

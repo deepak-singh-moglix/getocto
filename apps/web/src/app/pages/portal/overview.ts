@@ -1,12 +1,13 @@
 import { Component, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { PtLanguage } from './language';
 import { inr, lakh, Portal, Shares, Trend } from './portal';
 import type { Overview, OverviewSite as SiteRow } from '@octo/shared';
 
 /** All sites side by side for the chosen dates, and what needs attention. */
 @Component({
   selector: 'pt-overview',
-  imports: [RouterLink, Trend, Shares],
+  imports: [RouterLink, Trend, Shares, PtLanguage],
   template: `
     <div class="head">
       <div>
@@ -187,6 +188,7 @@ import type { Overview, OverviewSite as SiteRow } from '@octo/shared';
     } @else {
       <div class="card empty">Loading your sites…</div>
     }
+    <pt-language />
   `,
 })
 export class PortalOverview {

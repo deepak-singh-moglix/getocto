@@ -87,6 +87,12 @@ export interface Customer {
   engineers: { engineer: string; site: string; given: number; spent: number; balance: number }[];
 }
 
+/** GET /admin/customers/:id/language: the bot's reply language for the company and each person. */
+export interface CustomerLanguages {
+  team: 'hinglish' | 'en';
+  people: { id: string; name: string; phone: string; role: 'OWNER' | 'SUPERVISOR'; language: 'hinglish' | 'en' | null }[];
+}
+
 /** GET /admin/platform/stats */
 export interface PlatformStats {
   generatedAt: string;

@@ -91,6 +91,33 @@ function spendQuestion(q: string, raw: string): Partial<Interpretation> | null {
   return wide ? { intent: 'PAYEE_TOTAL', query: { name: null, period } } : { intent: 'REPORT' };
 }
 
+/*
+ * "English", "Talk to me in English", "Hinglish mein bolo", "language": the bot's reply language,
+ * answered by the rules (no model). A message counts only when every other word is filler, so
+ * "English cement 50 bori aaya" or "hindi teacher ko 500 diye" stays what it is.
+ */
+const LANG_WORDS: Record<string, 'en' | 'hinglish'> = { english: 'en', angrezi: 'en', angreji: 'en', hinglish: 'hinglish', hindi: 'hinglish' };
+const LANG_ASK = new Set(['language', 'lang', 'bhasha', 'bhaasha']);
+const LANG_FILLER = new Set(
+  (
+    'talk speak reply replies respond answer write chat message msg to me with in please pls plz can could you u i want prefer ' +
+    'only from now on use switch change set the bot octo ji bhai sir hi hello mode language lang bhasha bhaasha ' +
+    'mein me main mai baat karo kro karein kariye kijiye kar karna bolo bol likho likhna ab se sirf chahiye mujhse humse hamse mujhe jawab do dena dijiye aap badlo badal'
+  ).split(' '),
+);
+
+/** The language a message asks for: 'en' / 'hinglish', null for "which one?", undefined when it is not a language switch. */
+export function languageCommand(text: string): 'en' | 'hinglish' | null | undefined {
+  const words = text.toLowerCase().match(/[a-z]+/g) ?? [];
+  if (!words.length || words.length > 8) return undefined;
+  const asked = [...new Set(words.filter((w) => LANG_WORDS[w]).map((w) => LANG_WORDS[w]))];
+  if (asked.length > 1 || !words.every((w) => LANG_WORDS[w] || LANG_FILLER.has(w))) return undefined;
+  if (asked.length === 1) return asked[0];
+  return words.some((w) => LANG_ASK.has(w)) ? null : undefined;
+}
+
+export const isLanguageCommand = (text: string) => languageCommand(text) !== undefined;
+
 /** "menu", "hi", "help": always the menu, whatever the chat before it was about. */
 export const GREETING_RE = /^\s*(help|madad|menu|\?|hi|hello|hey|namaste|namaskar|start)\s*!?\s*$/i;
 
@@ -101,6 +128,7 @@ const commandStage: Stage = ({ t }) => {
   if (/^\s*(balance|bal|kitna bacha|bacha|cash balance|imprest)\s*\??\s*$/.test(t)) return { intent: 'BALANCE' };
   if (/^\s*(sites?|meri sites|site list)\s*$/.test(t)) return { intent: 'LIST_SITES' };
   if (/^\s*(pending|untagged|tag|pending tag)\s*$/.test(t)) return { intent: 'PENDING_TAGS' };
+  if (isLanguageCommand(t)) return { intent: 'LANGUAGE', language: languageCommand(t) ?? null };
   if (GREETING_RE.test(t)) return { intent: 'HELP' };
   return null;
 };

@@ -1,4 +1,6 @@
 import { InboundMessage } from '../channels/channel.types';
+import { DEFAULT_LANG, Lang } from '../common/i18n';
+import { ROUTER } from './text/router.text';
 import { Intent, Interpretation } from '../common/types';
 import type { Actor } from '../core/directory.service';
 import { TracePatch, TraceStart } from '../core/trace.service';
@@ -53,11 +55,12 @@ export function headsOf(i: Interpretation): number | null {
 }
 
 /** What to say about a message OCTO could not open (instead of "Message khali hai"). */
-export function unsupportedReply(kind: string): string {
-  if (kind === 'download_failed') return '📷 Photo / file WhatsApp se download nahi ho payi. Kripya dobara bhejein.';
-  if (kind === 'video') return '🎥 Video abhi save nahi hota. Kaam dikhana hai to 2-3 photo bhejein.';
+export function unsupportedReply(kind: string, lang: Lang = DEFAULT_LANG): string {
+  const t = ROUTER(lang);
+  if (kind === 'download_failed') return t.downloadFailed;
+  if (kind === 'video') return t.video;
   if (kind === 'sticker') return '🙂';
-  return '📷 Ye message WhatsApp se poora nahi aaya (album ya forward ho sakta hai). Photos ek-ek karke bhejein, ya caption ke saath.';
+  return t.partial;
 }
 
 /** What an inbound log stores besides its text: the tap, the contact cards or the pin. */

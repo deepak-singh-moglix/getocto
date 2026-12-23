@@ -12,6 +12,8 @@ import { choose, oid, siteList, Turn } from './turn';
 import { parseAmount } from './tap';
 import { LedgerEntry } from '../schemas';
 import { FlowHandler, FlowRoutes } from './flow-registry';
+import { langOf } from '../common/i18n';
+import { EXPENSE } from './text/expense.text';
 
 const OCR_MIN = 0.75;
 
@@ -83,7 +85,7 @@ export class ExpenseFlow implements FlowHandler {
           if (!items.length) {
             await this.dir.setAwaiting(turn.user.phone, null);
             if (!ctx.isSkip) return false;
-            await turn.reply('Theek hai, ye parchi chhod di.');
+            await turn.reply(EXPENSE(turn).parchiSkipped);
             return true;
           }
           await this.expense(turn, { ...interp, intent: 'EXPENSE', expense: { items, total: items.reduce((x, y) => x + y.amount, 0) } });
@@ -99,6 +101,7 @@ export class ExpenseFlow implements FlowHandler {
     const person = interp.imprest?.personName?.trim() || null;
     const engineers = await this.dir.companySupervisors(turn.company._id);
     const engineer = fuzzyPick(person, engineers, (e) => [e.name]);
+    const t = EXPENSE(turn);
     // Not one of the engineers ("Shyam ko 1000 bhej diye"): money paid to a worker or shop,
     // so it is an expense paid to them, not site cash.
     if (!engineer && person && amount) {
@@ -113,20 +116,16 @@ export class ExpenseFlow implements FlowHandler {
       );
     }
     if (turn.user.role !== 'OWNER') {
-      await turn.reply('Imprest (site cash) sirf Malik credit kar sakte hain.');
+      await turn.reply(t.imprestOwnerOnly);
       return;
     }
     if (!amount) {
-      await turn.reply('Kitne rupaye diye? Jaise: "Sunil ko 20000 diye Jhatikara ke liye"');
+      await turn.reply(t.imprestAmount);
       return;
     }
     if (!engineer) {
       const site = turn.sites[0]?.name ?? 'Site';
-      await turn.reply(
-        engineers.length
-          ? `Kis engineer ko diye? Engineers: ${engineers.map((e) => e.name).join(', ')}`
-          : `Pehle engineer add karein: "add supervisor Sunil 9876543210 ${site}"`,
-      );
+      await turn.reply(engineers.length ? t.whichEngineer(engineers.map((e) => e.name).join(', ')) : t.addEngineer(site));
       return;
     }
     // Site must be one the engineer is mapped to.
@@ -146,12 +145,12 @@ export class ExpenseFlow implements FlowHandler {
     const bal = await this.ledger.walletBalance(turn.company._id, engineer._id, res.site._id);
     await turn.reply({
       kind: 'buttons',
-      text: `✅ *Imprest credited*\n${inr(amount)} → ${engineer.name} (${res.site.name})` + (turn.group ? '' : `\nSite cash balance: *${inr(bal.balance)}*`),
-      buttons: [{ id: `undo:${groupId}`, title: 'Undo' }],
+      text: t.imprestDone(inr(amount), engineer.name, res.site.name) + (turn.group ? '' : t.siteCashBalance(inr(bal.balance))),
+      buttons: [{ id: `undo:${groupId}`, title: t.undo }],
     });
     await this.messaging.sendProactive(
       engineer.phone,
-      { kind: 'text', text: `💰 ${turn.user.name} ne ${res.site.name} site ke liye ${inr(amount)} cash diya.\nAapka site cash balance: *${inr(bal.balance)}*` },
+      { kind: 'text', text: EXPENSE(langOf(engineer, turn.company)).imprestToEngineer(turn.user.name, res.site.name, inr(amount), inr(bal.balance)) },
       {
         kind: 'template',
         name: 'octo_imprest_credit',
@@ -166,18 +165,15 @@ export class ExpenseFlow implements FlowHandler {
   async expense(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
     const isImage = !!turn.media && turn.media.mimeType.startsWith('image/');
     const items = interp.expense?.items?.filter((i) => i.amount > 0) ?? [];
+    const t = EXPENSE(turn);
     if (isImage && ((interp.ocrConfidence ?? 1) < OCR_MIN || !items.length)) {
       await this.media.setMeta(turn.media!._id, { kind: 'PARCHI' });
       await this.dir.setAwaiting(turn.user.phone, 'EXPENSE_CLARIFY', { mediaId: String(turn.media!._id) }, 120);
-      await turn.reply(
-        this.ai.readsImages
-          ? '📄 Parchi blur hai / saaf nahi padh paaye. Sirf total amount aur item bol ya likh ke bhej dein.\nJaise: "3800 - 5 beldar 3000, diesel 800"'
-          : '📄 Photo se amount abhi khud padh nahi sakte. Total amount aur item bol ya likh ke bhej dein, photo isi entry ke saath save ho jayegi.\nJaise: "3800 - 5 beldar 3000, diesel 800"',
-      );
+      await turn.reply(this.ai.readsImages ? t.parchiBlurry : t.parchiUnread);
       return;
     }
     if (!items.length) {
-      await turn.reply('Amount samajh nahi aaya. Jaise bhejein: "5 beldar 3000, 800 ka diesel"');
+      await turn.reply(t.noAmount);
       return;
     }
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
@@ -203,17 +199,17 @@ export class ExpenseFlow implements FlowHandler {
 
     const total = items.reduce((a, b) => a + b.amount, 0);
     const breakdown = items.map((i) => `${CATEGORY_LABEL[i.category as ExpenseCategory] ?? i.category}: ${inr(i.amount)}`).join(', ');
-    let text = `✅ Saved ${inr(total)} (${breakdown}) · ${site.name}`;
+    let text = t.saved(inr(total), breakdown, site.name);
     if (isSupervisor && !turn.group) {
       const bal = await this.ledger.walletBalance(turn.company._id, turn.user._id, site._id);
-      text += `\nRemaining Site Cash: *${inr(bal.balance)}*`;
-      if (bal.balance < 0) text += ' ⚠️ (imprest se zyada kharcha)';
+      text += t.remaining(inr(bal.balance));
+      if (bal.balance < 0) text += t.overspent;
     }
     const buttons = [
-      { id: `fix_amt:${groupId}`, title: '✏️ Amount badlo' },
-      { id: `undo:${groupId}`, title: 'Undo' },
+      { id: `fix_amt:${groupId}`, title: t.fixAmountBtn },
+      { id: `undo:${groupId}`, title: t.undo },
     ];
-    if (res.how === 'active' && turn.sites.length > 1) buttons.unshift({ id: `switch_site:${groupId}`, title: 'Switch Site' });
+    if (res.how === 'active' && turn.sites.length > 1) buttons.unshift({ id: `switch_site:${groupId}`, title: t.switchSiteBtn });
     await turn.reply({ kind: 'buttons', text, buttons });
 
     // Silent owner-only checks.
@@ -226,46 +222,48 @@ export class ExpenseFlow implements FlowHandler {
 
   /* ───────── Balance ───────── */
   async balance(turn: Turn) {
+    const t = EXPENSE(turn);
     if (turn.user.role === 'SUPERVISOR') {
       const lines = await Promise.all(
         turn.sites.map(async (s) => {
           const b = await this.ledger.walletBalance(turn.company._id, turn.user._id, s._id);
-          return `• ${s.name}: *${inr(b.balance)}* (mila ${inr(b.given)}, kharcha ${inr(b.spent)})`;
+          return t.supLine(s.name, inr(b.balance), inr(b.given), inr(b.spent));
         }),
       );
-      await turn.reply(`💼 Aapka site cash:\n${lines.join('\n') || 'Koi site nahi'}`);
+      await turn.reply(t.supHead(lines.join('\n') || t.noSite));
       return;
     }
     const wallets = await this.ledger.wallets(turn.company._id);
     const users = await this.dir.companySupervisors(turn.company._id);
     const name = (id: any) => users.find((u) => String(u._id) === String(id))?.name ?? '—';
     const site = (id: any) => turn.sites.find((s) => String(s._id) === String(id))?.name ?? '—';
-    const lines = wallets.map((w: any) => `• ${name(w.holderId)} @ ${site(w.siteId)}: *${inr(w.balance)}* (diya ${inr(w.given)}, kharcha ${inr(w.spent)})`);
-    await turn.reply(`💼 Engineers ke paas site cash:\n${lines.join('\n') || 'Abhi koi imprest nahi diya.'}`);
+    const lines = wallets.map((w: any) => t.walletLine(name(w.holderId), site(w.siteId), inr(w.balance), inr(w.given), inr(w.spent)));
+    await turn.reply(t.walletHead(lines.join('\n') || t.noImprest));
   }
 
   /* ───────── Undo ───────── */
   async undo(turn: Turn, groupId?: string) {
+    const t = EXPENSE(turn);
     const target = groupId ?? (turn.state.lastAction?.kind === 'LEDGER' ? turn.state.lastAction.id : null);
     if (!target) {
-      await turn.reply('Undo karne ke liye koi recent entry nahi mili.');
+      await turn.reply(t.nothingToUndo);
       return;
     }
     const entries = await this.ledger.group(turn.company._id, target);
     if (!entries.length || String(entries[0].createdBy) !== String(turn.user._id)) {
-      await turn.reply('Ye entry aapki nahi hai, undo nahi ho sakta.');
+      await turn.reply(t.notYours);
       return;
     }
     const n = await this.ledger.reverseGroup(turn.company._id, target, 'UNDO');
     if (!n) {
-      await turn.reply('Ye entry pehle hi hata di gayi hai.');
+      await turn.reply(t.alreadyRemoved);
       return;
     }
     const total = entries.reduce((a, b) => a + b.amount, 0);
-    let text = `↩️ Entry hata di: ${inr(total)} (${entries.map((e) => e.item ?? e.kind).join(', ')})`;
+    let text = t.undone(inr(total), entries.map((e) => e.item ?? e.kind).join(', '));
     if (turn.user.role === 'SUPERVISOR' && !turn.group) {
       const bal = await this.ledger.walletBalance(turn.company._id, turn.user._id, entries[0].siteId);
-      text += `\nRemaining Site Cash: *${inr(bal.balance)}*`;
+      text += t.remaining(inr(bal.balance));
     }
     await turn.reply(text);
   }
@@ -274,22 +272,21 @@ export class ExpenseFlow implements FlowHandler {
   async correct(turn: Turn, interp: Interpretation) {
     const last = turn.state.lastAction?.kind === 'LEDGER' ? turn.state.lastAction.id : null;
     const newAmount = interp.correction?.newAmount;
+    const t = EXPENSE(turn);
     if (!last || !newAmount) {
-      await turn.reply('Kaunsi entry theek karni hai samajh nahi aaya. Jaise: "3000 nahi 3500 tha"');
+      await turn.reply(t.whichFix);
       return;
     }
     const entries = await this.ledger.group(turn.company._id, last);
     const active = entries.filter((e) => e.status === 'ACTIVE');
     if (!active.length) {
-      await turn.reply('Last entry already hata di gayi hai.');
+      await turn.reply(t.lastRemoved);
       return;
     }
     const old = interp.correction?.oldAmount;
     const target = (old != null ? active.find((e) => e.amount === old) : undefined) ?? (active.length === 1 ? active[0] : undefined);
     if (!target) {
-      await turn.reply(
-        `Last entry mein ${active.map((e) => `${e.item} ${inr(e.amount)}`).join(', ')} hai. Bataiye kaunsa amount badalna hai: "<purana> nahi <naya> tha"`,
-      );
+      await turn.reply(t.whichLine(active.map((e) => `${e.item} ${inr(e.amount)}`).join(', ')));
       return;
     }
     return this.reissue(turn, last, target, newAmount);
@@ -298,19 +295,20 @@ export class ExpenseFlow implements FlowHandler {
   /** [Amount badlo]: which line (if the entry has several), then the new amount. */
   async askFix(turn: Turn, groupId: string, entryId?: string) {
     const active = await this.ownActive(turn, groupId);
-    if (!active.length) return turn.reply('Entry nahi mili ya pehle hi hata di gayi.');
+    const t = EXPENSE(turn);
+    if (!active.length) return turn.reply(t.entryGone);
     const target = entryId ? active.find((e) => String(e._id) === entryId) : active.length === 1 ? active[0] : undefined;
     if (!target) {
-      const rows = active.map((e) => ({ id: `fix_amt:${groupId}:${e._id}`, title: `${e.item ?? 'Entry'} ${inr(e.amount)}` }));
-      return turn.reply(choose('✏️ Kaunsa amount badalna hai?', rows, 'Line chunein', 'Entry'));
+      const rows = active.map((e) => ({ id: `fix_amt:${groupId}:${e._id}`, title: `${e.item ?? t.entry} ${inr(e.amount)}` }));
+      return turn.reply(choose(t.whichAmount, rows, t.pickLine, 'Entry'));
     }
     await this.dir.setAwaiting(turn.user.phone, 'FIX_AMOUNT', { groupId, entryId: String(target._id) }, 30);
-    return turn.reply(`✏️ ${target.item ?? 'Entry'} abhi ${inr(target.amount)} hai. Sahi amount bolein ya likhein (jaise "3500").`);
+    return turn.reply(t.askAmount(target.item ?? t.entry, inr(target.amount)));
   }
 
   async applyFix(turn: Turn, groupId: string, entryId: string, newAmount: number) {
     const target = (await this.ownActive(turn, groupId)).find((e) => String(e._id) === entryId);
-    if (!target) return turn.reply('Entry nahi mili ya pehle hi hata di gayi.');
+    if (!target) return turn.reply(EXPENSE(turn).entryGone);
     return this.reissue(turn, groupId, target, newAmount);
   }
 
@@ -328,51 +326,53 @@ export class ExpenseFlow implements FlowHandler {
     );
     if (!newGroup) return;
     await this.dir.setLastAction(turn.user.phone, 'LEDGER', newGroup);
-    let text = `✏️ Theek kar diya: ${target.item ?? 'Entry'} ${inr(target.amount)} → *${inr(newAmount)}*`;
+    const t = EXPENSE(turn);
+    let text = t.fixed(target.item ?? t.entry, inr(target.amount), inr(newAmount));
     if (turn.user.role === 'SUPERVISOR' && target.kind === 'EXPENSE' && !turn.group) {
       const bal = await this.ledger.walletBalance(turn.company._id, turn.user._id, target.siteId);
-      text += `\nRemaining Site Cash: *${inr(bal.balance)}*`;
+      text += t.remaining(inr(bal.balance));
     }
-    await turn.reply({ kind: 'buttons', text, buttons: [{ id: `undo:${newGroup}`, title: 'Undo' }] });
+    await turn.reply({ kind: 'buttons', text, buttons: [{ id: `undo:${newGroup}`, title: t.undo }] });
   }
 
   /* ───────── Site switching ───────── */
   async askSwitch(turn: Turn, groupId: string) {
-    await turn.reply(siteList('Ye entry kis site par daalein?', turn.sites, `move:${groupId}`));
+    await turn.reply(siteList(EXPENSE(turn).whichSiteForEntry, turn.sites, `move:${groupId}`, turn.lang));
   }
 
   async moveGroup(turn: Turn, groupId: string, siteId: string) {
     const site = turn.sites.find((s) => String(s._id) === siteId);
-    if (!site) return turn.reply('Site nahi mili.');
+    const t = EXPENSE(turn);
+    if (!site) return turn.reply(t.siteNotFound);
     const entries = await this.ledger.group(turn.company._id, groupId);
-    if (!entries.length || String(entries[0].createdBy) !== String(turn.user._id)) return turn.reply('Entry nahi mili.');
+    if (!entries.length || String(entries[0].createdBy) !== String(turn.user._id)) return turn.reply(t.entryNotFound);
     if (String(entries[0].siteId) === siteId) {
       await this.dir.setActiveSite(turn.user.phone, site._id);
-      return turn.reply(`Entry pehle se ${site.name} par hai. Active site: ${site.name}`);
+      return turn.reply(t.alreadyOnSite(site.name));
     }
     const newGroup = await this.ledger.reissue(turn.company._id, groupId, 'SITE_MOVE', () => ({ siteId: site._id }));
-    if (!newGroup) return turn.reply('Ye entry ab active nahi hai.');
+    if (!newGroup) return turn.reply(t.notActive);
     await this.dir.setActiveSite(turn.user.phone, site._id);
     await this.dir.setLastAction(turn.user.phone, 'LEDGER', newGroup);
-    let text = `🔁 Entry ${site.name} par shift kar di. Active site ab *${site.name}* hai.`;
+    let text = t.moved(site.name);
     if (turn.user.role === 'SUPERVISOR' && !turn.group) {
       const bal = await this.ledger.walletBalance(turn.company._id, turn.user._id, site._id);
-      text += `\n${site.name} Site Cash: *${inr(bal.balance)}*`;
+      text += t.siteCash(site.name, inr(bal.balance));
     }
     await turn.reply(text);
   }
 
   async switchActive(turn: Turn, interp: Interpretation) {
     const site = this.dir.matchSite(interp.siteName, turn.sites);
-    if (!site) return turn.reply(siteList('Kaunsi site active karein?', turn.sites, 'set_site'));
+    if (!site) return turn.reply(siteList(EXPENSE(turn).whichActive, turn.sites, 'set_site', turn.lang));
     await this.dir.setActiveSite(turn.user.phone, site._id);
-    await turn.reply(`📍 Active site: *${site.name}*`);
+    await turn.reply(EXPENSE(turn).activeSite(site.name));
   }
 
   async setActive(turn: Turn, siteId: string) {
     const site = turn.sites.find((s) => String(s._id) === siteId);
-    if (!site) return turn.reply('Site nahi mili.');
+    if (!site) return turn.reply(EXPENSE(turn).siteNotFound);
     await this.dir.setActiveSite(turn.user.phone, site._id);
-    await turn.reply(`📍 Active site: *${site.name}*`);
+    await turn.reply(EXPENSE(turn).activeSite(site.name));
   }
 }

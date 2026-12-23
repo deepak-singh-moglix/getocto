@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { DEFAULT_LANG, Lang } from '../common/i18n';
 import { PDF_AMBER, PDF_MUTED, PDF_RED, PdfReport, pdfText } from '../common/pdf';
 import { CATEGORY_LABEL, ExpenseCategory } from '../common/types';
 import { inr, isGreeting, istDateKey, istDateLabel, istDayRange, istTime, maskUtr, round2 } from '../common/util';
@@ -20,6 +21,7 @@ import {
   LedgerEntryRepository,
 } from '../repositories';
 import { ReportService, SiteSummary, DailySummary } from './report.service';
+import { REPORT } from './text/report.text';
 
 /** Flow D: builds the 7 PM "Malik Summary" (WhatsApp text + 1-page PDF). */
 @Injectable()
@@ -107,31 +109,31 @@ export class ReportServiceImpl implements ReportService {
     };
   }
 
-  text(s: DailySummary): string {
-    const L: string[] = [`📊 *Malik Summary — ${s.dateLabel}*`, `${s.companyName}`, ''];
-    L.push(`💸 Aaj ka kharcha: *${inr(s.totals.all)}* (Cash ${inr(s.totals.cash)} · UPI ${inr(s.totals.upi)})`);
+  text(s: DailySummary, lang: Lang = DEFAULT_LANG): string {
+    const t = REPORT(lang);
+    const L: string[] = [t.head(s.dateLabel), `${s.companyName}`, ''];
+    L.push(t.spendToday(inr(s.totals.all), inr(s.totals.cash), inr(s.totals.upi)));
     for (const site of s.sites) {
       L.push('', `📍 *${site.name}* — ${inr(site.cash + site.upi)}`);
       if (site.byCategory.length)
         L.push('   ' + site.byCategory.map((c) => `${CATEGORY_LABEL[c.category as ExpenseCategory] ?? c.category} ${inr(c.amount)}`).join(' · '));
-      for (const w of site.wallets) L.push(`   👷 ${w.engineer}: cash bacha *${inr(w.balance)}*`);
+      for (const w of site.wallets) L.push(t.cashLeft(w.engineer, inr(w.balance)));
       for (const m of site.materials) L.push(`   📦 ${m.text} (${m.dealer}) — ${statusLabel(m.status)}`);
-      for (const m of site.materialPaid) L.push(`   📦 Material payment ${inr(m.amount)}${m.to ? ` → ${m.to}` : ''} — delivery entry nahi`);
+      for (const m of site.materialPaid) L.push(t.noDeliveryEntry(inr(m.amount), m.to));
       if (site.progress) {
-        L.push(`   🏗️ ${site.progress.work.join('; ') || 'Kaam ka likhit update nahi'} · ${site.progress.photos} photo`);
-        if (site.progress.labour) L.push(`   👷 Labour: ${site.progress.labour}`);
-      } else L.push('   🏗️ Progress update nahi aaya');
+        L.push(`   🏗️ ${site.progress.work.join('; ') || t.noWorkText} · ${t.photos(site.progress.photos)}`);
+        if (site.progress.labour) L.push(t.labour(site.progress.labour));
+      } else L.push(t.noProgress);
     }
-    L.push('', `📦 Material: ✅ ${s.materialCounts.VERIFIED} confirmed · ⏳ ${s.materialCounts.PENDING} pending · ⚠️ ${s.materialCounts.DISPUTED} disputed`);
-    if (s.pendingUpi.length)
-      L.push(`🧾 ${s.pendingUpi.length} UPI payment tag baaki (${inr(s.pendingUpi.reduce((a, b) => a + b.amount, 0))}) — niche [Tag] dabayein`);
-    if (s.alerts.length) L.push(`🕵️ ${s.alerts.length} alert aaj`);
+    L.push('', t.materialCounts(s.materialCounts.VERIFIED, s.materialCounts.PENDING, s.materialCounts.DISPUTED));
+    if (s.pendingUpi.length) L.push(t.upiPending(s.pendingUpi.length, inr(s.pendingUpi.reduce((a, b) => a + b.amount, 0))));
+    if (s.alerts.length) L.push(t.alerts(s.alerts.length));
     return L.join('\n');
   }
 
   /** Renders the 1-page branded PDF and stores it as media. */
-  async pdf(s: DailySummary, ownerPhone: string, companyId: Types.ObjectId) {
-    const buf = await renderPdf(s);
+  async pdf(s: DailySummary, ownerPhone: string, companyId: Types.ObjectId, lang: Lang = DEFAULT_LANG) {
+    const buf = await renderPdf(s, REPORT(lang).title);
     return this.media.save({
       buffer: buf,
       mimeType: 'application/pdf',
@@ -147,10 +149,10 @@ export function statusLabel(s: string) {
   return s === 'VERIFIED' ? '✅ Confirmed' : s === 'DISPUTED' ? '⚠️ Disputed' : '⏳ Pending';
 }
 
-/** The owner's daily summary as a one-file PDF. */
-function renderPdf(s: DailySummary): Promise<Buffer> {
-  const pdf = new PdfReport(`OCTO Malik Summary ${s.dateKey}`);
-  pdf.banner({ title: 'OCTO', sub: 'Malik Summary' }, { title: s.companyName, sub: `${s.dateLabel}  ·  generated ${istTime(s.generatedAt)}` }, 70);
+/** The owner's daily summary as a one-file PDF; `title` is "Malik Summary" / "Owner Summary". */
+function renderPdf(s: DailySummary, title: string): Promise<Buffer> {
+  const pdf = new PdfReport(`OCTO ${title} ${s.dateKey}`);
+  pdf.banner({ title: 'OCTO', sub: title }, { title: s.companyName, sub: `${s.dateLabel}  ·  generated ${istTime(s.generatedAt)}` }, 70);
   const m = s.materialCounts;
   pdf.kpis(
     [

@@ -1,5 +1,7 @@
+import { DEFAULT_LANG, Lang } from '../common/i18n';
 import { inr, istDateKey } from '../common/util';
 import type { WageLine } from '../schemas';
+import { WAGES } from './text/wages.text';
 
 /*
  * Weekly wage (hafta) math, kept free of the database so it can be unit-tested.
@@ -62,31 +64,31 @@ export function active(l: WageLine) {
 }
 
 /** "Raju (Mistri): 6 din × Rs. 900 = Rs. 5,400 − advance Rs. 500 = *Rs. 4,900*". */
-export function lineText(l: WageLine) {
-  const parts = [`${l.days} din × ${inr(l.rate)} = ${inr(l.gross)}`];
-  if (l.advance) parts.push(`advance ${inr(l.advance)}`);
-  if (l.paid) parts.push(`pehle diya ${inr(l.paid)}`);
-  if (l.carry < 0) parts.push(`pichla advance ${inr(-l.carry)}`);
+export function lineText(l: WageLine, lang: Lang = DEFAULT_LANG) {
+  const t = WAGES(lang);
+  const parts = [t.line(l.days, inr(l.rate), inr(l.gross))];
+  if (l.advance) parts.push(t.advance(inr(l.advance)));
+  if (l.paid) parts.push(t.paidBefore(inr(l.paid)));
+  if (l.carry < 0) parts.push(t.lastAdvance(inr(-l.carry)));
   const head = parts.join(' − ');
-  const tail = l.net > 0 ? `*${inr(l.net)}*` : l.net === 0 ? 'kuch baaki nahi' : `${inr(-l.net)} advance agle hafte katega`;
-  return `${l.name} (${l.kind}): ${head}${l.carry > 0 ? ` + pichla ${inr(l.carry)}` : ''} = ${tail}`;
+  const tail = l.net > 0 ? `*${inr(l.net)}*` : l.net === 0 ? t.nothingDue : t.advanceNextWeek(inr(-l.net));
+  return `${l.name} (${l.kind}): ${head}${l.carry > 0 ? t.lastCarry(inr(l.carry)) : ''} = ${tail}`;
 }
 
 export type SheetStatus = 'OPEN' | 'APPROVED' | 'PAID';
-export const STATUS_TEXT: Record<SheetStatus, string> = { OPEN: '⏳ Approve baaki', APPROVED: '✅ Malik ne approve kiya', PAID: '💸 Paid' };
 
-/** The WhatsApp hafta sheet for one site and week. */
-export function sheetText(siteName: string, week: { from: string; to: string }, lines: WageLine[], status: SheetStatus, opts: { running?: boolean } = {}) {
+/** The WhatsApp hafta sheet for one site and week, in the reader's language (Hinglish by default). */
+export function sheetText(
+  siteName: string,
+  week: { from: string; to: string },
+  lines: WageLine[],
+  status: SheetStatus,
+  opts: { running?: boolean; lang?: Lang } = {},
+) {
+  const t = WAGES(opts.lang ?? DEFAULT_LANG);
   const shown = lines.filter(active);
-  const head = `👷 *Hafta sheet* · ${siteName} · ${weekLabel(week)}${opts.running ? ' (abhi tak)' : ''}`;
-  if (!shown.length) return `${head}\nIs hafte kisi worker ki haazri nahi lagi.`;
+  const head = t.head(siteName, weekLabel(week), !!opts.running);
+  if (!shown.length) return `${head}\n${t.noHaazri}`;
   const pay = payable(shown);
-  return [
-    head,
-    '',
-    ...shown.map(lineText),
-    '',
-    `*Kul dena: ${inr(total(shown))}* (${pay.length} ${pay.length === 1 ? 'worker' : 'workers'})`,
-    STATUS_TEXT[status],
-  ].join('\n');
+  return [head, '', ...shown.map((l) => lineText(l, opts.lang)), '', t.total(inr(total(shown)), pay.length), t.status[status]].join('\n');
 }

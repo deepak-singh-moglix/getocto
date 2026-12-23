@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { ANY_COMPANY } from '../core/tenancy';
+import { Lang } from '../common/i18n';
 import { User } from '../schemas';
 import { BaseRepository } from './base.repository';
 
@@ -47,6 +48,11 @@ export class UserRepository extends BaseRepository<User> {
   /** Whether this phone is an active owner of the company. */
   async isActiveOwner(companyId: Ref, phone: string): Promise<boolean> {
     return !!(await this.model.exists({ phone, role: 'OWNER', companyId, active: true }));
+  }
+
+  /** The reply language one person picked; null goes back to the company's default. */
+  setLanguage(companyId: Ref, id: Ref, language: Lang | null) {
+    return this.model.updateOne({ _id: id, companyId }, { $set: { language } });
   }
 
   ownerOf(companyId: Ref) {

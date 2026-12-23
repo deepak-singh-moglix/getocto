@@ -5,7 +5,7 @@ import { config } from '../config';
 import { AiContext, AiEngine, AiInput, LlmTrace } from './ai.types';
 import { LlmAuditService } from './llm-audit.service';
 import { GeminiEngine } from './gemini.engine';
-import { GREETING_RE, HeuristicEngine } from './heuristic.engine';
+import { GREETING_RE, HeuristicEngine, isLanguageCommand } from './heuristic.engine';
 import { OpenAICompatEngine } from './openai-compat.engine';
 import { AiService } from './ai.service';
 import { TraceService } from '../core/trace.service';
@@ -56,7 +56,7 @@ export class AiServiceImpl implements AiService {
   async interpret(input: AiInput, ctx: AiContext): Promise<Interpretation> {
     const media = !!input.audio || !!input.images?.length;
     // A model reads "menu" against the chat before it (a Dashboard tap → DASHBOARD): the rules don't.
-    if (!media && !ctx.awaiting && GREETING_RE.test(input.text ?? '')) {
+    if (!media && !ctx.awaiting && (GREETING_RE.test(input.text ?? '') || isLanguageCommand(input.text ?? ''))) {
       const h = await this.heuristic.interpret(input, ctx);
       this.traces.step('Rules: menu / greeting', `intent ${h.intent}`);
       return h;
@@ -104,7 +104,11 @@ export class AiServiceImpl implements AiService {
     // "arrey ye upi tag nhi tha" is a remark, not a request to see pending payments.
     if (r.intent === 'PENDING_TAGS' && t && !input.audio && !asksForPending(t)) {
       this.log.warn(`${r.engine ?? 'engine'} read "${t}" as PENDING_TAGS; not a pending request`);
-      return { ...r, intent: 'UNKNOWN', reply: r.reply || 'Maaf kijiye, galat samjha. Aap kya poochna chahte the? Dobara likh dein.' };
+      const sorry =
+        ctx.replyLanguage === 'en'
+          ? 'Sorry, I misunderstood. What did you want to ask? Please type it again.'
+          : 'Maaf kijiye, galat samjha. Aap kya poochna chahte the? Dobara likh dein.';
+      return { ...r, intent: 'UNKNOWN', reply: r.reply || sorry };
     }
     if (!t || input.audio || input.images?.length || r.intent === 'MATERIAL_TOTAL') return r;
     if (!OVERRIDABLE.has(r.intent) || /\d/.test(t) || !QUESTION_RE.test(t)) return r;

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { langOf } from '../common/i18n';
 import { IST_TZ } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { EventsService } from '../core/events.service';
@@ -78,8 +79,8 @@ export class SchedulerServiceImpl implements SchedulerService {
             // An owner who is their own supervisor is asked about every site.
             const onSite = sups.filter((u) => u.siteIds.some((id) => String(id) === String(site._id)));
             for (const sup of owner ? [...onSite, owner] : onSite) {
-              if (job === 'progress-prompt') await this.progress.promptSupervisor(sup, site);
-              else await this.labour.promptSupervisor(sup, site);
+              if (job === 'progress-prompt') await this.progress.promptSupervisor(sup, site, langOf(sup, company));
+              else await this.labour.promptSupervisor(sup, site, langOf(sup, company));
               sent++;
             }
           }
@@ -90,7 +91,7 @@ export class SchedulerServiceImpl implements SchedulerService {
         } else {
           const owner = await this.dir.owner(company._id);
           if (!owner) continue;
-          if (job === 'pending-upi') sent += (await this.upi.promptNext(owner, { proactive: true })) ? 1 : 0;
+          if (job === 'pending-upi') sent += (await this.upi.promptNext(owner, { proactive: true }, langOf(owner, company))) ? 1 : 0;
           if (job === 'daily-summary') {
             await this.report.sendSummary(owner, company, true);
             sent++;

@@ -1,8 +1,8 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { CallsQuery, LlmUsageService, UsageQuery } from '../ai/llm-usage.service';
 import { AdminGuard } from '../auth/auth.guards';
 import { PlatformService } from './platform.service';
-import type { AiCallDetail, AiCallPage, AiUsageSummary, Customer, CustomerRow, MessageTraceDto, PlatformStats } from '@octo/shared';
+import type { AiCallDetail, AiCallPage, AiUsageSummary, Customer, CustomerLanguages, CustomerRow, MessageTraceDto, PlatformStats } from '@octo/shared';
 import { TraceService } from '../core/trace.service';
 import { Wire } from '../common/wire';
 
@@ -29,6 +29,18 @@ export class PlatformController {
   @Get('customers/:id')
   async customer(@Param('id') id: string): Promise<Wire<Customer>> {
     return this.platform.customer(id);
+  }
+
+  /** The bot's reply language for the company and each person. */
+  @Get('customers/:id/language')
+  async languages(@Param('id') id: string): Promise<CustomerLanguages> {
+    return this.platform.languages(id);
+  }
+
+  @Post('customers/:id/language')
+  @HttpCode(200)
+  async setLanguage(@Param('id') id: string, @Body() body: { team?: unknown; userId?: unknown; language?: unknown }): Promise<CustomerLanguages> {
+    return this.platform.setLanguage(id, body);
   }
 
   /** AI spend: totals, breakdowns, most expensive calls. */

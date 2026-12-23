@@ -24,6 +24,7 @@ export const TAP_INTENTS: ReadonlySet<Intent> = new Set<Intent>([
   'LIST_SITES',
   'MATERIAL_RECEIPT',
   'STOCK',
+  'LANGUAGE',
   'HELP',
 ]);
 

@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import { InboundMessage, OutboundMessage } from '../channels/channel.types';
+import { Lang } from '../common/i18n';
 import { Interpretation } from '../common/types';
 import { Company, ConversationState, Group, Media, Site, User } from '../schemas';
 
@@ -12,6 +13,8 @@ export interface Turn {
   company: Company;
   sites: Site[];
   state: ConversationState;
+  /** Reply language: the sender's in a 1:1 chat, the company's default in a group. */
+  lang: Lang;
   /** Set when the message came from a group chat: replies go to the group. */
   group?: Group | null;
   /** Sends privately to the sender (same as reply() in a 1:1 chat). */
@@ -53,10 +56,13 @@ export interface PendingIntent {
   logId: string;
 }
 
-export function siteList(text: string, sites: Site[], idPrefix: string): OutboundMessage {
+export function siteList(text: string, sites: Site[], idPrefix: string, lang: Lang = 'hinglish'): OutboundMessage {
   const choices = sites.map((s) => ({ id: `${idPrefix}:${s._id}`, title: s.name, ...(s.name.length > 24 ? { description: s.name } : {}) }));
-  return choose(text, choices, 'Site chunein', 'Sites');
+  return choose(text, choices, lang === 'en' ? 'Pick a site' : 'Site chunein', 'Sites');
 }
+
+/** The list button label "Chunein" in the turn's language. */
+export const pickLabel = (lang: Lang) => (lang === 'en' ? 'Choose' : 'Chunein');
 
 /**
  * Fits a name into a WhatsApp button (20) or list row (24). The end of a site name is what

@@ -4,6 +4,7 @@ import { DirectoryService } from '../core/directory.service';
 import { Site } from '../schemas';
 import { PendingIntent, siteList, Turn } from './turn';
 import { SiteResolver, SiteResolution } from './site.resolver';
+import { SITE_RESOLVER } from './text/site-resolver.text';
 
 /**
  * Which site does this message belong to?
@@ -16,16 +17,13 @@ export class SiteResolverImpl implements SiteResolver {
 
   async resolve(turn: Turn, interp: Interpretation, forcedSiteId?: string): Promise<SiteResolution> {
     const { sites } = turn;
+    const t = SITE_RESOLVER(turn);
     if (forcedSiteId) {
       const s = sites.find((x) => String(x._id) === forcedSiteId);
       if (s) return this.remember(turn, s, 'explicit');
     }
     if (!sites.length) {
-      await turn.reply(
-        turn.user.role === 'OWNER'
-          ? 'Abhi koi site nahi hai. Pehle site add karein: "add site Jhatikara"'
-          : 'Aap kisi site se jude nahi hain. Malik se kahein aapko site par add karein.',
-      );
+      await turn.reply(turn.user.role === 'OWNER' ? t.ownerNoSite : t.supervisorNoSite);
       return null;
     }
     const named = this.dir.matchSite(interp.siteName, sites);
@@ -36,7 +34,7 @@ export class SiteResolverImpl implements SiteResolver {
 
     const pending: PendingIntent = { interp, mediaId: turn.media ? String(turn.media._id) : null, logId: String(turn.logId) };
     await this.dir.setAwaiting(turn.user.phone, 'PICK_SITE', pending, 60);
-    await turn.reply(siteList('Ye entry kis site ki hai?', sites, 'pick_site'));
+    await turn.reply(siteList(t.whichSite, sites, 'pick_site', turn.lang));
     return null;
   }
 

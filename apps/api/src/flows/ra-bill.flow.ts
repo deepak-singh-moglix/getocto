@@ -9,6 +9,7 @@ import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { AttendanceRepository, DailyProgressRepository, LedgerEntryRepository, MaterialReceiptRepository, RaBillRepository } from '../repositories';
+import { RA_BILL } from './text/ra-bill.text';
 
 const DAYS = 15;
 
@@ -53,12 +54,13 @@ export class RaBillFlow implements FlowHandler {
   }
 
   async generate(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
-    if (turn.user.role !== 'OWNER') return turn.reply('Client bill sirf Malik bana sakte hain.');
+    const t = RA_BILL(turn);
+    if (turn.user.role !== 'OWNER') return turn.reply(t.ownerOnly);
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
     // "Jhatikara client bill 250000" states the claim; otherwise the period's cost is the basis.
     const stated = Number((turn.msg.text ?? '').replace(/,/g, '').match(/\b(\d{4,})\b/)?.[1]) || null;
-    await turn.reply(`🧾 ${res.site.name} ka client RA bill bana rahe hain (pichhle ${DAYS} din)…`);
+    await turn.reply(t.making(res.site.name, DAYS));
     const data = await this.collect(turn.company, res.site, stated);
     const pdf = await render(data);
     const saved = await this.media.save({
@@ -85,9 +87,9 @@ export class RaBillFlow implements FlowHandler {
       mediaId: String(saved._id),
       filename: saved.filename!,
       caption:
-        `🧾 *RA Bill #${data.number}* · ${res.site.name}\nPichhla claim: ${inr(data.previousClaim)} · Is baar: *${inr(data.currentClaim)}* · Kul: ${inr(data.previousClaim + data.currentClaim)}` +
-        (data.claimBasis === 'cost' ? `\n_Claim = is period ka kharcha. Apna amount dena ho to: "${res.site.name} client bill 250000"_` : '') +
-        `\n${data.work.length} din ka kaam · ${data.photos.length} photos. Client ko forward kar dein.`,
+        t.claims(data.number, res.site.name, inr(data.previousClaim), inr(data.currentClaim), inr(data.previousClaim + data.currentClaim)) +
+        (data.claimBasis === 'cost' ? t.costBasis(res.site.name) : '') +
+        t.footer(data.work.length, data.photos.length),
     });
   }
 

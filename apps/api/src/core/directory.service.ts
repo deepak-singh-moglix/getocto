@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { Lang } from '../common/i18n';
 import { AwaitingType, Company, ConversationState, Dealer, Site, Trade, User } from '../schemas';
 
 export type Actor =
@@ -67,4 +68,8 @@ export abstract class DirectoryService {
   abstract companyDealers(companyId: Types.ObjectId): Promise<Dealer[]>;
   abstract companySupervisors(companyId: Types.ObjectId): Promise<User[]>;
   abstract owner(companyId: Types.ObjectId): Promise<User | null>;
+  /** One person's reply language; null = follow the company's default. */
+  abstract setUserLanguage(companyId: Types.ObjectId, userId: Types.ObjectId | string, language: Lang | null): Promise<void>;
+  /** The company's default reply language. */
+  abstract setCompanyLanguage(companyId: Types.ObjectId, language: Lang): Promise<void>;
 }

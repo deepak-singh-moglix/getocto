@@ -1,4 +1,4 @@
-import type { Customer, CustomerRow, PlatformStats } from '@octo/shared';
+import type { Customer, CustomerLanguages, CustomerRow, PlatformStats } from '@octo/shared';
 import { Wire } from '../common/wire';
 
 /** OCTO team portal: the business overview and every customer. Implemented by PlatformServiceImpl. */
@@ -8,4 +8,8 @@ export abstract class PlatformService {
   abstract customers(): Promise<Wire<CustomerRow[]>>;
   /** Everything about one customer: people, each site's money/material/labour/progress, usage, alerts. */
   abstract customer(id: string): Promise<Wire<Customer>>;
+  /** The bot's reply language: the company default and each owner/supervisor's own choice. */
+  abstract languages(id: string): Promise<CustomerLanguages>;
+  /** Sets the company default (`team`) and/or one person's language (`userId` + `language`, null = company default). */
+  abstract setLanguage(id: string, body: { team?: unknown; userId?: unknown; language?: unknown }): Promise<CustomerLanguages>;
 }

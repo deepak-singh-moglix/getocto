@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { AiService } from '../ai/ai.service';
 import { InboundMessage } from '../channels/channel.types';
+import { langOf } from '../common/i18n';
 import { Interpretation } from '../common/types';
 import { istDateKey, itemsText, istTime, looksLikeName, normName, normalizePhone, OPTIONAL_PROMPT_MINUTES, titleCase } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
@@ -10,6 +11,7 @@ import { MessagingService } from '../core/messaging.service';
 import { Awaiting, Dealer, Media, MaterialReceipt } from '../schemas';
 import { GuardService } from './guard.service';
 import { SiteResolver } from './site.resolver';
+import { MATERIAL } from './text/material.text';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { MaterialReceiptRepository, CompanyRepository, DealerRepository, SiteRepository, UserRepository, IndentRepository } from '../repositories';
@@ -44,14 +46,14 @@ export class MaterialFlow implements FlowHandler {
       },
       buttons: {
         // Dealers tap these from their own chat (RouterService); here an owner or supervisor did.
-        mat_ok: (t) => t.reply('Ye button dealer ke liye hai.'),
-        mat_dispute: (t) => t.reply('Ye button dealer ke liye hai.'),
+        mat_ok: (t) => t.reply(MATERIAL(t).dealerOnly),
+        mat_dispute: (t) => t.reply(MATERIAL(t).dealerOnly),
       },
       replies: {
         DEALER_PHONE: async (turn, a, ctx) => {
           if (ctx.isSkip) {
             await this.dir.setAwaiting(turn.user.phone, null);
-            await turn.reply('Theek hai, dealer verification baad mein. Entry PENDING rahegi.');
+            await turn.reply(MATERIAL(turn).verifyLater);
             return true;
           }
           if (!/\d{10}/.test(ctx.text.replace(/\D/g, ''))) return false;
@@ -98,9 +100,10 @@ export class MaterialFlow implements FlowHandler {
   }
 
   async receive(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
+    const t = MATERIAL(turn);
     const m = interp.material;
     if (!m?.items?.length) {
-      await turn.reply('Kya material aaya? Jaise: "200 bori UltraTech cement aaya Rakesh Traders se" + challan photo');
+      await turn.reply(t.askWhat);
       return;
     }
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
@@ -127,19 +130,19 @@ export class MaterialFlow implements FlowHandler {
     const indent = await this.linkIndent(receipt.toObject());
     if (indent) await this.receipts.update(receipt.companyId, receipt._id, { indentId: indent._id });
     const indentNo = indent?.number;
-    const line = `📦 *Logged:* ${itemsText(receipt)} from ${receipt.dealerName} · ${res.site.name}${indentNo ? `\n🔗 Indent #${indentNo} ka maal — indent DELIVERED` : ''}`;
+    const line = t.logged(itemsText(receipt), receipt.dealerName, res.site.name, indentNo);
 
     if (!dealer) {
-      await turn.reply(`${line}\nDealer ka naam bhi bata dein (jaise "Rakesh Traders se").`);
+      await turn.reply(`${line}\n${t.askDealerName}`);
       await this.dir.setAwaiting(turn.user.phone, 'DEALER_NAME', { receiptId: String(receipt._id) }, OPTIONAL_PROMPT_MINUTES);
       return;
     }
     if (!dealer.phone) {
       await this.dir.setAwaiting(turn.user.phone, 'DEALER_PHONE', { receiptId: String(receipt._id) }, 120);
-      await turn.reply(`${line}\n${dealer.name} ka WhatsApp number bhejein — unse delivery confirm karwayenge.`);
+      await turn.reply(`${line}\n${t.askDealerPhone(dealer.name)}`);
       return;
     }
-    await turn.reply(`${line}\nStatus: ⏳ PENDING_DEALER — ${dealer.name} ko confirm ke liye bheja.`);
+    await turn.reply(`${line}\n${t.pendingDealer(dealer.name)}`);
     await this.pingDealer(receipt.toObject(), dealer, res.site.name);
     if (turn.media) await this.guard.checkDuplicateImage({ ...turn.media, kind: 'CHALLAN' }, turn.user, undefined, { receiptId: String(receipt._id) });
   }
@@ -157,18 +160,19 @@ export class MaterialFlow implements FlowHandler {
       r.status = 'PENDING_DEALER';
       await r.save();
       const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
-      await turn.reply(`${what}\n✅ ${dealer.name} ko delivery confirm ke liye bheja.`);
+      await turn.reply(`${what}\n${MATERIAL(turn).sentToDealer(dealer.name)}`);
       return this.pingDealer(r.toObject(), dealer, site?.name ?? '');
     }
     await r.save();
     await this.dir.setAwaiting(turn.user.phone, 'DEALER_PHONE', { receiptId }, 120);
-    await turn.reply(`${what}\n${dealer.name} ka WhatsApp number bhejein — unse delivery confirm karwayenge. (ya "skip")`);
+    const t = MATERIAL(turn);
+    await turn.reply(`${what}\n${t.askDealerPhone(dealer.name)}${t.orSkip}`);
   }
 
   async onDealerPhone(turn: Turn, receiptId: string, text: string) {
     const digits = (text.match(/\+?\d[\d\s-]{9,14}/)?.[0] ?? '').replace(/\D/g, '');
     if (digits.length < 10) {
-      await turn.reply('10 digit mobile number bhejein, ya "skip".');
+      await turn.reply(MATERIAL(turn).tenDigits);
       return;
     }
     await this.dir.setAwaiting(turn.user.phone, null);
@@ -183,7 +187,7 @@ export class MaterialFlow implements FlowHandler {
     r.dealerId = dealer!._id;
     await r.save();
     const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
-    await turn.reply(`✅ Number save. ${dealer!.name} ko delivery confirm ke liye bheja.`);
+    await turn.reply(MATERIAL(turn).numberSaved(dealer!.name));
     await this.pingDealer(r.toObject(), dealer!, site?.name ?? '');
   }
 
@@ -191,20 +195,20 @@ export class MaterialFlow implements FlowHandler {
   async pingDealer(r: MaterialReceipt, dealer: Dealer, siteName: string) {
     const company = await this.companyRepo.byId(r.companyId);
     const logger = await this.userRepo.inCompany(r.companyId, r.loggedBy);
+    const t = MATERIAL('hinglish'); // dealers are outside the firm: always Hinglish
     const text =
-      `🚚 *Delivery confirm karein*\n${company?.name}: ${siteName} site par aapka maal receive hua:\n` +
-      `*${itemsText(r)}*` +
-      (r.challanNumber ? `\nChallan: ${r.challanNumber}` : '') +
-      (r.vehicleNumber ? `\nGaadi: ${r.vehicleNumber}` : '') +
-      `\nReceived by ${logger?.name ?? 'site'} at ${istTime(r.createdAt ?? new Date())}`;
+      t.pingDealer(company?.name, siteName, itemsText(r)) +
+      (r.challanNumber ? t.challan(r.challanNumber) : '') +
+      (r.vehicleNumber ? t.vehicle(r.vehicleNumber) : '') +
+      t.receivedBy(logger?.name ?? t.receivedBySite, istTime(r.createdAt ?? new Date()));
     const buttons = [
-      { id: `mat_ok:${r._id}`, title: 'Confirm Delivery' },
-      { id: `mat_dispute:${r._id}`, title: 'Dispute / Wrong Qty' },
+      { id: `mat_ok:${r._id}`, title: t.btnConfirm },
+      { id: `mat_dispute:${r._id}`, title: t.btnDispute },
     ];
     const header = r.mediaIds[0] ? String(r.mediaIds[0]) : undefined;
     await this.messaging.sendProactive(
       dealer.phone!,
-      { kind: 'buttons', text, buttons, headerMediaId: header, footer: 'OCTO · zero signup verification' },
+      { kind: 'buttons', text, buttons, headerMediaId: header, footer: t.footer },
       {
         kind: 'template',
         name: 'octo_delivery_confirm',
@@ -258,18 +262,20 @@ export class MaterialFlow implements FlowHandler {
   }
 
   async dealerConfirm(phone: string, receiptId: string) {
+    const d = MATERIAL('hinglish');
     const found = await this.receiptForDealer(phone, receiptId);
-    if (!found) return this.messaging.send(phone, { kind: 'text', text: 'Ye delivery aapke naam par nahi mili.' });
+    if (!found) return this.messaging.send(phone, { kind: 'text', text: d.notYours });
     const { r, dealer } = found;
-    if (r.status === 'VERIFIED') return this.messaging.send(phone, { kind: 'text', text: '✅ Ye delivery pehle hi confirm ho chuki hai.' });
+    if (r.status === 'VERIFIED') return this.messaging.send(phone, { kind: 'text', text: d.alreadyConfirmed });
     await this.receipts.update(r.companyId, r._id, { status: 'VERIFIED', verifiedAt: new Date() });
-    await this.messaging.send(phone, { kind: 'text', text: `🙏 Dhanyavaad! Delivery confirm ho gayi (${itemsText(r)}).` });
+    await this.messaging.send(phone, { kind: 'text', text: d.thanks(itemsText(r)) });
     const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
-    const msg = `✅ *VERIFIED* — ${dealer.name} ne confirm kiya: ${itemsText(r)} · ${site?.name}`;
     const supervisor = await this.userRepo.inCompany(r.companyId, r.loggedBy);
     if (supervisor) {
+      const t = MATERIAL(langOf(supervisor, await this.companyRepo.byId(r.companyId)));
+      const msg = t.verified(dealer.name, itemsText(r), site?.name);
       // Khata needs the bill value: ask whoever logged it, if the challan didn't say.
-      const ask = r.amount == null ? `\n💰 Is challan ka bill amount kitna hai? (${dealer.name} ke khate ke liye — ya "skip")` : '';
+      const ask = r.amount == null ? t.askAmount(dealer.name) : '';
       await this.messaging.sendProactive(
         supervisor.phone,
         { kind: 'text', text: msg + ask },
@@ -287,18 +293,14 @@ export class MaterialFlow implements FlowHandler {
 
   async dealerDispute(phone: string, receiptId: string) {
     const found = await this.receiptForDealer(phone, receiptId);
-    if (!found) return this.messaging.send(phone, { kind: 'text', text: 'Ye delivery aapke naam par nahi mili.' });
+    if (!found) return this.messaging.send(phone, { kind: 'text', text: MATERIAL('hinglish').notYours });
     const { r, dealer } = found;
     await this.receipts.update(r.companyId, r._id, { status: 'DISPUTED', disputedAt: new Date() });
     await this.dir.setAwaiting(phone, 'DISPUTE_NOTE', { receiptId }, 240);
-    await this.messaging.send(phone, { kind: 'text', text: 'Kya galat hai? Sahi quantity ya note likh ke / bol ke bhejein.' });
+    await this.messaging.send(phone, { kind: 'text', text: MATERIAL('hinglish').whatWrong });
     const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
-    await this.guard.alertOwner(
-      r.companyId,
-      'DISPUTE',
-      `⚠️ *Delivery dispute* — ${dealer.name} ne ${site?.name} ki entry "${itemsText(r)}" ko galat bataya. Unka note aate hi bhejenge.`,
-      { receiptId },
-    );
+    const t = MATERIAL(await this.ownerLang(r.companyId));
+    await this.guard.alertOwner(r.companyId, 'DISPUTE', t.disputeAlert(dealer.name, site?.name, itemsText(r)), { receiptId });
   }
 
   async dealerNote(phone: string, receiptId: string, note: string) {
@@ -307,8 +309,15 @@ export class MaterialFlow implements FlowHandler {
     if (!found) return;
     const { r, dealer } = found;
     await this.receipts.update(r.companyId, r._id, { disputeNote: note });
-    await this.messaging.send(phone, { kind: 'text', text: '📝 Note Malik tak pahuncha diya. Dhanyavaad.' });
-    await this.guard.alertOwner(r.companyId, 'DISPUTE', `📝 *${dealer.name} ka dispute note:* "${note}"\nEntry: ${itemsText(r)}`, { receiptId });
+    await this.messaging.send(phone, { kind: 'text', text: MATERIAL('hinglish').noteSent });
+    const t = MATERIAL(await this.ownerLang(r.companyId));
+    await this.guard.alertOwner(r.companyId, 'DISPUTE', t.disputeNote(dealer.name, note, itemsText(r)), { receiptId });
+  }
+
+  /** The language of the owner GuardService.alertOwner writes to. */
+  private async ownerLang(companyId: Types.ObjectId) {
+    const [owner, company] = await Promise.all([this.userRepo.ownerOf(companyId), this.companyRepo.byId(companyId)]);
+    return langOf(owner, company);
   }
 
   /**

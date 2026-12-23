@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { Lang } from '../common/i18n';
 import { Company } from '../schemas';
 import { BaseRepository } from './base.repository';
 
@@ -29,6 +30,11 @@ export class CompanyRepository extends BaseRepository<Company> {
 
   setWageDay(id: Ref, day: number) {
     return this.model.updateOne({ _id: id }, { $set: { 'settings.wageDay': day } });
+  }
+
+  /** The bot's reply language for the team (people who picked their own keep theirs). */
+  setLanguage(id: Ref, language: Lang) {
+    return this.model.updateOne({ _id: id }, { $set: { 'settings.language': language } });
   }
 
   /** The owner runs the site themself: they get the haazri and progress prompts. */

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { DEFAULT_LANG, Lang, langOf } from '../common/i18n';
 import { CATEGORY_LABEL, ExpenseCategory, ExpenseItem } from '../common/types';
 import { escapeRe, DirectoryService } from '../core/directory.service';
 import { LedgerService } from '../core/ledger.service';
@@ -9,7 +10,8 @@ import { istDateLabel, istDateKey, inr } from '../common/util';
 import { Alert, Media, User } from '../schemas';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { Turn } from './turn';
-import { AlertRepository } from '../repositories';
+import { AlertRepository, CompanyRepository } from '../repositories';
+import { GUARD } from './text/guard.text';
 import { GuardService } from './guard.service';
 
 /**
@@ -26,6 +28,7 @@ export class GuardServiceImpl implements GuardService, FlowHandler {
     private readonly ledger: LedgerService,
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
+    private readonly companyRepo: CompanyRepository,
   ) {}
 
   routes(): FlowRoutes {
@@ -33,14 +36,14 @@ export class GuardServiceImpl implements GuardService, FlowHandler {
       buttons: {
         fraud_view: (t, [alert]) => this.showPhotos(t, alert),
         fraud_ok: async (t, [alert]) => {
-          if (t.user.role !== 'OWNER') return t.reply('Ye sirf Malik ke liye hai.');
+          if (t.user.role !== 'OWNER') return t.reply(GUARD(t).ownerOnly);
           const al = await this.approve(alert, t.user);
-          return t.reply(al ? '✅ Theek hai, entry approve kar di. Flag hata diya.' : 'Alert nahi mila.');
+          return t.reply(al ? GUARD(t).approved : GUARD(t).notFound);
         },
         fraud_undo: async (t, [alert]) => {
-          if (t.user.role !== 'OWNER') return t.reply('Ye sirf Malik ke liye hai.');
+          if (t.user.role !== 'OWNER') return t.reply(GUARD(t).ownerOnly);
           const al = await this.reject(alert, t.user);
-          return t.reply(al ? '🗑️ Entry hata di (reversed). Hisaab se nikal gayi.' : 'Alert nahi mila.');
+          return t.reply(al ? GUARD(t).removed : GUARD(t).notFound);
         },
       },
     };
@@ -48,23 +51,21 @@ export class GuardServiceImpl implements GuardService, FlowHandler {
 
   /** [View Both Photos]: the old and the new photo, side by side in the chat. */
   private async showPhotos(turn: Turn, alertId: string) {
-    if (turn.user.role !== 'OWNER') return turn.reply('Ye sirf Malik ke liye hai.');
+    const t = GUARD(turn);
+    if (turn.user.role !== 'OWNER') return turn.reply(t.ownerOnly);
     const al = await this.alert(alertId, turn.company._id);
-    if (!al) return turn.reply('Alert nahi mila.');
+    if (!al) return turn.reply(t.notFound);
     const ids: string[] = (al.refs?.mediaIds ?? []).filter(Boolean).map(String);
-    const labels = ['1️⃣ Pehle wali photo', '2️⃣ Abhi wali photo'];
+    const labels = [t.oldPhoto, t.newPhoto];
     for (const [i, mid] of ids.slice(0, 2).entries()) {
       const m = await this.media.get(mid);
       if (m) await turn.reply({ kind: 'image', mediaId: String(m._id), caption: `${labels[i]} · ${istDateKey(new Date(m.createdAt))}` });
     }
-    const buttons = [{ id: `fraud_ok:${alertId}`, title: '✅ Approve Anyway' }];
-    if (al.refs?.groupId) buttons.push({ id: `fraud_undo:${alertId}`, title: '🗑️ Entry Hatao' });
+    const buttons = [{ id: `fraud_ok:${alertId}`, title: t.approveAnyway }];
+    if (al.refs?.groupId) buttons.push({ id: `fraud_undo:${alertId}`, title: t.removeEntry });
     return turn.reply({
       kind: 'buttons',
-      text:
-        al.status && al.status !== 'OPEN'
-          ? `Ye alert pehle hi ${al.status === 'APPROVED' ? 'approve' : 'reject'} ho chuka hai.`
-          : 'Dono photo dekh li? Faisla karein:',
+      text: al.status && al.status !== 'OPEN' ? t.alreadyDecided(al.status === 'APPROVED') : t.decide,
       buttons,
     });
   }
@@ -74,10 +75,17 @@ export class GuardServiceImpl implements GuardService, FlowHandler {
    * fraud-shield buttons: [View Both Photos] [Approve Anyway] [Entry Hatao].
    */
   async alertOwner(companyId: Types.ObjectId, kind: Alert['kind'], message: string, refs?: any) {
-    const alert = await this.alerts.create({ companyId, kind, message, refs, status: 'OPEN' });
+    return this.alertOwnerIn(companyId, kind, () => message, refs);
+  }
+
+  /** alertOwner with the text in the owner's language; the stored alert keeps the Hinglish text. */
+  private async alertOwnerIn(companyId: Types.ObjectId, kind: Alert['kind'], text: (lang: Lang) => string, refs?: any) {
+    const alert = await this.alerts.create({ companyId, kind, message: text('hinglish'), refs, status: 'OPEN' });
     const owner = await this.dir.owner(companyId);
     if (!owner) return alert;
-    const buttons = alertButtons(alert);
+    const lang = langOf(owner, await this.companyRepo.byId(companyId));
+    const message = text(lang);
+    const buttons = alertButtons(alert, lang);
     await this.messaging.sendProactive(
       owner.phone,
       buttons.length ? { kind: 'buttons', text: message, buttons } : { kind: 'text', text: message },
@@ -118,12 +126,12 @@ export class GuardServiceImpl implements GuardService, FlowHandler {
     if (!twin) return false;
     if (ref.groupId) await this.ledger.flagGroup(by.companyId, ref.groupId, 'DUPLICATE_IMAGE');
     const when = istDateLabel(istDateKey(new Date(twin.createdAt)));
-    await this.alertOwner(
-      m.companyId!,
-      'DUPLICATE_BILL',
-      `🕵️ *Duplicate parchi?* ${by.name} ne abhi jo photo bheji${amount ? ` (${inr(amount)})` : ''} vo ${when} ki ek purani photo jaisi hai. Entry save hai — dono photo dekh kar faisla karein.`,
-      { mediaId: m._id, twinId: twin._id, mediaIds: [twin._id, m._id], ...ref },
-    );
+    await this.alertOwnerIn(m.companyId!, 'DUPLICATE_BILL', (lang) => GUARD(lang).duplicate(by.name, amount ? inr(amount) : '', when), {
+      mediaId: m._id,
+      twinId: twin._id,
+      mediaIds: [twin._id, m._id],
+      ...ref,
+    });
     return true;
   }
 
@@ -137,10 +145,12 @@ export class GuardServiceImpl implements GuardService, FlowHandler {
       if (!past) continue;
       const rate = it.amount / it.qty;
       if (rate > past.avg * 1.25) {
-        await this.alertOwner(
+        const pct = Math.round((rate / past.avg - 1) * 100);
+        await this.alertOwnerIn(
           companyId,
           'RATE_SPIKE',
-          `📈 *Rate check:* ${siteName} par ${it.item} ${inr(rate)}/${it.unit ?? 'unit'} laga, pichhle ${past.n} entries ka average ${inr(past.avg)} hai (+${Math.round((rate / past.avg - 1) * 100)}%). ${CATEGORY_LABEL[it.category as ExpenseCategory]}`,
+          (lang) =>
+            GUARD(lang).rateSpike(siteName, it.item, inr(rate), it.unit ?? 'unit', past.n, inr(past.avg), pct, CATEGORY_LABEL[it.category as ExpenseCategory]),
           { groupId },
         );
         await this.ledger.flagGroup(companyId, groupId, 'RATE_SPIKE');
@@ -149,16 +159,17 @@ export class GuardServiceImpl implements GuardService, FlowHandler {
   }
 }
 
-export function alertButtons(a: Pick<Alert, '_id' | 'refs'>) {
+export function alertButtons(a: Pick<Alert, '_id' | 'refs'>, lang: Lang = DEFAULT_LANG) {
   const id = String(a._id);
+  const t = GUARD(lang);
   const b: { id: string; title: string }[] = [];
-  if ((a.refs?.mediaIds ?? []).filter(Boolean).length >= 2) b.push({ id: `fraud_view:${id}`, title: '🖼️ View Both Photos' });
-  if (a.refs?.groupId || b.length) b.push({ id: `fraud_ok:${id}`, title: '✅ Approve Anyway' });
-  if (a.refs?.groupId) b.push({ id: `fraud_undo:${id}`, title: '🗑️ Entry Hatao' });
+  if ((a.refs?.mediaIds ?? []).filter(Boolean).length >= 2) b.push({ id: `fraud_view:${id}`, title: t.viewBoth });
+  if (a.refs?.groupId || b.length) b.push({ id: `fraud_ok:${id}`, title: t.approveAnyway });
+  if (a.refs?.groupId) b.push({ id: `fraud_undo:${id}`, title: t.removeEntry });
   return b;
 }
 
-/** The approved template always has all three quick replies. */
+/** The approved template always has all three quick replies (in Hinglish, as approved). */
 function templateButtons(a: Pick<Alert, '_id'>) {
   const id = String(a._id);
   return [

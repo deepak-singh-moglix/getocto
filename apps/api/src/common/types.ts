@@ -65,6 +65,7 @@ export type Intent =
   | 'STOCK_REGISTER'
   | 'STOCK_USED'
   | 'STOCK'
+  | 'LANGUAGE'
   | 'HELP'
   | 'UNKNOWN';
 
@@ -138,6 +139,8 @@ export interface Interpretation {
   /** name null = everyone ("kis kis ko kitna diya"). */
   /** EXPENSE_TOTAL: category / item narrow a spend question ("labour chai" → FOOD). */
   query?: { name: string | null; period?: QueryPeriod | null; material?: string | null; category?: ExpenseCategory | null; item?: string | null } | null;
+  /** LANGUAGE: the reply language asked for ("English mein baat karo" → en); null = ask which. */
+  language?: 'en' | 'hinglish' | null;
   /** ADD_WORKER: "Raju mistri 900 roz". */
   worker?: { name: string; kind?: string | null; dailyRate?: number | null } | null;
   /** ATTENDANCE: labour photo head count and/or names present. */

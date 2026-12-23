@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { langOf } from '../common/i18n';
 import { Interpretation } from '../common/types';
 import { fuzzyPick, inr, itemsText, normName, titleCase } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
@@ -8,7 +9,8 @@ import { Rental, Site } from '../schemas';
 import { SiteResolver } from './site.resolver';
 import { oid, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
-import { RentalRepository, TransferRepository, SiteRepository, UserRepository } from '../repositories';
+import { CompanyRepository, RentalRepository, TransferRepository, SiteRepository, UserRepository } from '../repositories';
+import { SITE_OPS } from './text/site-ops.text';
 
 const DAY = 86_400_000;
 
@@ -38,6 +40,7 @@ export class SiteOpsFlow implements FlowHandler {
     private readonly dir: DirectoryService,
     private readonly sites: SiteResolver,
     private readonly messaging: MessagingService,
+    private readonly companyRepo: CompanyRepository,
   ) {}
 
   routes(): FlowRoutes {
@@ -67,15 +70,14 @@ export class SiteOpsFlow implements FlowHandler {
 
   async transfer(turn: Turn, interp: Interpretation) {
     const items = interp.material?.items ?? [];
-    if (!items.length) return turn.reply('Kya bheja? Jaise: "40 bori cement Jhatikara se Sector 57 bheja"');
+    const tx = SITE_OPS(turn);
+    if (!items.length) return turn.reply(tx.askWhat);
     // The receiving site may be one the sender doesn't work on: match against every company site.
     const all = await this.siteRepo.activeOf(turn.company._id);
     const from = this.dir.matchSite(interp.transfer?.fromSite ?? interp.siteName, turn.sites) ?? (turn.sites.length === 1 ? turn.sites[0] : undefined);
     const to = this.dir.matchSite(interp.transfer?.toSite, all);
     if (!from || !to || String(from._id) === String(to._id)) {
-      return turn.reply(
-        `Kis site se kis site? Sites: ${all.map((s) => s.name).join(', ')}\nJaise: "40 bori cement ${all[0]?.name ?? 'Jhatikara'} se ${all[1]?.name ?? 'Sector 57'} bheja"`,
-      );
+      return turn.reply(tx.whichSites(all.map((s) => s.name).join(', '), all[0]?.name ?? 'Jhatikara', all[1]?.name ?? 'Sector 57'));
     }
     const t = await this.transfers.create({
       companyId: turn.company._id,
@@ -85,21 +87,24 @@ export class SiteOpsFlow implements FlowHandler {
       sentBy: turn.user._id,
       mediaIds: turn.media ? [turn.media._id] : [],
     });
-    await turn.reply(`🚚 *Transfer:* ${itemsText(t)} · ${from.name} → ${to.name}\n⏳ ${to.name} se "Received" ka intezaar.`);
+    await turn.reply(tx.transferSent(itemsText(t), from.name, to.name));
     const sups = (await this.dir.companySupervisors(turn.company._id)).filter(
       (u) => u.siteIds.some((id) => String(id) === String(to._id)) && u.phone !== turn.user.phone,
     );
     const owner = await this.dir.owner(turn.company._id);
     const to$ = sups.length ? sups : owner && owner.phone !== turn.user.phone ? [owner] : [];
-    const text = `🚚 *${from.name} se maal aa raha hai*\n${itemsText(t)} → ${to.name}\nBheja: ${turn.user.name}. Pahunchne par batayein:`;
-    const buttons = [
-      { id: `tr_ok:${t._id}`, title: '✅ Received' },
-      { id: `tr_short:${t._id}`, title: '⚠️ Kam aaya' },
+    const buttonsIn = (x: ReturnType<typeof SITE_OPS>) => [
+      { id: `tr_ok:${t._id}`, title: x.receivedBtn },
+      { id: `tr_short:${t._id}`, title: x.shortBtn },
     ];
+    // The approved template's buttons are Hinglish whatever the reader's language.
+    const buttons = buttonsIn(SITE_OPS('hinglish'));
     for (const u of to$) {
+      const x = SITE_OPS(langOf(u, turn.company));
+      const text = x.incoming(from.name, itemsText(t), to.name, turn.user.name);
       await this.messaging.sendProactive(
         u.phone,
-        { kind: 'buttons', text, buttons },
+        { kind: 'buttons', text, buttons: buttonsIn(x) },
         {
           kind: 'template',
           name: 'octo_transfer_incoming',
@@ -111,7 +116,7 @@ export class SiteOpsFlow implements FlowHandler {
         { transferId: String(t._id) },
       );
     }
-    if (!to$.length) await turn.reply(`ℹ️ ${to.name} par koi supervisor nahi hai — pahunchne par khud "Received" dabayein.`);
+    if (!to$.length) await turn.reply(tx.noSupervisor(to.name));
   }
 
   private async load(turn: Turn, id: string) {
@@ -121,18 +126,21 @@ export class SiteOpsFlow implements FlowHandler {
 
   async received(turn: Turn, id: string, note: string | null = null) {
     const t = await this.load(turn, id);
-    if (!t) return turn.reply('Transfer nahi mila.');
-    if (t.status === 'RECEIVED' && !note) return turn.reply('Ye transfer pehle hi receive ho chuka hai.');
+    const tx = SITE_OPS(turn);
+    if (!t) return turn.reply(tx.notFound);
+    if (t.status === 'RECEIVED' && !note) return turn.reply(tx.alreadyReceived);
     await this.transfers.update(t.companyId, t._id, { status: 'RECEIVED', receivedBy: turn.user._id, receivedAt: new Date(), ...(note ? { note } : {}) });
     const [from, to] = await Promise.all([this.siteRepo.inCompany(t.companyId, t.fromSiteId), this.siteRepo.inCompany(t.companyId, t.toSiteId)]);
-    const msg = note
-      ? `⚠️ *Transfer mein kami:* ${itemsText(t)} (${from?.name} → ${to?.name})\n${turn.user.name}: "${note}"`
-      : `✅ *Received:* ${itemsText(t)} · ${from?.name} → ${to?.name} (${turn.user.name})`;
-    await turn.reply(note ? `📝 Note bhej diya: "${note}"` : `✅ ${itemsText(t)} ${to?.name} par receive ho gaya.`);
+    const status = (x: ReturnType<typeof SITE_OPS>) =>
+      note
+        ? x.shortStatus(itemsText(t), `${from?.name}`, `${to?.name}`, turn.user.name, note)
+        : x.receivedStatus(itemsText(t), `${from?.name}`, `${to?.name}`, turn.user.name);
+    await turn.reply(note ? tx.noteSent(note) : tx.receivedReply(itemsText(t), `${to?.name}`));
     const sender = await this.userRepo.inCompany(t.companyId, t.sentBy);
     const owner = await this.dir.owner(t.companyId);
     for (const u of [sender, note ? owner : null]) {
       if (!u || u.phone === turn.user.phone) continue;
+      const msg = status(SITE_OPS(langOf(u, turn.company)));
       await this.messaging.sendProactive(
         u.phone,
         { kind: 'text', text: msg },
@@ -143,16 +151,17 @@ export class SiteOpsFlow implements FlowHandler {
 
   async short(turn: Turn, id: string) {
     const t = await this.load(turn, id);
-    if (!t) return turn.reply('Transfer nahi mila.');
+    if (!t) return turn.reply(SITE_OPS(turn).notFound);
     await this.dir.setAwaiting(turn.user.phone, 'TRANSFER_NOTE', { transferId: id }, 120);
-    return turn.reply(`Kitna aaya / kya kam hai? Likh ke bhejein (jaise "sirf 35 bori aaye").`);
+    return turn.reply(SITE_OPS(turn).askShort);
   }
 
   /* ───────── Rentals ───────── */
 
   async rentalStart(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
     const r = interp.rental;
-    if (!r?.item) return turn.reply('Kya kiraye pe aaya? Jaise: "120 shuttering plate kiraye pe aayi 5 rupaye roz Sharma Shuttering se"');
+    const tx = SITE_OPS(turn);
+    if (!r?.item) return turn.reply(tx.askRental);
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
     const doc = await this.rentals.create({
@@ -167,11 +176,9 @@ export class SiteOpsFlow implements FlowHandler {
     });
     const perDay = doc.qty * doc.ratePerDay;
     await turn.reply(
-      `⏱️ *Rent clock shuru:* ${doc.qty} ${doc.item}${doc.vendor ? ` (${doc.vendor})` : ''} · ${res.site.name}\n` +
-        (doc.ratePerDay
-          ? `${inr(doc.ratePerDay)}/din × ${doc.qty} = *${inr(perDay)}/din*`
-          : '⚠️ Rate nahi mila — "5 rupaye roz" jaisa bhejein, tab tak ₹0 gin rahe hain.') +
-        `\nHar hafte yaad dilayenge. Wapas karne par likhein: "${doc.item.toLowerCase()} wapas kar di".`,
+      tx.rentStarted(`${doc.qty} ${doc.item}${doc.vendor ? ` (${doc.vendor})` : ''}`, res.site.name) +
+        (doc.ratePerDay ? tx.perDay(inr(doc.ratePerDay), doc.qty, inr(perDay)) : tx.noRate) +
+        tx.rentReminder(doc.item.toLowerCase()),
     );
   }
 
@@ -189,10 +196,7 @@ export class SiteOpsFlow implements FlowHandler {
         fuzzyPick(interp.rental?.item, pool, (x) => [x.item]) ??
         pool.find((x) => normName(x.item).includes(normName(interp.rental?.item ?? '').split(' ')[0] || '~')) ??
         (pool.length === 1 ? pool[0] : null);
-      if (!r)
-        return turn.reply(
-          open.length ? `Kaunsa saman wapas hua? Kiraye pe: ${open.map((x) => `${x.qty} ${x.item}`).join(', ')}` : 'Koi saman kiraye pe nahi chal raha.',
-        );
+      if (!r) return turn.reply(open.length ? SITE_OPS(turn).whichReturn(open.map((x) => `${x.qty} ${x.item}`).join(', ')) : SITE_OPS(turn).noneOnRent);
     }
     const now = new Date();
     await this.rentals.update(r.companyId, r._id, { returnedAt: now });
@@ -200,7 +204,7 @@ export class SiteOpsFlow implements FlowHandler {
     const total = rentAccrued({ ...r, returnedAt: now });
     const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
     await turn.reply(
-      `✅ *Return:* ${r.qty} ${r.item} · ${site?.name}\n${days} din × ${r.qty} × ${inr(r.ratePerDay)} = *${inr(total)}* kiraya bana${r.vendor ? ` (${r.vendor})` : ''}.`,
+      SITE_OPS(turn).returned(`${r.qty} ${r.item}`, `${site?.name}`, days, r.qty, inr(r.ratePerDay), inr(total), r.vendor ? ` (${r.vendor})` : ''),
     );
   }
 
@@ -211,13 +215,22 @@ export class SiteOpsFlow implements FlowHandler {
     const owner = await this.dir.owner(companyId);
     if (!owner) return 0;
     const sites = await this.siteRepo.ofCompany(companyId);
+    const x = SITE_OPS(langOf(owner, await this.companyRepo.byId(companyId)));
     const siteName = (id: any) => sites.find((s: Site) => String(s._id) === String(id))?.name ?? '';
     for (const r of open) {
-      const text = `⏱️ *Kiraya chal raha hai:* ${r.qty} ${r.item} = ${rentDays(r)} days, ${inr(rentAccrued(r))} accrued · ${siteName(r.siteId)}${r.vendor ? ` (${r.vendor})` : ''}\nKaam khatam ho to wapas karein — har din ${inr(r.qty * r.ratePerDay)} lag raha hai.`;
-      const buttons = [{ id: `rent_ret:${r._id}`, title: '✅ Return ho gaya' }];
+      const text = x.nudge(
+        `${r.qty} ${r.item}`,
+        rentDays(r),
+        inr(rentAccrued(r)),
+        siteName(r.siteId),
+        r.vendor ? ` (${r.vendor})` : '',
+        inr(r.qty * r.ratePerDay),
+      );
+      // The approved template's button stays Hinglish.
+      const buttons = [{ id: `rent_ret:${r._id}`, title: SITE_OPS('hinglish').returnBtn }];
       await this.messaging.sendProactive(
         owner.phone,
-        { kind: 'buttons', text, buttons },
+        { kind: 'buttons', text, buttons: [{ ...buttons[0], title: x.returnBtn }] },
         {
           kind: 'template',
           name: 'octo_rental_nudge',

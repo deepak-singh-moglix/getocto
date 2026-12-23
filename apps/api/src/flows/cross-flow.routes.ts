@@ -9,6 +9,7 @@ import { LabourService } from './labour.service';
 import { ProgressFlow } from './progress.flow';
 import { QueryFlow } from './query.flow';
 import { TradeFlow } from './trade.flow';
+import { CROSS_FLOW } from './text/cross-flow.text';
 
 const HISAAB = /\b(hisaab|hisab|khata|khaata|baaki|baki|due)\b/i;
 
@@ -69,16 +70,13 @@ export class CrossFlowRoutes implements FlowHandler {
       buttons: {
         // The answer to "📷 Photo mili. Ye kya hai?"
         img_kind: async (turn, [mediaId, kind]) => {
+          const t = CROSS_FLOW(turn);
           const media = await this.media.get(mediaId);
-          if (!media) return turn.reply('Photo nahi mili.');
+          if (!media) return turn.reply(t.photoNotFound);
           if (kind === 'SITE_PHOTO') return this.progress.update({ ...turn, media }, { intent: 'PROGRESS_UPDATE', confidence: 1, progress: { work: [] } });
           await this.media.setMeta(media._id, { kind });
           await this.dir.setAwaiting(turn.user.phone, kind === 'PARCHI' ? 'EXPENSE_CLARIFY' : 'CHALLAN_CLARIFY', { mediaId }, 120);
-          return turn.reply(
-            kind === 'PARCHI'
-              ? 'Parchi ka total amount aur item bol ya likh ke bhej dein. Jaise: "3800 - 5 beldar 3000, diesel 800"'
-              : 'Kya maal aaya aur kis dealer se? Jaise: "200 bori cement Rakesh Traders se"',
-          );
+          return turn.reply(kind === 'PARCHI' ? t.parchiAsk : t.challanAsk);
         },
       },
     };

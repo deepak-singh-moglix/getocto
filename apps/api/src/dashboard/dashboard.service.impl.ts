@@ -1,7 +1,9 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomInt } from 'crypto';
 import { Types } from 'mongoose';
 import { AuthService } from '../auth/auth.service';
+import type { LanguageSettings } from '@octo/shared';
+import { isLang, langOf } from '../common/i18n';
 import { CATEGORY_LABEL, ExpenseCategory } from '../common/types';
 import { inr, istDateKey, itemsText, normalizePhone, publicUrl } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
@@ -23,6 +25,7 @@ import {
   RentalRepository,
 } from '../repositories';
 import { DashboardService } from './dashboard.service';
+import { DASH } from './dashboard.text';
 
 const OTP_TTL_MS = 10 * 60_000;
 
@@ -55,10 +58,7 @@ export class DashboardServiceImpl implements DashboardService {
 
   async sendLink(turn: Turn) {
     const token = this.auth.signLink({ k: 'dash', p: turn.user.phone }, 0.25);
-    await turn.reply(
-      `📊 *OCTO Dashboard*\n${publicUrl()}/d/${token}\n\nYe link 15 minute tak valid hai aur sirf aapke liye hai — forward na karein.` +
-        (turn.user.role === 'OWNER' ? '\nSites ka kharcha, dealer baaki, photos aur CSV export.' : '\nAapki sites, wallet passbook aur bills.'),
-    );
+    await turn.reply(DASH(turn).link(`${publicUrl()}/d/${token}`, turn.user.role === 'OWNER'));
   }
 
   async magic(token: string) {
@@ -70,11 +70,12 @@ export class DashboardServiceImpl implements DashboardService {
   /** Sends a 6-digit code on WhatsApp to a registered owner / supervisor. */
   async requestOtp(raw: string) {
     const phone = normalizePhone(raw ?? '');
-    const user = await this.userRepo.activeByPhone(phone);
-    if (!user) return { sent: true }; // same answer either way: no account probing
+    const actor = await this.dir.resolve(phone);
+    if (actor.kind !== 'user') return { sent: true }; // same answer either way: no account probing
     const code = String(randomInt(100000, 1000000));
     this.otps.set(phone, { hash: sha(code), exp: Date.now() + OTP_TTL_MS, tries: 0 });
-    const text = `🔐 OCTO dashboard login code: *${code}*\n10 minute valid. Kisi ke saath share na karein.`;
+    // The template (closed 24h window) is approved on Meta in English and is sent as it is.
+    const text = DASH(langOf(actor.user, actor.company)).otp(code);
     await this.messaging.sendProactive(
       phone,
       { kind: 'text', text },
@@ -313,6 +314,26 @@ export class DashboardServiceImpl implements DashboardService {
         .join(','),
     );
     return { filename: `OCTO_${company.name.replace(/\W+/g, '_')}_ledger_${istDateKey()}.csv`, body: '﻿' + [head.join(','), ...lines].join('\r\n') };
+  }
+  /* ───────── Reply language ───────── */
+
+  async language(phone: string): Promise<LanguageSettings> {
+    const { user, company } = await this.user(phone);
+    return { mine: user.language ?? null, team: langOf(null, company), canSetTeam: user.role === 'OWNER' };
+  }
+
+  async setLanguage(phone: string, body: { mine?: unknown; team?: unknown }): Promise<LanguageSettings> {
+    const { user, company } = await this.user(phone);
+    if (body?.mine !== undefined) {
+      if (body.mine !== null && !isLang(body.mine)) throw new BadRequestException('language must be en, hinglish or null');
+      await this.dir.setUserLanguage(company._id, user._id, body.mine);
+    }
+    if (body?.team !== undefined) {
+      if (user.role !== 'OWNER') throw new BadRequestException('Only the owner sets the team language');
+      if (!isLang(body.team)) throw new BadRequestException('language must be en or hinglish');
+      await this.dir.setCompanyLanguage(company._id, body.team);
+    }
+    return this.language(phone);
   }
 }
 

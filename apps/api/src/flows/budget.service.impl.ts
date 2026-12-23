@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { Subscription } from 'rxjs';
 import type { BudgetView } from '@octo/shared';
+import { DEFAULT_LANG, Lang, langOf } from '../common/i18n';
 import { ExpenseCategory } from '../common/types';
 import { inr, istDateLabel } from '../common/util';
 import { Wire } from '../common/wire';
@@ -10,7 +11,8 @@ import { EventsService } from '../core/events.service';
 import { MessagingService } from '../core/messaging.service';
 import { Site, SiteBudget } from '../schemas';
 import { alertKey, BudgetKey, BudgetLine, budgetLines, crossings, isEmpty, Level, LEVELS, project, withLine } from './budget';
-import { AlertRepository, LedgerEntryRepository, SiteRepository } from '../repositories';
+import { AlertRepository, CompanyRepository, LedgerEntryRepository, SiteRepository } from '../repositories';
+import { BUDGET } from './text/budget.text';
 import { BudgetService } from './budget.service';
 
 type Oid = Types.ObjectId;
@@ -38,6 +40,7 @@ export class BudgetServiceImpl implements BudgetService, OnModuleDestroy {
     private readonly alerts: AlertRepository,
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
+    private readonly companyRepo: CompanyRepository,
     events: EventsService,
   ) {
     this.sub = events.spend.subscribe(({ companyId, siteIds }) => {
@@ -140,14 +143,18 @@ export class BudgetServiceImpl implements BudgetService, OnModuleDestroy {
   }
 
   private async alert(site: Site, line: BudgetLine, level: Level, p: ReturnType<typeof project>) {
-    const text = alertText(site.name, line, level, p);
-    await this.alerts.create({ companyId: site.companyId, kind: 'BUDGET', message: text, refs: { siteId: site._id, line: line.key, level }, status: 'INFO' });
+    // The stored alert keeps the Hinglish text; the owner gets theirs.
+    const stored = alertText(site.name, line, level, p);
+    await this.alerts.create({ companyId: site.companyId, kind: 'BUDGET', message: stored, refs: { siteId: site._id, line: line.key, level }, status: 'INFO' });
     const owner = await this.dir.owner(site.companyId);
     if (!owner) return;
-    const button = { id: `budget_view:${site._id}`, title: '📊 Budget dekho' };
+    const lang = langOf(owner, await this.companyRepo.byId(site.companyId));
+    const text = alertText(site.name, line, level, p, lang);
+    // The approved template's button stays Hinglish.
+    const button = { id: `budget_view:${site._id}`, title: BUDGET('hinglish').viewBtn };
     await this.messaging.sendProactive(
       owner.phone,
-      { kind: 'buttons', text, buttons: [button] },
+      { kind: 'buttons', text, buttons: [{ ...button, title: BUDGET(lang).viewBtn }] },
       {
         kind: 'template',
         name: 'octo_budget_alert',
@@ -164,10 +171,9 @@ export class BudgetServiceImpl implements BudgetService, OnModuleDestroy {
 const what = (l: BudgetLine) => (l.key === 'TOTAL' ? 'total budget' : `${l.label} budget`);
 
 /** The WhatsApp alert for a line passing 80% or 100%. */
-export function alertText(site: string, l: BudgetLine, level: Level, p: ReturnType<typeof project>): string {
-  if (level >= 100) return `🚨 *Budget paar:* ${site} ka ${what(l)} ${inr(l.budget)} paar ho gaya. Kharcha ${inr(l.spent)}, yaani ${inr(-l.left)} zyada.`;
-  const speed = p.daysLeft
-    ? `\nIs speed (${inr(p.perDay)}/din) se baaki budget ~${p.daysLeft} din mein khatam${p.runsOutOn ? ` (${istDateLabel(p.runsOutOn)})` : ''}.`
-    : '';
-  return `⚠️ *Budget ${l.pct}%:* ${site} ka ${what(l)} ${l.pct}% use ho gaya: ${inr(l.spent)} / ${inr(l.budget)}, ${inr(l.left)} bacha.${speed}`;
+export function alertText(site: string, l: BudgetLine, level: Level, p: ReturnType<typeof project>, lang: Lang = DEFAULT_LANG): string {
+  const t = BUDGET(lang);
+  if (level >= 100) return t.alertOver(site, what(l), inr(l.budget), inr(l.spent), inr(-l.left));
+  const speed = p.daysLeft ? t.alertSpeed(inr(p.perDay), p.daysLeft, p.runsOutOn ? istDateLabel(p.runsOutOn) : '') : '';
+  return t.alertPct(l.pct, site, what(l), inr(l.spent), inr(l.budget), inr(l.left), speed);
 }

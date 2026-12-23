@@ -1,5 +1,6 @@
 import { Schema } from 'mongoose';
 import { EXPENSE_CATEGORIES, ExpenseCategory } from '../common/types';
+import { LANGS, Lang } from '../common/i18n';
 import { Id, ObjectId, ts } from './common';
 
 /* Who: companies, their sites, people, dealers and subcontractors. */
@@ -8,8 +9,11 @@ export interface Company {
   _id: Id;
   name: string;
   ownerId: Id;
-  /** wageDay: weekday the hafta is paid (0 = Sunday … 6 = Saturday); the wage week ends on it. */
-  settings: { timezone: string; progressPromptAt: string; summaryAt: string; wageDay: number };
+  /**
+   * wageDay: weekday the hafta is paid (0 = Sunday … 6 = Saturday); the wage week ends on it.
+   * language: the bot's reply language for the team, unless a person picked their own.
+   */
+  settings: { timezone: string; progressPromptAt: string; summaryAt: string; wageDay: number; language?: Lang };
   /** The owner runs the site themself ("I am the supervisor"): they get the supervisor prompts too. */
   ownerOnSite?: boolean;
   createdAt: Date;
@@ -23,6 +27,7 @@ export const CompanySchema = new Schema<Company>(
       progressPromptAt: { type: String, default: '18:00' },
       summaryAt: { type: String, default: '19:00' },
       wageDay: { type: Number, default: 6, min: 0, max: 6 },
+      language: { type: String, enum: LANGS, default: 'hinglish' },
     },
     ownerOnSite: { type: Boolean, default: false },
   },
@@ -79,6 +84,8 @@ export interface User {
   role: 'OWNER' | 'SUPERVISOR';
   siteIds: Id[];
   active: boolean;
+  /** Reply language this person picked; null = the company's default. */
+  language?: Lang | null;
   createdAt: Date;
 }
 export const UserSchema = new Schema<User>(
@@ -89,6 +96,7 @@ export const UserSchema = new Schema<User>(
     role: { type: String, enum: ['OWNER', 'SUPERVISOR'], required: true },
     siteIds: { type: [ObjectId], default: [] },
     active: { type: Boolean, default: true },
+    language: { type: String, enum: [...LANGS, null], default: null },
   },
   ts,
 );

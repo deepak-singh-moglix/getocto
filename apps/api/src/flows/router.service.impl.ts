@@ -5,7 +5,9 @@ import { AiService } from '../ai/ai.service';
 import { bareContact } from '../ai/heuristic.parse';
 import { InboundMessage, OutboundMessage } from '../channels/channel.types';
 import { Interpretation } from '../common/types';
+import { langOf } from '../common/i18n';
 import { istDateKey } from '../common/util';
+import { photoKindQuestion, ROUTER } from './text/router.text';
 import { DirectoryService } from '../core/directory.service';
 import { EventsService } from '../core/events.service';
 import { GroupService, groupKey } from '../core/group.service';
@@ -181,7 +183,7 @@ export class RouterServiceImpl implements RouterService {
     } catch (e) {
       this.log.error(e.stack ?? e);
       this.trace.fail(e);
-      await this.messaging.send(conv, { kind: 'text', text: '⚠️ Kuch gadbad ho gayi, dobara bhejein. (Error logged)' });
+      await this.messaging.send(conv, { kind: 'text', text: ROUTER('hinglish').error });
     } finally {
       this.events.emit({ type: 'typing', phone: conv, on: false });
       this.events.emit({ type: 'data-changed' });
@@ -203,11 +205,11 @@ export class RouterServiceImpl implements RouterService {
       .replace(/\s+/g, ' ')
       .trim();
     msg = { ...msg, text: text || undefined };
-    const say = (t: string) => this.messaging.send(conv, { kind: 'text', text: t });
 
     const actor = await this.dir.resolve(sender);
     if (actor.kind !== 'user' || String(actor.company._id) !== String(group.companyId)) {
-      if (mentioned) await say(`🙏 ${msg.profileName ?? 'Ji'}, ye number OCTO par registered nahi hai. Malik se kahein aapko supervisor add karein.`);
+      // Not one of the group's people, so no language of theirs is known: Hinglish.
+      if (mentioned) await this.messaging.send(conv, { kind: 'text', text: ROUTER('hinglish').notRegistered(msg.profileName ?? 'Ji') });
       return;
     }
     let state = await this.dir.state(sender);
@@ -225,6 +227,7 @@ export class RouterServiceImpl implements RouterService {
       company: actor.company,
       sites: groupSite ? [groupSite] : actor.sites,
       state,
+      lang: langOf(null, actor.company),
       group,
       reply: async (m) => {
         await this.messaging.send(conv, typeof m === 'string' ? { kind: 'text', text: m } : m);
@@ -270,12 +273,12 @@ export class RouterServiceImpl implements RouterService {
     if (!mentioned && !isGroupEntry(interp, turn.msg.text ?? '', isImage, GROUP_ENTRY_INTENTS)) return;
     if (interp.intent === 'HELP') return this.admin.groupHelp(turn);
     if (PRIVATE_INTENTS.includes(interp.intent)) {
-      const priv: Turn = { ...turn, group: null, sites: turn.sites, reply: turn.replyPrivate! };
+      const priv: Turn = { ...turn, group: null, sites: turn.sites, lang: langOf(turn.user, turn.company), reply: turn.replyPrivate! };
       // Admin and cash answers are not for the whole group.
       const full = await this.dir.resolve(turn.user.phone);
       if (full.kind === 'user') priv.sites = full.sites;
       await this.route(priv, interp);
-      return turn.reply(`🔒 ${turn.user.name} ji, jawab aapki personal chat mein bhej diya.`);
+      return turn.reply(ROUTER(turn).sentPrivately(turn.user.name));
     }
     return this.route(turn, interp);
   }
@@ -318,9 +321,9 @@ export class RouterServiceImpl implements RouterService {
     const turn = this.directTurn(msg, log, media, actor, state);
 
     if (iid) return this.onInteractive(turn, iid);
-    if (msg.unsupportedKind && !media) return turn.reply(unsupportedReply(msg.unsupportedKind));
+    if (msg.unsupportedKind && !media) return turn.reply(unsupportedReply(msg.unsupportedKind, turn.lang));
     if (msg.contacts?.length) {
-      if (turn.user.role !== 'OWNER') return turn.reply('📇 Contact mila. Naye log sirf Malik add kar sakte hain.');
+      if (turn.user.role !== 'OWNER') return turn.reply(ROUTER(turn).contactOwnerOnly);
       for (const c of msg.contacts.slice(0, 3)) await this.admin.askRole(turn, c.name, c.phone);
       return;
     }
@@ -350,6 +353,7 @@ export class RouterServiceImpl implements RouterService {
       company: actor.company,
       sites: actor.sites,
       state,
+      lang: langOf(actor.user, actor.company),
       reply,
       replyPrivate: reply,
       run: (i) => this.runIntent(turn, i),
@@ -399,6 +403,7 @@ export class RouterServiceImpl implements RouterService {
         awaiting: awaitingHint ?? (progressAwait ? 'daily progress update: work done, labour count, site photos' : null),
         recent: await this.recentChat(turn),
         today: istDateKey(),
+        replyLanguage: turn.lang,
         audit: {
           companyId: turn.company._id,
           siteId: active?._id ?? (turn.sites.length === 1 ? turn.sites[0]._id : null),
@@ -431,7 +436,7 @@ export class RouterServiceImpl implements RouterService {
     const isImage = !!media?.mimeType.startsWith('image/');
 
     if (interp.reply === 'NO_TRANSCRIPT') {
-      return turn.reply('🎙️ Voice note mila, par sun nahi paaye. Text mein likh dein.');
+      return turn.reply(ROUTER(turn).noTranscript);
     }
 
     // Image with no understood intent: progress window → site photo; else ask.
@@ -446,15 +451,7 @@ export class RouterServiceImpl implements RouterService {
       const unseen = !this.ai.readsImages && !turn.msg.text?.trim();
       if (!unseen && (interp.imageKind === 'PARCHI' || (interp.ocrConfidence ?? 1) < 0.75))
         return this.runIntent(turn, { ...interp, intent: 'EXPENSE' }, forcedSiteId);
-      return turn.reply({
-        kind: 'buttons',
-        text: this.ai.readsImages ? '📷 Photo mili. Ye kya hai?' : '📷 Photo mili. Photo abhi khud padh nahi sakte. Ye kya hai?',
-        buttons: [
-          { id: `img_kind:${media!._id}:PARCHI`, title: 'Parchi / Bill' },
-          { id: `img_kind:${media!._id}:CHALLAN`, title: 'Challan (Maal)' },
-          { id: `img_kind:${media!._id}:SITE_PHOTO`, title: 'Site Photo' },
-        ],
-      });
+      return turn.reply(photoKindQuestion(ROUTER(turn), media!._id, this.ai.readsImages));
     }
 
     // "Raj 8737836035" that the model didn't place: still a contact to add, so ask which kind.
@@ -473,16 +470,16 @@ export class RouterServiceImpl implements RouterService {
       await handler(turn, interp, siteId);
       return;
     }
-    const text = interp.reply && interp.engine !== 'heuristic' ? interp.reply : '🤔 Samajh nahi aaya. Bolein, photo bhejein, ya menu se chunein.';
-    if (!turn.group) return turn.reply(menuMessage(turn.user.role, text));
-    return turn.reply({ kind: 'buttons', text, buttons: [{ id: 'help', title: 'Help' }] });
+    const text = interp.reply && interp.engine !== 'heuristic' ? interp.reply : ROUTER(turn).notUnderstood;
+    if (!turn.group) return turn.reply(menuMessage(turn.user.role, text, turn.lang));
+    return turn.reply({ kind: 'buttons', text, buttons: [{ id: 'help', title: ROUTER(turn).help }] });
   }
 
   /** Button / list replies carry their own context in the id, so they never need the AI. */
   private async onInteractive(turn: Turn, id: string): Promise<void> {
     const [action, ...args] = id.split(':');
     const handler = this.registry.button(action);
-    if (!handler) return turn.reply('Ye option ab valid nahi hai.');
+    if (!handler) return turn.reply(ROUTER(turn).invalidOption);
     await handler(turn, args, id);
   }
 
@@ -506,8 +503,7 @@ export class RouterServiceImpl implements RouterService {
     return {
       buttons: {
         // A tap that means a whole sentence ("go:REPORT" = "aaj ka hisaab"); see tap.ts.
-        go: (turn, [intent]) =>
-          isTapIntent(intent) ? this.runIntent(turn, { intent, confidence: 1, engine: 'tap' }) : turn.reply('Ye option ab valid nahi hai.'),
+        go: (turn, [intent]) => (isTapIntent(intent) ? this.runIntent(turn, { intent, confidence: 1, engine: 'tap' }) : turn.reply(ROUTER(turn).invalidOption)),
         pick_site: async (turn, [siteId]) => {
           const pending = turn.state.awaiting?.type === 'PICK_SITE' ? (turn.state.awaiting.data as PendingIntent) : null;
           await this.dir.setAwaiting(turn.user.phone, null);

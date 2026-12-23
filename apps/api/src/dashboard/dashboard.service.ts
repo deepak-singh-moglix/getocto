@@ -1,4 +1,4 @@
-import type { DashSummary } from '@octo/shared';
+import type { DashSummary, LanguageSettings } from '@octo/shared';
 import type { Role } from '../common/types';
 import { Wire } from '../common/wire';
 import type { Actor } from '../core/directory.service';
@@ -31,4 +31,8 @@ export abstract class DashboardService {
   abstract summary(phone: string): Promise<Wire<DashSummary>>;
   /** CSV of the ledger (owner: every site; supervisor: entries on their sites they made or hold). */
   abstract csv(phone: string): Promise<{ filename: string; body: string }>;
+  /** The signed-in person's reply language and the company default. */
+  abstract language(phone: string): Promise<LanguageSettings>;
+  /** Sets the person's own language (`mine`, null = company default) and, for the owner, the company default (`team`). */
+  abstract setLanguage(phone: string, body: { mine?: unknown; team?: unknown }): Promise<LanguageSettings>;
 }

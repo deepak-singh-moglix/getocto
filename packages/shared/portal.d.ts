@@ -19,6 +19,19 @@ export interface PortalMe {
   sites: { id: string; name: string }[];
 }
 
+/** The bot's reply language: 'hinglish' (Roman-script Hindi, the default) or 'en'. */
+export type ReplyLanguage = 'hinglish' | 'en';
+
+/** Owner portal: the reply language of the signed-in person, and the company default. */
+export interface LanguageSettings {
+  /** This person's own choice; null = follows the company default. */
+  mine: ReplyLanguage | null;
+  /** The company default, used in groups and by everyone who has not picked their own. */
+  team: ReplyLanguage;
+  /** Only the owner sets the company default. */
+  canSetTeam: boolean;
+}
+
 export interface OverviewSite {
   id: string;
   name: string;

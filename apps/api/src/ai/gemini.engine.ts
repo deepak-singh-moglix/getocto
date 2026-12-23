@@ -26,7 +26,8 @@ export class GeminiEngine implements AiEngine {
   async interpret(input: AiInput, ctx: AiContext, trace: LlmTrace = {}): Promise<Interpretation> {
     const parts: any[] = [];
     const lines: string[] = [contextOf(ctx)];
-    if (input.audio) lines.push('A voice note is attached (Hinglish). Put what was said, word for word, in "transcript", then read it like a typed message.');
+    if (input.audio)
+      lines.push('A voice note is attached (Hinglish or English). Put what was said, word for word, in "transcript", then read it like a typed message.');
     if (input.transcriptHint) lines.push(`Browser speech-to-text of the voice note (may have errors): ${input.transcriptHint}`);
     if (input.images?.length)
       lines.push(

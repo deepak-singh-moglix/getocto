@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { OutboundMessage } from '../channels/channel.types';
+import { DEFAULT_LANG, Lang } from '../common/i18n';
 import { Interpretation, RegisterLine } from '../common/types';
 import { fuzzyPick, istDateKey } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
@@ -13,11 +14,12 @@ import { SiteResolver } from './site.resolver';
 import { dayLabel, materialKey, mismatchLines, normQty, qtyText, registerTable, round3, ROW_FIELDS, RowField, rowLabel } from './stock';
 import { RegisterPlan, StockLevel, StockService } from './stock.service';
 import { goId, parseAmount } from './tap';
+import { STOCK } from './text/stock.text';
 import { Choice, choose, Turn } from './turn';
 
 /** WhatsApp caps a message with buttons at 1024 characters. */
 const BODY_MAX = 1000;
-const STOCK_BUTTON = { id: goId('STOCK'), title: '📦 Stock dekhein' };
+const stockButton = (lang: Lang) => ({ id: goId('STOCK'), title: STOCK(lang).stockButton });
 /** Stock that lasts this many days or less gets a warning. */
 const LOW_DAYS = 3;
 
@@ -78,7 +80,7 @@ export class StockFlow implements FlowHandler {
     const page = interp.register;
     const rows = (page?.rows ?? []).filter((r) => r.opening != null || r.received || r.used || r.balance != null);
     if (!page || !rows.length) {
-      return turn.reply('📒 Register ki photo saaf nahi padh paaye. Poora page, seedha aur roshni mein lekar dobara bhejein.');
+      return turn.reply(STOCK(turn).unreadable);
     }
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
@@ -110,65 +112,62 @@ export class StockFlow implements FlowHandler {
 
   /** The page as read, the balance check, what saving changes, and the buttons. */
   async review(turn: Turn, reg: StockRegister, siteName?: string, note?: string) {
+    const t = STOCK(turn);
     const plan = await this.stock.plan(reg);
     const site = siteName ?? turn.sites.find((s) => String(s._id) === String(reg.siteId))?.name ?? '';
-    const issues = mismatchLines(reg.rows, reg.unit);
+    const issues = mismatchLines(reg.rows, reg.unit, turn.lang);
     const text = [
       note ?? '',
-      `📒 *${reg.material} register padha*${site ? ` · ${site}` : ''}`,
-      registerTable(reg.rows),
-      issues.length ? issues.join('\n') : '✅ Hisaab sahi: har line ka bacha mil gaya',
+      t.reviewHead(reg.material, site),
+      registerTable(reg.rows, turn.lang),
+      issues.length ? issues.join('\n') : t.allOk,
       '',
-      '*Save karne par:*',
-      ...planLines(plan, reg.material),
+      t.onSave,
+      ...planLines(plan, reg.material, turn.lang),
     ]
       .filter((l, i) => l || i > 0)
       .join('\n');
     const differs = plan.lastWritten != null && Math.abs(plan.lastWritten - plan.after) > 0.001;
     const buttons = differs
       ? [
-          { id: `stock_save:${reg._id}`, title: `✅ Save (bacha ${round3(plan.after)})`.slice(0, 20) },
-          { id: `stock_save:${reg._id}:match`, title: `📒 Register: ${round3(plan.lastWritten!)}`.slice(0, 20) },
-          { id: `stock_edit:${reg._id}`, title: '✏️ Line badlo' },
+          { id: `stock_save:${reg._id}`, title: t.btnSaveAfter(round3(plan.after)).slice(0, 20) },
+          { id: `stock_save:${reg._id}:match`, title: t.btnRegister(round3(plan.lastWritten!)).slice(0, 20) },
+          { id: `stock_edit:${reg._id}`, title: t.btnEditLine },
         ]
       : [
-          { id: `stock_save:${reg._id}`, title: '✅ Sahi hai, save' },
-          { id: `stock_edit:${reg._id}`, title: '✏️ Line badlo' },
-          { id: `stock_cancel:${reg._id}`, title: '❌ Galat padha' },
+          { id: `stock_save:${reg._id}`, title: t.btnSaveOk },
+          { id: `stock_edit:${reg._id}`, title: t.btnEditLine },
+          { id: `stock_cancel:${reg._id}`, title: t.btnMisread },
         ];
-    const ask = differs
-      ? `Stock ${qtyText(plan.after, reg.unit)} hoga, register mein ${qtyText(plan.lastWritten!, reg.unit)} likha hai. Kaunsa sahi hai?`
-      : 'Save karein?';
+    const ask = differs ? t.askWhich(qtyText(plan.after, reg.unit), qtyText(plan.lastWritten!, reg.unit)) : t.askSave;
     if (text.length + ask.length + 2 <= BODY_MAX) return turn.reply({ kind: 'buttons', text: `${text}\n\n${ask}`, buttons });
     await turn.reply(text);
     return turn.reply({ kind: 'buttons', text: ask, buttons });
   }
 
   private async save(turn: Turn, regId: string, matchWritten: boolean) {
+    const t = STOCK(turn);
     const reg = await this.registers.inCompany(turn.company._id, regId);
-    if (!reg) return turn.reply('Ye register page nahi mila.');
-    if (reg.status !== 'DRAFT')
-      return turn.reply(reg.status === 'SAVED' ? '✅ Ye page pehle hi save ho chuka hai.' : 'Ye page ab save nahi ho sakta. Photo dobara bhejein.');
+    if (!reg) return turn.reply(t.notFound);
+    if (reg.status !== 'DRAFT') return turn.reply(reg.status === 'SAVED' ? t.alreadySaved : t.cantSave);
     const done = await this.stock.saveRegister(reg, matchWritten);
-    if (!done) return turn.reply('✅ Ye page pehle hi save ho chuka hai.');
+    if (!done) return turn.reply(t.alreadySaved);
     const levels = await this.stock.levels(reg.companyId, reg.siteId);
     const now = levels.find((l) => l.key === reg.key && l.unit === reg.unit);
     const p = done.plan;
     const usedNew = p.used.filter((u) => !u.same);
     const lines = [
-      `✅ *Register save ho gaya* · ${reg.material}`,
-      p.opening && !p.opening.already ? `• Opening: ${qtyText(p.opening.qty, reg.unit)} (${dayLabel(p.opening.dateKey)})` : '',
-      usedNew.length ? `• Kharch ${usedNew.length} din: ${qtyText(sum(usedNew.map((u) => u.qty)), reg.unit)}` : '',
-      done.receiptIds.length ? `• Maal aaya: ${qtyText(sum(p.received.filter((r) => !r.duplicate).map((r) => r.qty)), reg.unit)}` : '',
-      matchWritten && p.lastWritten != null && p.lastWritten !== p.after
-        ? `• Register ke hisaab se ${signed(p.lastWritten - p.after)} ${reg.unit} adjust kiya`
-        : '',
-      `📦 *${reg.material} stock abhi: ${qtyText(now?.qty ?? 0, reg.unit)}*${lowNote(now)}`,
+      t.savedHead(reg.material),
+      p.opening && !p.opening.already ? t.savedOpening(qtyText(p.opening.qty, reg.unit), dayLabel(p.opening.dateKey)) : '',
+      usedNew.length ? t.usedDays(usedNew.length, qtyText(sum(usedNew.map((u) => u.qty)), reg.unit)) : '',
+      done.receiptIds.length ? t.received(qtyText(sum(p.received.filter((r) => !r.duplicate).map((r) => r.qty)), reg.unit)) : '',
+      matchWritten && p.lastWritten != null && p.lastWritten !== p.after ? t.savedAdjust(signed(p.lastWritten - p.after), reg.unit) : '',
+      t.stockNow(reg.material, qtyText(now?.qty ?? 0, reg.unit), lowNote(now, false, turn.lang)),
     ];
     await turn.reply({
       kind: 'buttons',
       text: lines.filter(Boolean).join('\n'),
-      buttons: [STOCK_BUTTON, { id: `stock_undo:${reg._id}`, title: '↩️ Undo' }, MENU_BUTTON],
+      buttons: [stockButton(turn.lang), { id: `stock_undo:${reg._id}`, title: '↩️ Undo' }, MENU_BUTTON],
     });
     if (done.receiptIds.length) await this.askDealer(turn, reg, done.receiptIds[0]);
   }
@@ -177,30 +176,30 @@ export class StockFlow implements FlowHandler {
   private async askDealer(turn: Turn, reg: StockRegister, receiptId: string) {
     const receipt = await this.receipts.inCompany(turn.company._id, receiptId);
     if (!receipt) return;
+    const t = STOCK(turn);
     const item = receipt.items[0];
-    const what = `📦 ${dayLabel(istDateKey(receipt.createdAt))} ko ${qtyText(item?.qty ?? 0, item?.unit ?? reg.unit)} ${reg.material} aaya.`;
+    const what = t.deliveredOn(dayLabel(istDateKey(receipt.createdAt)), qtyText(item?.qty ?? 0, item?.unit ?? reg.unit), reg.material);
     const dealers = await this.dir.companyDealers(turn.company._id);
     if (!dealers.length) {
       await this.dir.setAwaiting(turn.user.phone, 'DEALER_NAME', { receiptId }, 10);
-      return turn.reply(`${what} Dealer ka naam bata dein (jaise "Rakesh Traders"), ya "skip".`);
+      return turn.reply(t.askDealerName(what));
     }
     const read = receipt.dealerName !== 'Unknown dealer' ? fuzzyPick(receipt.dealerName, dealers, (d) => [d.name]) : undefined;
     const ordered = read ? [read, ...dealers.filter((d) => d !== read)] : dealers;
     const choices: Choice[] = [
       ...ordered
         .slice(0, 9)
-        .map((d) => ({ id: `stock_dealer:${reg._id}:${receiptId}:${d._id}`, title: d.name, description: d === read ? 'Register mein likha' : undefined })),
-      { id: `stock_dealer:${reg._id}:${receiptId}:none`, title: 'Naam nahi pata' },
+        .map((d) => ({ id: `stock_dealer:${reg._id}:${receiptId}:${d._id}`, title: d.name, description: d === read ? t.writtenInRegister : undefined })),
+      { id: `stock_dealer:${reg._id}:${receiptId}:none`, title: t.dealerUnknown },
     ];
-    return turn.reply(choose(`${what} Kis dealer se?`, choices, 'Dealer chunein', 'Dealers'));
+    return turn.reply(choose(t.whichDealer(what), choices, t.pickDealer, 'Dealers'));
   }
 
   private async onDealer(turn: Turn, regId: string, receiptId: string, dealerId: string) {
     const reg = await this.registers.inCompany(turn.company._id, regId);
-    if (!reg || reg.status !== 'SAVED' || !reg.awaitingDealer.some((r) => String(r) === receiptId))
-      return turn.reply('Is delivery ka dealer pehle hi chuna ja chuka hai.');
+    if (!reg || reg.status !== 'SAVED' || !reg.awaitingDealer.some((r) => String(r) === receiptId)) return turn.reply(STOCK(turn).dealerChosen);
     await this.registers.dropReceipt(turn.company._id, regId, receiptId);
-    if (dealerId === 'none') await turn.reply('Theek hai, delivery dealer ke bina save hai.');
+    if (dealerId === 'none') await turn.reply(STOCK(turn).noDealerOk);
     else {
       const dealer = (await this.dir.companyDealers(turn.company._id)).find((d) => String(d._id) === dealerId);
       if (dealer) await this.material.onDealerName(turn, receiptId, dealer.name, dealer.phone ?? null);
@@ -213,31 +212,32 @@ export class StockFlow implements FlowHandler {
     const rows: Choice[] = reg.rows.slice(0, 9).map((r, i) => ({
       id: `stock_row:${reg._id}:${i}`,
       title: `${dayLabel(r.dateKey)}${r.opening != null ? ' opening' : ''}`,
-      description: rowLabel(r),
+      description: rowLabel(r, turn.lang),
     }));
-    return turn.reply(
-      choose('Kaunsi line badalni hai?', [...rows, { id: `stock_cancel:${reg._id}`, title: '❌ Galat padha, chhodo' }], 'Line chunein', 'Register'),
-    );
+    const t = STOCK(turn);
+    return turn.reply(choose(t.whichLine, [...rows, { id: `stock_cancel:${reg._id}`, title: t.misreadDrop }], t.pickLine, 'Register'));
   }
 
   private async pickField(turn: Turn, reg: StockRegister, i: number) {
     const r = reg.rows[i];
     if (!r) return this.review(turn, reg);
+    const t = STOCK(turn);
     const fields: RowField[] = r.opening != null ? ['opening'] : ['received', 'used', 'balance'];
     const buttons = fields.map((f) => ({
       id: `stock_fld:${reg._id}:${i}:${f}`,
-      title: `${ROW_FIELDS[f]} (${r[f] == null ? '–' : round3(r[f])})`.slice(0, 20),
+      title: `${t.fields[f]} (${r[f] == null ? '–' : round3(r[f])})`.slice(0, 20),
     }));
-    if (buttons.length < 3) buttons.push({ id: `stock_review:${reg._id}`, title: '← Wapas' });
-    return turn.reply({ kind: 'buttons', text: `${rowLabel(r)}\nKya badlein?`, buttons });
+    if (buttons.length < 3) buttons.push({ id: `stock_review:${reg._id}`, title: t.back });
+    return turn.reply({ kind: 'buttons', text: t.whatChange(rowLabel(r, turn.lang)), buttons });
   }
 
   private async askNumber(turn: Turn, reg: StockRegister, i: number, field: RowField) {
     const r = reg.rows[i];
     if (!r || !(field in ROW_FIELDS)) return this.review(turn, reg);
     await this.dir.setAwaiting(turn.user.phone, 'STOCK_FIX', { regId: String(reg._id), row: i, field }, 30);
-    const now = r[field] == null ? '' : ` Abhi: ${round3(r[field])}`;
-    return turn.reply(`${dayLabel(r.dateKey)} ka sahi *${ROW_FIELDS[field].toLowerCase()}* bhejein (bas number, ${reg.unit} mein).${now}`);
+    const t = STOCK(turn);
+    const now = r[field] == null ? '' : t.nowValue(round3(r[field]));
+    return turn.reply(t.askNumber(dayLabel(r.dateKey), t.fields[field].toLowerCase(), reg.unit, now));
   }
 
   private async fixRow(turn: Turn, regId: string, i: number, field: RowField, n: number) {
@@ -247,7 +247,7 @@ export class StockFlow implements FlowHandler {
       const before = r[field];
       const rows: RegisterRow[] = reg.rows.map((x, j) => (j === i ? { ...x, [field]: n } : x));
       await this.registers.setRows(turn.company._id, regId, rows);
-      const note = `✏️ ${dayLabel(r.dateKey)} ${ROW_FIELDS[field].toLowerCase()}: ${before == null ? '–' : round3(before)} → ${round3(n)}\n`;
+      const note = `✏️ ${dayLabel(r.dateKey)} ${STOCK(turn).fields[field].toLowerCase()}: ${before == null ? '–' : round3(before)} → ${round3(n)}\n`;
       return this.review(turn, { ...reg, rows }, undefined, note);
     });
   }
@@ -256,32 +256,34 @@ export class StockFlow implements FlowHandler {
     await this.registers.claim(turn.company._id, regId, 'DRAFT', { status: 'CANCELLED' });
     return turn.reply({
       kind: 'buttons',
-      text: 'Theek hai, kuch save nahi kiya. Page seedha aur roshni mein lekar photo dobara bhejein.',
+      text: STOCK(turn).cancelled,
       buttons: [MENU_BUTTON],
     });
   }
 
   private async undo(turn: Turn, batchId: string) {
     const ok = await this.stock.undo(turn.company._id, batchId);
-    return turn.reply(ok ? '↩️ Hata diya. Stock pehle jaisa ho gaya.' : 'Ye pehle hi hata diya gaya hai.');
+    const t = STOCK(turn);
+    return turn.reply(ok ? t.undone : t.alreadyUndone);
   }
 
   /** "aaj 50 bori cement laga": use typed in chat. */
   async used(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
     const items = interp.material?.items?.filter((i) => i.qty) ?? [];
-    if (!items.length) return turn.reply('Kitna maal laga? Jaise: "aaj 50 bori cement laga"');
+    const t = STOCK(turn);
+    if (!items.length) return turn.reply(t.askUsed);
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
     const done = await this.stock.recordUse(turn.company._id, res.site._id, turn.user._id, items, istDateKey());
     const levels = await this.stock.levels(turn.company._id, res.site._id);
     const lines = done.lines.map((l) => {
       const now = levels.find((x) => x.key === l.key && x.unit === l.unit);
-      return `• ${l.material} ${qtyText(l.qty, l.unit)} → bacha ${qtyText(now?.qty ?? 0, l.unit)}${lowNote(now)}`;
+      return t.usedLine(l.material, qtyText(l.qty, l.unit), qtyText(now?.qty ?? 0, l.unit), lowNote(now, false, turn.lang));
     });
     return turn.reply({
       kind: 'buttons',
-      text: [`📉 *Kharch likha* · ${res.site.name}`, ...lines].join('\n'),
-      buttons: [{ id: `stock_undo:${done.batchId}`, title: '↩️ Undo' }, STOCK_BUTTON],
+      text: [t.usedHead(res.site.name), ...lines].join('\n'),
+      buttons: [{ id: `stock_undo:${done.batchId}`, title: '↩️ Undo' }, stockButton(turn.lang)],
     });
   }
 
@@ -294,29 +296,26 @@ export class StockFlow implements FlowHandler {
     if (!levels.length) {
       return turn.reply({
         kind: 'buttons',
-        text: `📦 ${res.site.name}: abhi ${want ? 'is maal ka ' : ''}koi stock record nahi.\nStock register ki photo bhejein, ya likhein: "aaj 50 bori cement laga".`,
+        text: STOCK(turn).noStock(res.site.name, !!want),
         buttons: [MENU_BUTTON],
       });
     }
-    return turn.reply(stockMessage(res.site.name, levels));
+    return turn.reply(stockMessage(res.site.name, levels, turn.lang));
   }
 
   /** Runs `fn` on a draft page; says so if it was saved or cancelled meanwhile. */
   private async withDraft(turn: Turn, regId: string, fn: (reg: StockRegister) => Promise<unknown>) {
+    const t = STOCK(turn);
     const reg = await this.registers.inCompany(turn.company._id, regId);
-    if (!reg) return turn.reply('Ye register page nahi mila.');
-    if (reg.status !== 'DRAFT')
-      return turn.reply(
-        reg.status === 'SAVED'
-          ? '✅ Ye page save ho chuka hai. Badalna ho to [Undo] karke photo dobara bhejein.'
-          : 'Ye page chhod diya gaya tha. Photo dobara bhejein.',
-      );
+    if (!reg) return turn.reply(t.notFound);
+    if (reg.status !== 'DRAFT') return turn.reply(reg.status === 'SAVED' ? t.draftSaved : t.draftDropped);
     return fn(reg);
   }
 }
 
 /** "Save karne par" bullets: what the page adds, what is already in OCTO, and the stock after. */
-export function planLines(p: RegisterPlan, material: string): string[] {
+export function planLines(p: RegisterPlan, material: string, lang: Lang = DEFAULT_LANG): string[] {
+  const t = STOCK(lang);
   const u = p.unit;
   const usedNew = p.used.filter((x) => !x.same);
   const replacing = usedNew.filter((x) => x.replaces > 0).length;
@@ -324,43 +323,42 @@ export function planLines(p: RegisterPlan, material: string): string[] {
   const newIn = p.received.filter((r) => !r.duplicate);
   const dupIn = p.received.length - newIn.length;
   return [
-    p.opening ? `• Opening ${qtyText(p.opening.qty, u)} (${dayLabel(p.opening.dateKey)})${p.opening.already ? ': pehle se hai' : ''}` : '',
-    usedNew.length
-      ? `• Kharch ${usedNew.length} din: ${qtyText(sum(usedNew.map((x) => x.qty)), u)}${replacing ? ` (${replacing} din ki purani entry badlegi)` : ''}`
-      : '',
-    sameDays ? `• ${sameDays} din ka kharch pehle se same hai` : '',
-    newIn.length ? `• Maal aaya: ${newIn.map((r) => `${qtyText(r.qty, u)} (${dayLabel(r.dateKey)})`).join(', ')}` : '',
-    dupIn ? `• ${dupIn} delivery pehle se logged hai, dobara nahi judegi` : '',
+    p.opening ? t.planOpening(qtyText(p.opening.qty, u), dayLabel(p.opening.dateKey), p.opening.already) : '',
+    usedNew.length ? t.usedDays(usedNew.length, qtyText(sum(usedNew.map((x) => x.qty)), u)) + (replacing ? t.planReplacing(replacing) : '') : '',
+    sameDays ? t.planSame(sameDays) : '',
+    newIn.length ? t.received(newIn.map((r) => `${qtyText(r.qty, u)} (${dayLabel(r.dateKey)})`).join(', ')) : '',
+    dupIn ? t.planDuplicate(dupIn) : '',
     `• ${material} stock: ${qtyText(p.before, u)} → *${qtyText(p.after, u)}*`,
   ].filter(Boolean);
 }
 
 /** The stock reply: one fixed-width line per material, and a warning for what runs out soon. */
-export function stockMessage(siteName: string, levels: StockLevel[]): OutboundMessage {
+export function stockMessage(siteName: string, levels: StockLevel[], lang: Lang = DEFAULT_LANG): OutboundMessage {
+  const t = STOCK(lang);
   const rows = levels
     .slice(0, 15)
-    .map((l) => `${l.material.slice(0, 10).padEnd(10)} ${qtyText(l.qty, l.unit).padStart(12)}${l.qty < 0 ? '  ⚠️' : lowNote(l, true)}`);
+    .map((l) => `${l.material.slice(0, 10).padEnd(10)} ${qtyText(l.qty, l.unit).padStart(12)}${l.qty < 0 ? '  ⚠️' : lowNote(l, true, lang)}`);
   const low = levels.filter((l) => l.daysLeft != null && l.daysLeft <= LOW_DAYS);
   const rate = levels
     .filter((l) => l.perDay)
     .slice(0, 2)
-    .map((l) => `${l.material} roz ~${qtyText(round3(l.perDay!), l.unit)}`);
+    .map((l) => t.rate(l.material, qtyText(round3(l.perDay!), l.unit)));
   const text = [
-    `📦 *${siteName} stock*`,
+    t.stockHead(siteName),
     '```',
     ...rows,
     '```',
-    rate.length ? `Kharch: ${rate.join(', ')}` : '',
-    low.length ? `⚠️ ${low.map((l) => l.material).join(', ')} ${LOW_DAYS} din mein khatam ho sakta hai. Indent bhejein.` : '',
-    levels.some((l) => l.qty < 0) ? 'Minus stock = opening nahi pata. Register ki photo bhejein.' : '',
+    rate.length ? t.rates(rate.join(', ')) : '',
+    low.length ? t.runningOut(low.map((l) => l.material).join(', '), LOW_DAYS) : '',
+    levels.some((l) => l.qty < 0) ? t.minusStock : '',
   ];
   return { kind: 'buttons', text: text.filter(Boolean).join('\n'), buttons: [MENU_BUTTON] };
 }
 
-function lowNote(l: StockLevel | undefined, short = false): string {
+function lowNote(l: StockLevel | undefined, short = false, lang: Lang = DEFAULT_LANG): string {
   if (!l?.daysLeft && l?.daysLeft !== 0) return '';
   if (l.daysLeft > LOW_DAYS) return '';
-  return short ? `  ⚠️ ${l.daysLeft}d` : ` ⚠️ ~${l.daysLeft} din ka`;
+  return short ? `  ⚠️ ${l.daysLeft}d` : STOCK(lang).lowLong(l.daysLeft);
 }
 
 /**

@@ -13,6 +13,7 @@ import type {
   DashSummary,
   DealerAccount,
   LabourGrid,
+  LanguageSettings,
   LedgerRow,
   Overview,
   PortalMe,
@@ -133,6 +134,19 @@ export class DashboardController {
   @UseGuards(SessionGuard)
   async wageDay(@Sess() s: Session, @Body() body: { day: number }) {
     return this.portal.setWageDay(dashUser(s), body?.day);
+  }
+
+  /** The bot's reply language: the person's own, and (owner) the team default. */
+  @Get('settings/language')
+  @UseGuards(SessionGuard)
+  async language(@Sess() s: Session): Promise<LanguageSettings> {
+    return this.dash.language(dashUser(s));
+  }
+
+  @Post('settings/language')
+  @UseGuards(SessionGuard)
+  async setLanguage(@Sess() s: Session, @Body() body: { mine?: unknown; team?: unknown }): Promise<LanguageSettings> {
+    return this.dash.setLanguage(dashUser(s), body);
   }
 
   @Get('alerts')

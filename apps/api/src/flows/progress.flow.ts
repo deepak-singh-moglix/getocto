@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Lang, langOf } from '../common/i18n';
 import { Crew, Interpretation } from '../common/types';
 import { fuzzyPick, istDateKey, istDateLabel, istDayRange, titleCase } from '../common/util';
-import { PERIOD_LABEL, periodRange } from './query.flow';
+import { periodRange } from './query.flow';
 import { DirectoryService } from '../core/directory.service';
 import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
@@ -10,6 +11,8 @@ import { SiteResolver } from './site.resolver';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { DailyProgressRepository } from '../repositories';
+import { PROGRESS } from './text/progress.text';
+import { QUERY } from './text/query.text';
 
 /** Flow C: 6 PM progress & labour prompt (utility template), replies and site photos. */
 @Injectable()
@@ -29,17 +32,29 @@ export class ProgressFlow implements FlowHandler {
     };
   }
 
-  /** 6 PM: one pre-approved utility template per supervisor × site. Their reply reopens the 24h window. */
-  async promptSupervisor(sup: User, site: Site) {
+  /**
+   * 6 PM: one pre-approved utility template per supervisor × site. Their reply reopens the 24h window.
+   * `lang` is the supervisor's reply language; pass `langOf(sup, company)` to honour the company default.
+   */
+  async promptSupervisor(sup: User, site: Site, lang: Lang = langOf(sup)) {
     const dateKey = istDateKey();
     await this.progress.markPrompted(site.companyId, site._id, dateKey);
-    const text = `🏗️ ${site.name} Site: Aaj ka kaam, labour count aur 2 site photos bhejein.`;
-    const buttons = [{ id: `prog_start:${site._id}`, title: 'Abhi bhejta hoon' }];
-    // Free inside the 24h window; otherwise the ~14 paise utility template.
+    const t = PROGRESS(lang);
+    const h = PROGRESS('hinglish');
+    const text = t.prompt(site.name);
+    const id = `prog_start:${site._id}`;
+    // Free inside the 24h window; otherwise the ~14 paise utility template (approved in Hindi, sent as it is).
     await this.messaging.sendProactive(
       sup.phone,
-      { kind: 'buttons', text, buttons },
-      { kind: 'template', name: 'octo_daily_progress', language: 'hi', params: [site.name], preview: text, buttons },
+      { kind: 'buttons', text, buttons: [{ id, title: t.sendNow }] },
+      {
+        kind: 'template',
+        name: 'octo_daily_progress',
+        language: 'hi',
+        params: [site.name],
+        preview: h.prompt(site.name),
+        buttons: [{ id, title: h.sendNow }],
+      },
       { job: 'progress_prompt' },
     );
     await this.dir.setActiveSite(sup.phone, site._id);
@@ -49,11 +64,10 @@ export class ProgressFlow implements FlowHandler {
 
   async start(turn: Turn, siteId: string) {
     const site = turn.sites.find((s) => String(s._id) === siteId);
-    if (!site) return turn.reply('Site nahi mili.');
+    const t = PROGRESS(turn);
+    if (!site) return turn.reply(t.siteNotFound);
     await this.dir.setActiveSite(turn.user.phone, site._id);
-    await turn.reply(
-      `👍 Bhejiye — ${site.name} ka aaj ka kaam (voice/text), mistri-beldar count, aur 2 photos.\nJaise: "Boundary wall plaster 400 sqft complete, 8 mistri 12 beldar"`,
-    );
+    await turn.reply(t.start(site.name));
   }
 
   private awaitingSite(turn: Turn): string | undefined {
@@ -83,13 +97,14 @@ export class ProgressFlow implements FlowHandler {
       reportedBy: turn.user._id,
     });
 
+    const t = PROGRESS(turn);
     const labour = labourText(doc!);
     const parts: string[] = [];
-    if (work.length) parts.push(`Kaam: ${work.join('; ')}`);
-    if (labour) parts.push(`Labour: ${labour}`);
-    if (isPhoto) parts.push(`📷 Photo ${doc!.photoIds.length} saved`);
-    const need = doc!.photoIds.length < 2 ? `\n${2 - doc!.photoIds.length} site photo aur bhejein.` : '';
-    await turn.reply(`✅ ${res.site.name} progress saved${parts.length ? '\n' + parts.join('\n') : ''}${need}`);
+    if (work.length) parts.push(t.work(work.join('; ')));
+    if (labour) parts.push(t.labour(labour));
+    if (isPhoto) parts.push(t.photoSaved(doc!.photoIds.length));
+    const need = doc!.photoIds.length < 2 ? t.needPhotos(2 - doc!.photoIds.length) : '';
+    await turn.reply(`${t.saved(res.site.name)}${parts.length ? '\n' + parts.join('\n') : ''}${need}`);
   }
 
   /** "manoj ke kitne labour aaye", "aaj kitne log aaye": headcount per day from progress reports. */
@@ -98,7 +113,8 @@ export class ProgressFlow implements FlowHandler {
     const { from, to } = periodRange(period);
     const named = interp.siteName ? this.dir.matchSite(interp.siteName, turn.sites) : undefined;
     const scope = named ? [named] : turn.sites;
-    if (!scope.length) return turn.reply('Aapki koi site nahi hai.');
+    const t = PROGRESS(turn);
+    if (!scope.length) return turn.reply(t.noSites);
     const rows = await this.progress.search(turn.company._id, {
       siteIds: scope.map((s) => s._id),
       fromKey: from ? istDateKey(from) : null,
@@ -106,7 +122,7 @@ export class ProgressFlow implements FlowHandler {
     });
     const who = interp.query?.name?.trim() || null;
     const siteName = (id: any) => scope.find((s) => String(s._id) === String(id))?.name ?? '';
-    const when$ = PERIOD_LABEL[period];
+    const when$ = QUERY(turn).period[period];
     const days = rows
       .map((r) => {
         const crews = (r.crews ?? []).filter((c) => !who || (c.contractor && fuzzyPick(who, [c.contractor], (x) => [x])));
@@ -115,20 +131,16 @@ export class ProgressFlow implements FlowHandler {
       })
       .filter((d) => d.heads > 0);
     if (!days.length) {
-      return turn.reply(
-        who
-          ? `🔎 ${titleCase(who)} ki team ka ${when$} koi labour count nahi mila. Progress report mein likhein, jaise "Contractor: ${titleCase(who)}, Manpower: 7, Team: Steel Fixing".`
-          : `🔎 ${when$} koi labour count nahi aaya. Kaam ke update mein likhein, jaise "8 mistri 12 beldar".`,
-      );
+      return turn.reply(who ? t.noTeamCount(titleCase(who), when$) : t.noCount(when$));
     }
     const total = days.reduce((a, d) => a + d.heads, 0);
     const lines = days.slice(0, 7).map(({ r, crews, heads }) => {
       const detail = crews.length ? ` (${crews.map((c) => [c.trade, c.location, c.count].filter((x) => x != null && x !== '').join(' ')).join(', ')})` : '';
       return `${istDateLabel(r.dateKey)} · ${scope.length > 1 ? `${siteName(r.siteId)} · ` : ''}*${heads}*${detail}`;
     });
-    const head = who ? `👷 *${titleCase(who)}* ke labour — ${when$}` : `👷 Labour — ${when$}`;
+    const head = who ? t.teamHead(titleCase(who), when$) : t.head(when$);
     await turn.reply(
-      `${head}${named ? ` · ${named.name}` : ''}\nKul *${total}* man-days, ${days.length} din (avg ${Math.round(total / days.length)}/din)\n\n${lines.join('\n')}${days.length > 7 ? `\n…aur ${days.length - 7} din` : ''}`,
+      `${head}${named ? ` · ${named.name}` : ''}\n${t.total(total, days.length, Math.round(total / days.length))}\n\n${lines.join('\n')}${days.length > 7 ? t.moreDays(days.length - 7) : ''}`,
     );
   }
 

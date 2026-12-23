@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { Lang } from '../common/i18n';
 import { Interpretation } from '../common/types';
 import { inr, itemsText } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
@@ -10,6 +11,7 @@ import { choose, Turn } from './turn';
 import { parseAmount } from './tap';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { Khata, KhataService } from './khata.service';
+import { dealerLink, KHATA } from './text/khata.text';
 
 /**
  * Flow 11: dealer khata. Verified challans credit the dealer (bill value), money paid to
@@ -65,24 +67,23 @@ export class KhataFlow implements FlowHandler {
     };
   }
 
-  text(k: Khata, forDealer = false): string {
+  /** The statement: for the owner/supervisor in `lang`; for the dealer always Hinglish. */
+  text(k: Khata, forDealer = false, lang: Lang = 'hinglish'): string {
+    const t = KHATA(forDealer ? 'hinglish' : lang);
     const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
-    const head = forDealer ? `📒 *${k.company}* ke saath aapka khata` : `📒 *${k.dealer.name}* — khata`;
-    if (!k.rows.length) return `${head}\nAbhi koi confirmed challan ya payment nahi.${k.pending ? `\n⏳ ${k.pending} delivery confirm baaki.` : ''}`;
+    const head = forDealer ? t.headDealer(k.company) : t.head(k.dealer.name);
+    if (!k.rows.length) return `${head}\n${t.empty}${k.pending ? t.emptyPending(k.pending) : ''}`;
     const lines = k.rows
       .slice(-12)
       .map((r) =>
         r.kind === 'BILL'
-          ? `${day(r.at)} · 📦 ${r.what} · Bill ${r.bill != null ? inr(r.bill) : '_amount baaki_'} → Baaki ${inr(r.balance)}`
-          : `${day(r.at)} · 💸 ${r.what} ${inr(r.paid)} → Baaki ${inr(r.balance)}`,
+          ? t.billRow(day(r.at), r.what, r.bill != null ? inr(r.bill) : t.amountMissing, inr(r.balance))
+          : t.payRow(day(r.at), r.what, inr(r.paid), inr(r.balance)),
       );
-    const notes = [
-      k.unpriced ? `ℹ️ ${k.unpriced} challan ka bill amount nahi likha — bhejein: "${k.dealer.name} bill 45000"` : '',
-      k.pending ? `⏳ ${k.pending} delivery dealer confirm baaki (khata mein nahi)` : '',
-    ].filter(Boolean);
+    const notes = [k.unpriced ? t.unpriced(k.unpriced, k.dealer.name) : '', k.pending ? t.pending(k.pending) : ''].filter(Boolean);
     return (
-      `${head}\n_Date · Maal/Payment · Bill · Baaki_\n${k.rows.length > 12 ? `…pehle ki ${k.rows.length - 12} entries\n` : ''}${lines.join('\n')}\n\n` +
-      `Total bill: ${inr(k.billed)} · Paid: ${inr(k.paid)}\n*Balance Due: ${inr(k.due)}*` +
+      `${head}\n${t.columns}\n${k.rows.length > 12 ? t.earlier(k.rows.length - 12) : ''}${lines.join('\n')}\n\n` +
+      t.totals(inr(k.billed), inr(k.paid), inr(k.due)) +
       (notes.length ? `\n\n${notes.join('\n')}` : '')
     );
   }
@@ -90,61 +91,51 @@ export class KhataFlow implements FlowHandler {
   /** Owner/supervisor: "Rakesh Traders hisaab". */
   async show(turn: Turn, interp: Interpretation, dealerOverride?: Dealer) {
     const dealer = dealerOverride ?? (await this.findDealer(turn.company._id, interp.query?.name ?? interp.material?.dealerName ?? interp.person?.name));
+    const t = KHATA(turn);
     if (!dealer) {
       const all = await this.dir.companyDealers(turn.company._id);
-      if (!all.length) return turn.reply('Abhi koi dealer nahi. Dealer ka contact share karein (📎 → Contact), phir 🚚 Dealer chunein.');
-      return turn.reply(
-        choose(
-          '📒 Kaunse dealer ka khata?',
-          all.map((d) => ({ id: `khata:${d._id}`, title: d.name })),
-          'Dealer chunein',
-          'Dealers',
-        ),
-      );
+      if (!all.length) return turn.reply(t.noDealers);
+      const rows = all.map((d) => ({ id: `khata:${d._id}`, title: d.name }));
+      return turn.reply(choose(t.whichDealer, rows, t.pickDealer, 'Dealers'));
     }
     const k = await this.khata.build(dealer);
-    const buttons = [{ id: `khata_link:${dealer._id}`, title: '🔗 Balance link bhejo' }];
-    if (k.due > 0) buttons.unshift({ id: `khata_pay:${dealer._id}`, title: '💸 Payment likho' });
-    return turn.reply({ kind: 'buttons', text: this.text(k), buttons });
+    const buttons = [{ id: `khata_link:${dealer._id}`, title: t.linkButton }];
+    if (k.due > 0) buttons.unshift({ id: `khata_pay:${dealer._id}`, title: t.payButton });
+    return turn.reply({ kind: 'buttons', text: this.text(k, false, turn.lang), buttons });
   }
 
   async showById(turn: Turn, dealerId: string) {
     const dealer = await this.dealerRepo.inCompany(turn.company._id, dealerId);
-    if (!dealer) return turn.reply('Dealer nahi mila.');
+    if (!dealer) return turn.reply(KHATA(turn).noDealer);
     return this.show(turn, { intent: 'DEALER_KHATA', confidence: 1 }, dealer);
   }
 
   /** [Payment likho]: the whole due in one tap, or any other amount typed / spoken. */
   async askPayment(turn: Turn, dealerId: string) {
     const dealer = await this.dealerRepo.inCompany(turn.company._id, dealerId);
-    if (!dealer) return turn.reply('Dealer nahi mila.');
+    const t = KHATA(turn);
+    if (!dealer) return turn.reply(t.noDealer);
     const k = await this.khata.build(dealer);
-    if (k.due <= 0) return turn.reply(`✅ ${dealer.name} ka kuch baaki nahi.`);
+    if (k.due <= 0) return turn.reply(t.nothingDue(dealer.name));
     await this.dir.setAwaiting(turn.user.phone, 'DEALER_PAY', { dealerId }, 30);
-    const buttons = [{ id: `khata_paid:${dealer._id}:${Math.round(k.due)}`, title: `Poora ${inr(Math.round(k.due))}` }];
-    return turn.reply({
-      kind: 'buttons',
-      text: `💸 *${dealer.name}* ko kitna diya? Baaki ${inr(k.due)}.\nPoora diya to dabayein, warna amount bolein ya likhein (jaise "50000").`,
-      buttons,
-    });
+    const buttons = [{ id: `khata_paid:${dealer._id}:${Math.round(k.due)}`, title: t.payFull(inr(Math.round(k.due))) }];
+    return turn.reply({ kind: 'buttons', text: t.howMuch(dealer.name, inr(k.due)), buttons });
   }
 
   /** Books the payment as an expense naming the dealer (how the khata counts payments). */
   async pay(turn: Turn, dealerId: string, amount: number) {
     await this.dir.setAwaiting(turn.user.phone, null);
     const dealer = await this.dealerRepo.inCompany(turn.company._id, dealerId);
-    if (!dealer || !(amount > 0)) return turn.reply('Dealer nahi mila.');
+    if (!dealer || !(amount > 0)) return turn.reply(KHATA(turn).noDealer);
     const items = [{ category: 'MATERIAL' as const, item: `Payment · ${dealer.name}`, amount }];
     return turn.run({ intent: 'EXPENSE', confidence: 1, engine: 'tap', expense: { items, total: amount, paidTo: dealer.name } });
   }
 
   async shareLink(turn: Turn, dealerId: string) {
     const dealer = await this.dealerRepo.inCompany(turn.company._id, dealerId);
-    if (!dealer) return turn.reply('Dealer nahi mila.');
+    if (!dealer) return turn.reply(KHATA(turn).noDealer);
     const k = await this.khata.build(dealer);
-    await turn.reply(
-      `🔗 *${dealer.name}* ka khata link (30 din valid):\n${this.khata.link(String(dealer._id))}\n\nBalance Due: *${inr(k.due)}*. Ye message dealer ko forward kar dein — bina login khul jayega.`,
-    );
+    await turn.reply(dealerLink(dealer.name, this.khata.link(String(dealer._id)), inr(k.due)));
   }
 
   /** Dealer in their own chat: "hisaab" → their khata with each company they supply. */
@@ -161,13 +152,13 @@ export class KhataFlow implements FlowHandler {
     if (!dealer) return false;
     const r = await this.receipts.latestUnpricedOfDealer(turn.company._id, dealer._id);
     if (!r) {
-      await turn.reply(`${dealer.name} ka koi challan bina amount ke nahi mila.`);
+      await turn.reply(KHATA(turn).noUnpriced(dealer.name));
       return true;
     }
     r.amount = amount;
     await r.save();
     const k = await this.khata.build(dealer);
-    await turn.reply(`🧾 ${itemsText(r)} ka bill ${inr(amount)} likh diya. ${dealer.name} Balance Due: *${inr(k.due)}*`);
+    await turn.reply(KHATA(turn).billSet(itemsText(r), inr(amount), dealer.name, inr(k.due)));
     return true;
   }
 
@@ -178,6 +169,7 @@ export class KhataFlow implements FlowHandler {
     if (!r) return;
     const dealer = r.dealerId ? await this.dealerRepo.inCompany(r.companyId, r.dealerId) : null;
     const k = dealer ? await this.khata.build(dealer) : null;
-    await turn.reply(`🧾 Bill ${inr(amount)} save · ${itemsText(r)}${k ? `\n📒 ${k.dealer.name} Balance Due: *${inr(k.due)}*` : ''}`);
+    const t = KHATA(turn);
+    await turn.reply(t.billSaved(inr(amount), itemsText(r)) + (k ? t.dueLine(k.dealer.name, inr(k.due)) : ''));
   }
 }

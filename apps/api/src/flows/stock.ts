@@ -1,5 +1,7 @@
+import { DEFAULT_LANG, Lang } from '../common/i18n';
 import { titleCase } from '../common/util';
 import { RegisterRow } from '../schemas';
+import { STOCK } from './text/stock.text';
 
 /*
  * Pure helpers for site stock: naming a material the same way everywhere, units, and the
@@ -90,34 +92,34 @@ export function checkRows(rows: RegisterRow[]): RowCheck[] {
 }
 
 /** Rows whose written balance doesn't add up, as "05 Oct: likha 45, hisaab se 50". */
-export function mismatchLines(rows: RegisterRow[], unit: string): string[] {
-  return checkRows(rows).flatMap((c, i) =>
-    c.ok ? [] : [`⚠️ ${dayLabel(rows[i].dateKey)}: register mein ${qtyText(c.written!, unit)}, hisaab se ${qtyText(c.expected!, unit)}`],
-  );
+export function mismatchLines(rows: RegisterRow[], unit: string, lang: Lang = DEFAULT_LANG): string[] {
+  const t = STOCK(lang);
+  return checkRows(rows).flatMap((c, i) => (c.ok ? [] : [t.mismatch(dayLabel(rows[i].dateKey), qtyText(c.written!, unit), qtyText(c.expected!, unit))]));
 }
 
 /** The page as a fixed-width table (WhatsApp shows ``` text in monospace). */
-export function registerTable(rows: RegisterRow[]): string {
+export function registerTable(rows: RegisterRow[], lang: Lang = DEFAULT_LANG): string {
   const cell = (n: number | null | undefined, w: number) => (n == null ? '–' : String(round3(n))).padStart(w);
   const lines = rows.map((r) => {
     const date = dayLabel(r.dateKey).padEnd(6);
     if (r.opening != null) return `${date}   OB     –  ${cell(r.opening, 5)}`;
     return `${date} ${cell(r.received, 4)}  ${cell(r.used, 4)}  ${cell(r.balance, 5)}`;
   });
-  return ['```', 'Date   Aaya Kharch Bacha', ...lines, '```'].join('\n');
+  return ['```', STOCK(lang).tableHead, ...lines, '```'].join('\n');
 }
 
 /** What a row says, for list pickers: "05 Oct · aaya 200, kharch 155". */
-export function rowLabel(r: RegisterRow): string {
+export function rowLabel(r: RegisterRow, lang: Lang = DEFAULT_LANG): string {
+  const t = STOCK(lang);
   const parts = [
-    r.opening != null ? `opening ${round3(r.opening)}` : '',
-    r.received ? `aaya ${round3(r.received)}` : '',
-    r.used ? `kharch ${round3(r.used)}` : '',
-    r.balance != null && r.opening == null ? `bacha ${round3(r.balance)}` : '',
+    r.opening != null ? t.rowOpening(round3(r.opening)) : '',
+    r.received ? t.rowReceived(round3(r.received)) : '',
+    r.used ? t.rowUsed(round3(r.used)) : '',
+    r.balance != null && r.opening == null ? t.rowBalance(round3(r.balance)) : '',
   ].filter(Boolean);
-  return `${dayLabel(r.dateKey)} · ${parts.join(', ') || 'khali'}`;
+  return `${dayLabel(r.dateKey)} · ${parts.join(', ') || t.rowEmpty}`;
 }
 
-/** Register fields a user can correct, with how a button names them. */
+/** Register fields a user can correct, with how a button names them (Hinglish; `STOCK(lang).fields` for others). */
 export const ROW_FIELDS = { opening: 'Opening', received: 'Aaya', used: 'Kharch', balance: 'Bacha' } as const;
 export type RowField = keyof typeof ROW_FIELDS;

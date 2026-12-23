@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import type { CustomerLanguages } from '@octo/shared';
+import { isLang, langOf } from '../common/i18n';
 import { Types } from 'mongoose';
 import { CATEGORY_LABEL, ExpenseCategory } from '../common/types';
 import { istDateKey, istDayRange } from '../common/util';
@@ -31,7 +33,7 @@ const idStr = (v: unknown) => String(v);
 
 /**
  * The OCTO team's view across every customer: sales pipeline, who signed up, who is active,
- * and what each company and site is doing. Read-only; nothing here changes customer data.
+ * and what each company and site is doing. Read-only, except the bot's reply language.
  */
 @Injectable()
 export class PlatformServiceImpl implements PlatformService {
@@ -356,5 +358,30 @@ export class PlatformServiceImpl implements PlatformService {
         balance: w.balance,
       })),
     };
+  }
+
+  async languages(id: string): Promise<CustomerLanguages> {
+    const company = Types.ObjectId.isValid(id) ? await this.companyRepo.byId(id) : null;
+    if (!company) throw new NotFoundException();
+    const users = await this.userRepo.ofCompany(company._id);
+    return {
+      team: langOf(null, company),
+      people: users.filter((u) => u.active).map((u) => ({ id: idStr(u._id), name: u.name, phone: u.phone, role: u.role, language: u.language ?? null })),
+    };
+  }
+
+  async setLanguage(id: string, body: { team?: unknown; userId?: unknown; language?: unknown }): Promise<CustomerLanguages> {
+    const { team, userId, language } = body ?? {};
+    if (!Types.ObjectId.isValid(id)) throw new NotFoundException();
+    if (team !== undefined) {
+      if (!isLang(team)) throw new BadRequestException('team must be en or hinglish');
+      await this.companyRepo.setLanguage(id, team);
+    }
+    if (userId !== undefined) {
+      if (typeof userId !== 'string' || !Types.ObjectId.isValid(userId)) throw new BadRequestException('bad userId');
+      if (language !== null && !isLang(language)) throw new BadRequestException('language must be en, hinglish or null');
+      await this.userRepo.setLanguage(new Types.ObjectId(id), userId, language);
+    }
+    return this.languages(id);
   }
 }

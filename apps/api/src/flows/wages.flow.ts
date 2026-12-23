@@ -11,6 +11,7 @@ import { previousWeek, sheetText, total } from './wages';
 import { WagesService } from './wages.service';
 import { sheetMessage } from './wages.service.impl';
 import { WorkerRepository } from '../repositories';
+import { WAGES } from './text/wages.text';
 
 /** Words that ask for the whole site's sheet, not one worker. */
 const SHEET_WORDS = new Set(['sheet', 'sab', 'sabka', 'sabki', 'sabhi', 'saare', 'sare', 'list', 'site', 'all', 'puri', 'poori']);
@@ -61,51 +62,48 @@ export class WagesFlow implements FlowHandler {
     let week = this.wages.week(turn.company);
     if (interp.query?.period === 'LAST_WEEK') week = previousWeek(week);
     const sheet = await this.wages.load(res.site, week);
+    const opts = { running: sheet.running, lang: turn.lang };
     if (!sheet.lines.length) {
       const any = (await this.labourService.siteWorkers(res.site)).length;
-      return turn.reply(
-        any
-          ? sheetText(res.site.name, week, [], 'OPEN', { running: sheet.running })
-          : `${res.site.name} par koi worker nahi hai. Rate ke saath add karein: "Raju mistri 900 roz", phir haazri lagegi.`,
-      );
+      return turn.reply(any ? sheetText(res.site.name, week, [], 'OPEN', opts) : WAGES(turn).noWorkers(res.site.name));
     }
-    return turn.reply(sheetMessage(sheet, turn.user.role, sheetText(res.site.name, week, sheet.lines, sheet.status, { running: sheet.running })));
+    return turn.reply(sheetMessage(sheet, turn.user.role, sheetText(res.site.name, week, sheet.lines, sheet.status, opts), turn.lang));
   }
 
   private async act(turn: Turn, siteId: string, weekTo: string, what: 'approve' | 'pay' | 'ask') {
+    const t = WAGES(turn);
     const site = turn.sites.find((s) => String(s._id) === siteId);
-    if (!site || !/^\d{4}-\d{2}-\d{2}$/.test(weekTo ?? '')) return turn.reply('Ye hafta sheet ab nahi mili.');
+    if (!site || !/^\d{4}-\d{2}-\d{2}$/.test(weekTo ?? '')) return turn.reply(t.sheetGone);
     const week = this.wages.week(turn.company, weekTo);
     try {
       if (what === 'approve') {
         const r = await this.wages.approve(turn.user, site, week);
-        if (r.status === 'PAID') return turn.reply('Ye hafta pehle hi de diya gaya hai.');
-        const told =
-          'told' in r && r.told.length
-            ? ` ${r.told.join(', ')} ko bhej diya, wo dekar batayenge.`
-            : ' Is site par koi supervisor nahi, aap khud de kar "Maine de diya" dabayein.';
-        return turn.reply(sheetMessage(r, turn.user.role, `✅ ${site.name} ka hafta approve: ${inr(total(r.lines))}.${told}`));
+        if (r.status === 'PAID') return turn.reply(t.alreadyPaid);
+        const told = 'told' in r && r.told.length ? t.toldSups(r.told.join(', ')) : t.noSup;
+        return turn.reply(sheetMessage(r, turn.user.role, t.approved(site.name, inr(total(r.lines)), told), turn.lang));
       }
       if (what === 'ask') {
         const sheet = await this.wages.load(site, week);
-        if (sheet.status !== 'OPEN') return turn.reply(sheetMessage(sheet, turn.user.role, sheetText(site.name, week, sheet.lines, sheet.status)));
+        if (sheet.status !== 'OPEN') {
+          return turn.reply(sheetMessage(sheet, turn.user.role, sheetText(site.name, week, sheet.lines, sheet.status, { lang: turn.lang }), turn.lang));
+        }
         const owner = await this.dir.owner(turn.company._id);
-        if (!owner) return turn.reply('Malik ka number nahi mila.');
-        await this.wages.send(owner, sheet, `${turn.user.name} ne approve ke liye bheja, kul ${inr(total(sheet.lines))}`);
-        return turn.reply('📤 Malik ko approve ke liye bhej diya. Approve hote hi yahan batayenge.');
+        if (!owner) return turn.reply(t.noOwner);
+        await this.wages.send(owner, sheet, (lang) => WAGES(lang).sentForApproval(turn.user.name, inr(total(sheet.lines))));
+        return turn.reply(t.sentToOwner);
       }
-      const r = await this.wages.pay(turn.user, site, week);
-      if (!r.groupId) return turn.reply('Ye hafta pehle hi de diya gaya hai.');
+      const r = await this.wages.pay(turn.user, site, week, turn.lang);
+      if (!r.groupId) return turn.reply(t.alreadyPaid);
       await this.dir.setLastAction(turn.user.phone, 'LEDGER', r.groupId);
-      const from = turn.user.role === 'SUPERVISOR' ? ' aapke site cash se' : '';
+      const from = turn.user.role === 'SUPERVISOR' ? t.fromSiteCash : '';
       const names = r.sheet.lines
         .filter((l) => l.net > 0)
         .map((l) => `${l.name} ${inr(l.net)}`)
         .join(', ');
       return turn.reply({
         kind: 'buttons',
-        text: `✅ ${site.name} ka hafta ${inr(r.amount)}${from} diya, Labour mein save: ${names}.`,
-        buttons: [{ id: `undo:${r.groupId}`, title: 'Undo' }],
+        text: t.paid(site.name, inr(r.amount), from, names),
+        buttons: [{ id: `undo:${r.groupId}`, title: t.undo }],
       });
     } catch (e) {
       if (e instanceof HttpException) return turn.reply(`⚠️ ${e.message}`);

@@ -1,6 +1,8 @@
+import { HasLang } from '../common/i18n';
 import { escapeRe } from '../core/directory.service';
 import { inr, itemsText, normName, titleCase } from '../common/util';
 import { MaterialReceipt, ReceiptStatus } from '../schemas';
+import { QUERY } from './text/query.text';
 
 /* Pieces of QueryFlow's answers that need no database: name matching, tallies and the reply text. */
 
@@ -15,13 +17,6 @@ export interface Line {
   site?: string;
 }
 
-export const NO_SITES = 'Aapki koi site nahi hai, isliye hisaab nahi dikha sakte.';
-export const RECEIPT_STATUS: Record<ReceiptStatus, string> = {
-  VERIFIED: '✅ confirmed',
-  PENDING_DEALER: '⏳ dealer confirm baaki',
-  AWAITING_DEALER_PHONE: '⏳ dealer number baaki',
-  DISPUTED: '⚠️ disputed',
-};
 export const shortDay = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
 
 /** A regex for the first real word of a name, at a word start: "rakesh" finds "Rakesh Traders". */
@@ -60,32 +55,31 @@ export function tallyMaterials<R extends { items: { material?: string | null; qt
 }
 
 /** Totals per material, the status counts and the five latest deliveries. */
-export function materialSummary(tally: MaterialTally, used: MaterialReceipt[], forDealer: boolean) {
+export function materialSummary(tally: MaterialTally, used: MaterialReceipt[], forDealer: boolean, lang: HasLang) {
+  const t = QUERY(lang);
   const count = (st: ReceiptStatus[]) => used.filter((r) => st.includes(r.status)).length;
   const qty = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, ''));
   const lines = [...tally.values()]
     .sort((a, b) => b.deliveries - a.deliveries)
-    .map(
-      (t) =>
-        `• ${t.material}: *${t.qty ? `${qty(t.qty)}${t.unit ? ` ${t.unit}` : ''}` : 'qty nahi likhi'}* (${t.deliveries} ${t.deliveries === 1 ? 'delivery' : 'deliveries'})`,
-    );
+    .map((m) => `• ${m.material}: *${m.qty ? `${qty(m.qty)}${m.unit ? ` ${m.unit}` : ''}` : t.noQty}* (${t.deliveries(m.deliveries)})`);
   const recent = used
     .slice(0, 5)
-    .map((r) => `${shortDay(r.createdAt)} · ${itemsText(r)}${forDealer ? '' : ` · ${r.dealerName}`} · ${RECEIPT_STATUS[r.status]}`);
+    .map((r) => `${shortDay(r.createdAt)} · ${itemsText(r)}${forDealer ? '' : ` · ${r.dealerName}`} · ${t.receiptStatus[r.status]}`);
   const status = `✅ ${count(['VERIFIED'])} confirmed · ⏳ ${count(['PENDING_DEALER', 'AWAITING_DEALER_PHONE'])} pending · ⚠️ ${count(['DISPUTED'])} disputed`;
-  return `${lines.join('\n')}\n${status}\n\n_Recent:_\n${recent.join('\n')}${used.length > 5 ? `\n…aur ${used.length - 5}` : ''}`;
+  return `${lines.join('\n')}\n${status}\n\n_Recent:_\n${recent.join('\n')}${used.length > 5 ? t.more(used.length - 5) : ''}`;
 }
 
 /** Totals by mode (cash, UPI, imprest, untagged UPI) and the five latest payments. */
-export function paymentSummary(lines: Line[]) {
+export function paymentSummary(lines: Line[], lang: HasLang) {
+  const t = QUERY(lang);
   const sum = (m: Line['mode']) => lines.filter((l) => l.mode === m).reduce((a, b) => a + b.amount, 0);
   const count = (m: Line['mode']) => lines.filter((l) => l.mode === m).length;
   const parts: string[] = [];
   if (count('CASH')) parts.push(`• Cash: ${inr(sum('CASH'))} (${count('CASH')})`);
   if (count('UPI')) parts.push(`• UPI: ${inr(sum('UPI'))} (${count('UPI')})`);
-  if (count('IMPREST')) parts.push(`• Site cash (imprest): ${inr(sum('IMPREST'))} (${count('IMPREST')})`);
-  if (count('UNTAGGED')) parts.push(`• UPI, site tag baaki: ${inr(sum('UNTAGGED'))} (${count('UNTAGGED')})`);
+  if (count('IMPREST')) parts.push(`• ${t.imprestMode}: ${inr(sum('IMPREST'))} (${count('IMPREST')})`);
+  if (count('UNTAGGED')) parts.push(`• ${t.untaggedMode}: ${inr(sum('UNTAGGED'))} (${count('UNTAGGED')})`);
   const recent = lines.slice(0, 5).map((l) => `${shortDay(l.at)} · ${inr(l.amount)} · ${MODE_LABEL[l.mode]} · ${l.by}${l.what ? ` · ${l.what}` : ''}`);
-  const more = lines.length > 5 ? `\n…aur ${lines.length - 5} entries` : '';
+  const more = lines.length > 5 ? t.moreEntries(lines.length - 5) : '';
   return `${parts.join('\n')}\n\n_Recent:_\n${recent.join('\n')}${more}`;
 }

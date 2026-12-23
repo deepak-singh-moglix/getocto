@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { Lang } from '../common/i18n';
 import { CATEGORY_LABEL, ExpenseCategory, Interpretation, QueryPeriod } from '../common/types';
 import { fuzzyPick, inr, istDateKey, istDayRange, normName, titleCase } from '../common/util';
 import { DirectoryService, escapeRe } from '../core/directory.service';
@@ -8,17 +9,11 @@ import { itemsText } from '../common/util';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { LedgerEntryRepository, MaterialReceiptRepository, PayeeRepository, UpiPaymentRepository, UserRepository, TransferRepository } from '../repositories';
-import { MODE_LABEL, Line, NO_SITES, nameStartRe, tallyMaterials, materialSummary, paymentSummary } from './query.text';
+import { MODE_LABEL, Line, nameStartRe, tallyMaterials, materialSummary, paymentSummary, shortDay } from './query.text';
+import { QUERY } from './text/query.text';
 
-export const PERIOD_LABEL: Record<QueryPeriod, string> = {
-  ALL: 'ab tak',
-  TODAY: 'aaj',
-  YESTERDAY: 'kal',
-  WEEK: 'is hafte',
-  LAST_WEEK: 'pichle hafte',
-  MONTH: 'is mahine',
-  LAST_MONTH: 'pichle mahine',
-};
+/** "ab tak", "is mahine": the Hinglish period words. In a reply use `QUERY(turn).period`. */
+export const PERIOD_LABEL: Record<QueryPeriod, string> = QUERY('hinglish').period;
 
 /** [from, to) for a period, in IST calendar terms. */
 export function periodRange(p: QueryPeriod, now = new Date()): { from: Date | null; to: Date | null } {
@@ -86,9 +81,10 @@ export class QueryFlow implements FlowHandler {
     const { from, to } = periodRange(period);
     const companyId = turn.company._id;
     const { scopeSites, scope } = this.scopeOf(turn, interp);
-    if (!scopeSites.length) return turn.reply(NO_SITES);
+    const t = QUERY(turn);
+    if (!scopeSites.length) return turn.reply(t.noSites);
     const siteIds = scopeSites.map((s) => s._id);
-    const when$ = PERIOD_LABEL[period];
+    const when$ = t.period[period];
 
     // Dealer: prefer a known dealer's full name ("rakesh" → "Rakesh Traders").
     const asked = interp.query?.name?.trim() || null;
@@ -104,19 +100,15 @@ export class QueryFlow implements FlowHandler {
     });
     const { tally, used } = tallyMaterials(rows, matRe);
 
-    const who = dealerName ? `*${dealerName}* se ` : '';
-    const what = interp.query?.material ? titleCase(interp.query.material) : 'maal';
+    const what = interp.query?.material ? titleCase(interp.query.material) : t.material;
     if (!used.length) {
       const spent = matRe ? await this.materialSpend(companyId, siteIds, matRe, from, to) : null;
-      if (spent?.sum)
-        return turn.reply(
-          `📦 ${when$} ${what}${scope}\nDelivery (challan) ka record nahi hai.\n💸 ${what} par kharcha (bills): *${inr(spent.sum)}* (${spent.n})`,
-        );
-      return turn.reply(`🔎 ${who}${when$} koi ${what} receive nahi hua${scope}.\nMaal aane par bhejein, jaise "200 bori cement aaya Rakesh Traders se".`);
+      if (spent?.sum) return turn.reply(t.matNoChallan(when$, what, scope, inr(spent.sum), spent.n));
+      return turn.reply(t.matNone(dealerName, when$, what, scope));
     }
 
-    const extra = await this.materialExtras(companyId, scopeSites, { dealerName, dealerRe, matRe, what, from, to });
-    await turn.reply(`📦 ${who}${when$} ${what}${scope}\n${materialSummary(tally, used, !!dealerName)}${extra}`);
+    const extra = await this.materialExtras(companyId, scopeSites, { dealerName, dealerRe, matRe, what, from, to }, turn.lang);
+    await turn.reply(`${t.matHead(dealerName, when$, what, scope)}\n${materialSummary(tally, used, !!dealerName, turn)}${extra}`);
   }
 
   /**
@@ -127,23 +119,25 @@ export class QueryFlow implements FlowHandler {
     companyId: Types.ObjectId,
     scopeSites: Pick<Site, '_id' | 'companyId'>[],
     q: { dealerName: string | null; dealerRe: RegExp | null; matRe: RegExp | null; what: string; from: Date | null; to: Date | null },
+    lang: Lang,
   ) {
+    const t = QUERY(lang);
     const siteIds = scopeSites.map((s) => s._id);
     let out = '';
     if (q.dealerRe) {
       const upiPaymentIds = await this.payments.idsPaidTo(companyId, { name: q.dealerRe });
       const money = await this.entries.search(companyId, { kind: 'EXPENSE', siteIds, naming: { re: q.dealerRe, upiPaymentIds } });
       const sum = money.reduce((a, b) => a + b.amount, 0);
-      out = `\n\n💸 ${q.dealerName} ko payment ab tak: ${sum ? `*${inr(sum)}*` : 'koi record nahi'}`;
+      out = t.dealerPaid(q.dealerName, sum ? inr(sum) : null);
     }
     // "cement kitna laga": money spent on that material too (parchi/UPI entries naming it).
     if (q.matRe && !q.dealerRe) {
       const spent = await this.materialSpend(companyId, siteIds, q.matRe, q.from, q.to);
-      if (spent.sum) out = `\n\n💸 ${q.what} par kharcha (bills): *${inr(spent.sum)}* (${spent.n})`;
+      if (spent.sum) out = t.matSpent(q.what, inr(spent.sum), spent.n);
     }
     if (scopeSites.length === 1 && !q.dealerRe) {
-      const moved = await this.netFor(scopeSites[0], q.matRe);
-      if (moved.length) out += `\n\n🚚 Transfers:\n${moved.slice(0, 5).join('\n')}`;
+      const moved = await this.netFor(scopeSites[0], q.matRe, lang);
+      if (moved.length) out += t.transfers(moved.slice(0, 5).join('\n'));
     }
     return out;
   }
@@ -155,17 +149,18 @@ export class QueryFlow implements FlowHandler {
     if (!asked) return this.everyone(turn, interp.query?.period ?? 'ALL', interp);
     const period = interp.query?.period ?? 'ALL';
     const { groupSite, scopeSites, scope } = this.scopeOf(turn, interp);
-    if (!scopeSites.length) return turn.reply(NO_SITES);
+    const t = QUERY(turn);
+    if (!scopeSites.length) return turn.reply(t.noSites);
     // Match on any word of the name, at a word start ("Ramu" ↔ "RAMU KUMAR", "Ramu hafta").
     const re = nameStartRe(asked);
-    if (!re) return turn.reply('Naam samajh nahi aaya. Jaise: "ab tak Ramu ko kitne diye?"');
+    if (!re) return turn.reply(t.nameUnclear);
 
-    const { lines, engineer } = await this.paymentsTo(turn.company._id, asked, re, scopeSites, periodRange(period), !groupSite);
+    const { lines, engineer } = await this.paymentsTo(turn.company._id, asked, re, scopeSites, periodRange(period), !groupSite, turn.lang);
     const who = engineer?.name ?? asked;
-    const when$ = PERIOD_LABEL[period];
-    if (!lines.length) return turn.reply(`🔎 ${who} ke naam se ${when$} koi payment nahi mila${scope}.\nEntry mein naam likhein, jaise "Ramu ko 2000 diye".`);
+    const when$ = t.period[period];
+    if (!lines.length) return turn.reply(t.payeeNone(who, when$, scope));
     const total = lines.reduce((a, b) => a + b.amount, 0);
-    await turn.reply(`💸 *${who}* ko ${when$}: *${inr(total)}*${scope}\n${paymentSummary(lines)}`);
+    await turn.reply(`${t.payeeHead(who, when$, inr(total), scope)}\n${paymentSummary(lines, turn)}`);
   }
 
   /**
@@ -180,7 +175,9 @@ export class QueryFlow implements FlowHandler {
     scopeSites: Pick<Site, '_id' | 'name'>[],
     { from, to }: { from: Date | null; to: Date | null },
     withUntagged: boolean,
+    lang: Lang,
   ) {
+    const t = QUERY(lang);
     const siteIds = scopeSites.map((s) => s._id);
     const siteName = (id: unknown) => scopeSites.find((s) => String(s._id) === String(id))?.name;
     const payeeIds = await this.payees.idsNamed(companyId, re);
@@ -223,10 +220,10 @@ export class QueryFlow implements FlowHandler {
         amount: e.amount,
         mode: 'IMPREST' as const,
         by: nameOf(e.createdBy),
-        what: 'Site cash',
+        what: t.siteCash,
         site: siteName(e.siteId),
       })),
-      ...untagged.map((p) => ({ at: p.paidAt, amount: p.amount, mode: 'UNTAGGED' as const, by: nameOf(p.submittedBy), what: 'UPI (site tag baaki)' })),
+      ...untagged.map((p) => ({ at: p.paidAt, amount: p.amount, mode: 'UNTAGGED' as const, by: nameOf(p.submittedBy), what: t.untaggedWhat })),
     ].sort((a, b) => b.at.getTime() - a.at.getTime());
     return { lines, engineer };
   }
@@ -240,10 +237,8 @@ export class QueryFlow implements FlowHandler {
     const { from, to } = periodRange(period);
     const companyId = turn.company._id;
     const { scopeSites, scope } = this.scopeOf(turn, interp);
-    if (!scopeSites.length) {
-      await turn.reply('Aapki koi site nahi hai, isliye hisaab nahi dikha sakte.');
-      return;
-    }
+    const t = QUERY(turn);
+    if (!scopeSites.length) return void (await turn.reply(t.noSites));
     const siteIds = scopeSites.map((s) => s._id);
     const [expenseRows, imprestRows, engineers] = await Promise.all([
       this.entries.search(companyId, { kind: 'EXPENSE', siteIds, excludePersonal: true, from, to }),
@@ -269,7 +264,7 @@ export class QueryFlow implements FlowHandler {
     }
     const buckets = new Map<string, { name: string; rows: Payment[] }>();
     const add = (name: string | null, p: Payment) => {
-      const label = name?.trim() || 'Bina naam';
+      const label = name?.trim() || t.noName;
       const key = normName(label) || label;
       const b = buckets.get(key) ?? { name: label, rows: [] };
       b.rows.push(p);
@@ -291,34 +286,30 @@ export class QueryFlow implements FlowHandler {
     for (const { name, p } of groups.values()) add(name, p);
     for (const e of imprestRows) {
       const eng = engineers.find((x) => String(x._id) === String(e.holderId));
-      add(eng?.name ?? 'Engineer', { at: e.occurredAt, amount: e.amount, mode: 'IMPREST', what: 'Site cash' });
+      add(eng?.name ?? 'Engineer', { at: e.occurredAt, amount: e.amount, mode: 'IMPREST', what: t.siteCash });
     }
 
-    const when$ = PERIOD_LABEL[period];
-    if (!buckets.size) {
-      await turn.reply(`🔎 ${when$} koi payment record nahi hua${scope}.`);
-      return;
-    }
+    const when$ = t.period[period];
+    if (!buckets.size) return void (await turn.reply(t.noPayments(when$, scope)));
 
     const sum = (rows: Payment[]) => rows.reduce((a, b) => a + b.amount, 0);
     // Named payees by amount, "Bina naam" last.
-    const list = [...buckets.values()].sort((a, b) => (a.name === 'Bina naam' ? 1 : b.name === 'Bina naam' ? -1 : sum(b.rows) - sum(a.rows)));
+    const list = [...buckets.values()].sort((a, b) => (a.name === t.noName ? 1 : b.name === t.noName ? -1 : sum(b.rows) - sum(a.rows)));
     const total = list.reduce((a, b) => a + sum(b.rows), 0);
     const count = list.reduce((a, b) => a + b.rows.length, 0);
-    const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
 
     const MAX_PAYEES = 12;
     const MAX_ROWS = 3;
     const blocks = list.slice(0, MAX_PAYEES).map((b, i) => {
       const rows = b.rows.sort((x, y) => y.at.getTime() - x.at.getTime());
       const head = `${i + 1}. *${b.name}* — ${inr(sum(rows))}${rows.length > 1 ? ` (${rows.length})` : ''}`;
-      const lines = rows.slice(0, MAX_ROWS).map((r) => `   ${day(r.at)} · ${inr(r.amount)} · ${MODE_LABEL[r.mode]}${r.what ? ` · ${r.what}` : ''}`);
-      if (rows.length > MAX_ROWS) lines.push(`   …aur ${rows.length - MAX_ROWS}`);
+      const lines = rows.slice(0, MAX_ROWS).map((r) => `   ${shortDay(r.at)} · ${inr(r.amount)} · ${MODE_LABEL[r.mode]}${r.what ? ` · ${r.what}` : ''}`);
+      if (rows.length > MAX_ROWS) lines.push(t.moreRows(rows.length - MAX_ROWS));
       return [head, ...lines].join('\n');
     });
-    const more = list.length > MAX_PAYEES ? `\n\n…aur ${list.length - MAX_PAYEES} log. Kisi ek ka poora hisaab: "Ramu ko kitna diya?"` : '';
+    const more = list.length > MAX_PAYEES ? t.morePeople(list.length - MAX_PAYEES) : '';
 
-    await turn.reply(`💸 *Kisko kitna diya* — ${when$}${scope}\nTotal: *${inr(total)}* (${count} entries)\n\n${blocks.join('\n\n')}${more}`);
+    await turn.reply(`${t.everyoneHead(when$, scope, inr(total), count)}\n\n${blocks.join('\n\n')}${more}`);
   }
 
   /**
@@ -331,7 +322,8 @@ export class QueryFlow implements FlowHandler {
     const { from, to } = periodRange(period);
     const companyId = turn.company._id;
     const { scopeSites, scope } = this.scopeOf(turn, interp);
-    if (!scopeSites.length) return turn.reply('Aapki koi site nahi hai, isliye hisaab nahi dikha sakte.');
+    const t = QUERY(turn);
+    if (!scopeSites.length) return turn.reply(t.noSites);
     const cat = interp.query?.category && interp.query.category !== 'PERSONAL' ? interp.query.category : null;
     const item = interp.query?.item?.trim() || null;
     let rows = await this.entries.search(companyId, { kind: 'EXPENSE', siteIds: scopeSites.map((s) => s._id), from, to, category: cat, excludePersonal: true });
@@ -346,8 +338,8 @@ export class QueryFlow implements FlowHandler {
       }
     }
     const label = [cat ? CATEGORY_LABEL[cat] : null, itemUsed ? titleCase(item!) : null].filter(Boolean).join(' · ');
-    const when$ = PERIOD_LABEL[period];
-    if (!rows.length) return turn.reply(`🔎 ${when$}${label ? ` ${label} par` : ''} koi kharcha record nahi hua${scope}.`);
+    const when$ = t.period[period];
+    if (!rows.length) return turn.reply(t.noSpend(when$, label, scope));
 
     const total = rows.reduce((a, b) => a + b.amount, 0);
     const cash = rows.filter((e) => e.mode === 'CASH').reduce((a, b) => a + b.amount, 0);
@@ -357,16 +349,15 @@ export class QueryFlow implements FlowHandler {
       rows.forEach((e) => byCat.set(e.category ?? 'OTHER', (byCat.get(e.category ?? 'OTHER') ?? 0) + e.amount));
       lines.push(...[...byCat.entries()].sort((a, b) => b[1] - a[1]).map(([c, v]) => `• ${CATEGORY_LABEL[c as ExpenseCategory] ?? c}: ${inr(v)}`));
     }
-    const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
     const site = (id: any) => (scopeSites.length > 1 ? ` · ${scopeSites.find((s) => String(s._id) === String(id))?.name ?? ''}` : '');
     const recent = rows
       .slice(0, 5)
       .map(
         (e) =>
-          `${day(e.occurredAt)} · ${inr(e.amount)} · ${e.item || CATEGORY_LABEL[e.category as ExpenseCategory] || ''}${e.paidTo ? ` → ${e.paidTo}` : ''}${site(e.siteId)}`,
+          `${shortDay(e.occurredAt)} · ${inr(e.amount)} · ${e.item || CATEGORY_LABEL[e.category as ExpenseCategory] || ''}${e.paidTo ? ` → ${e.paidTo}` : ''}${site(e.siteId)}`,
       );
     await turn.reply(
-      `💸 *Kharcha* — ${when$}${label ? ` · ${label}` : ''}${scope}\nTotal: *${inr(total)}* (${rows.length} ${rows.length === 1 ? 'entry' : 'entries'})\n${lines.join('\n')}\n\n_Recent:_\n${recent.join('\n')}${rows.length > 5 ? `\n…aur ${rows.length - 5}` : ''}`,
+      `${t.spendHead(when$, label, scope, inr(total), rows.length)}\n${lines.join('\n')}\n\n_Recent:_\n${recent.join('\n')}${rows.length > 5 ? t.more(rows.length - 5) : ''}`,
     );
   }
 
@@ -402,20 +393,22 @@ export class QueryFlow implements FlowHandler {
     const nameOf = (id: any) => engineers.find((u) => String(u._id) === String(id))?.name ?? '—';
     const siteOf = (id: any) => turn.sites.find((s) => String(s._id) === String(id))?.name ?? '—';
     const rows = wallets.filter((w) => siteIds.includes(String(w.siteId)));
-    const lines = rows.map((w) => `• ${nameOf(w.holderId)} @ ${siteOf(w.siteId)}: *${inr(w.given - w.spent)}* (diya ${inr(w.given)}, kharcha ${inr(w.spent)})`);
+    const t = QUERY(turn);
+    const lines = rows.map((w) => t.walletLine(nameOf(w.holderId), siteOf(w.siteId), inr(w.given - w.spent), inr(w.given), inr(w.spent)));
     const { from, to } = periodRange('TODAY');
     const today = await this.entries.search(turn.company._id, { kind: 'EXPENSE', excludePersonal: true, siteIds: scopeSites.map((s) => s._id), from, to });
     const todaySum = today.reduce((a, b) => a + b.amount, 0);
     const cashToday = today.filter((e) => e.mode === 'CASH').reduce((a, b) => a + b.amount, 0);
-    const head = one ? `💼 *${one.name}* ke paas site cash${scope}` : `💼 Engineers ke paas site cash${scope}`;
+    const head = one ? t.cashHeadOne(one.name, scope) : t.cashHeadAll(scope);
     const total = rows.reduce((a: number, w: any) => a + w.given - w.spent, 0);
     await turn.reply(
-      `${head}:\n${lines.join('\n') || (one ? 'Abhi koi imprest nahi diya.' : 'Abhi koi imprest nahi diya.')}${rows.length > 1 ? `\nKul: *${inr(total)}*` : ''}\n\n📅 Aaj total kharcha${scope}: *${inr(todaySum)}*${todaySum ? ` (Cash ${inr(cashToday)}, UPI ${inr(todaySum - cashToday)}, ${today.length} entries)` : ''}`,
+      `${head}:\n${lines.join('\n') || t.noImprest}${rows.length > 1 ? t.cashTotal(inr(total)) : ''}\n\n${t.today(scope, inr(todaySum))}${todaySum ? t.todaySplit(inr(cashToday), inr(todaySum - cashToday), today.length) : ''}`,
     );
   }
 
   /** Net transfers for a site and material (for "Jhatikara mein cement kitna laga"). */
-  private async netFor(site: Pick<Site, '_id' | 'companyId'>, matRe: RegExp | null) {
+  private async netFor(site: Pick<Site, '_id' | 'companyId'>, matRe: RegExp | null, lang: Lang) {
+    const t = QUERY(lang);
     const siteId = site._id;
     const rows = await this.transferRepo.ofSite(site.companyId, siteId);
     const out: string[] = [];
@@ -423,7 +416,7 @@ export class QueryFlow implements FlowHandler {
       const items = r.items.filter((i) => !matRe || matRe.test(i.material ?? ''));
       if (!items.length) continue;
       const outgoing = String(r.fromSiteId) === String(siteId);
-      out.push(`${outgoing ? '↗️ Bheja' : '↘️ Aaya'} ${itemsText({ items })}${r.status === 'IN_TRANSIT' ? ' (raste mein)' : ''}`);
+      out.push(`${outgoing ? t.sent : t.received} ${itemsText({ items })}${r.status === 'IN_TRANSIT' ? t.inTransit : ''}`);
     }
     return out;
   }

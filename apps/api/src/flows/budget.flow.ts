@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { BudgetView } from '@octo/shared';
+import { DEFAULT_LANG, Lang } from '../common/i18n';
 import { CATEGORY_LABEL, Interpretation } from '../common/types';
 import { inr, istDateLabel } from '../common/util';
 import { Wire } from '../common/wire';
@@ -8,6 +9,7 @@ import { BudgetKey } from './budget';
 import { BudgetService } from './budget.service';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { SiteResolver } from './site.resolver';
+import { BUDGET } from './text/budget.text';
 import { Turn } from './turn';
 
 /**
@@ -35,28 +37,29 @@ export class BudgetFlow implements FlowHandler {
   }
 
   async set(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
-    if (turn.user.role !== 'OWNER') return turn.reply('Budget sirf Malik set kar sakte hain.');
+    const t = BUDGET(turn);
+    if (turn.user.role !== 'OWNER') return turn.reply(t.ownerSets);
     const b = interp.budget;
     const remove = !!b?.remove || b?.amount === 0;
-    if (!remove && !(b?.amount && b.amount > 0))
-      return turn.reply('Budget kitna rakhein? Jaise: "Jhatikara budget 50 lakh" ya "Jhatikara cement budget 8 lakh".');
+    if (!remove && !(b?.amount && b.amount > 0)) return turn.reply(t.askAmount);
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
     const key: BudgetKey = b?.category && b.category !== 'PERSONAL' ? b.category : 'TOTAL';
     const name = key === 'TOTAL' ? 'budget' : `${CATEGORY_LABEL[key]} budget`;
     const view = await this.budgets.setLine(res.site, key, remove ? null : b!.amount!);
-    const head = remove ? `🗑️ ${res.site.name} ka ${name} hata diya.` : `✅ ${res.site.name} ka ${name} ${inr(b!.amount!)} set.`;
-    await turn.reply(view ? `${head}\n\n${statusText(res.site.name, view)}` : `${head} Ab is site par koi budget nahi hai.`);
+    const head = remove ? t.removed(res.site.name, name) : t.set(res.site.name, name, inr(b!.amount!));
+    await turn.reply(view ? `${head}\n\n${statusText(res.site.name, view, turn.lang)}` : `${head}${t.noneLeft}`);
   }
 
   async status(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
-    if (turn.user.role !== 'OWNER') return turn.reply('Budget sirf Malik dekh sakte hain.');
+    const t = BUDGET(turn);
+    if (turn.user.role !== 'OWNER') return turn.reply(t.ownerViews);
     const named = forcedSiteId || interp.siteName || turn.sites.length === 1;
     if (!named) return this.everySite(turn);
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
     const view = await this.budgets.view(res.site);
-    await turn.reply(view ? statusText(res.site.name, view) : `${res.site.name} ka koi budget set nahi hai. Set karein: "${res.site.name} budget 50 lakh".`);
+    await turn.reply(view ? statusText(res.site.name, view, turn.lang) : t.noneForSite(res.site.name));
   }
 
   /** "budget kitna bacha" with several sites: one line per site. */
@@ -69,24 +72,32 @@ export class BudgetFlow implements FlowHandler {
       if (!l) none.push(s);
       else rows.push(`${mark(l.pct)}${s.name}: ${inr(l.spent)} / ${inr(l.budget)} (${l.pct}%)${l.key === 'TOTAL' ? '' : ` · ${l.label}`}`);
     }
-    if (!rows.length) return turn.reply('Abhi kisi site ka budget set nahi hai. Set karein: "Jhatikara budget 50 lakh" ya "Jhatikara cement budget 8 lakh".');
-    const rest = none.length ? `\n\nBina budget: ${none.map((s) => s.name).join(', ')}` : '';
-    await turn.reply(`💰 *Site budgets*\n${rows.join('\n')}${rest}\n\nEk site ki detail: "${turn.sites[0].name} budget"`);
+    const t = BUDGET(turn);
+    if (!rows.length) return turn.reply(t.noneAnySite);
+    const rest = none.length ? t.withoutBudget(none.map((s) => s.name).join(', ')) : '';
+    await turn.reply(t.everySite(rows.join('\n'), rest, turn.sites[0].name));
   }
 }
 
 const mark = (pct: number) => (pct >= 100 ? '🚨 ' : pct >= 80 ? '⚠️ ' : '• ');
 
 /** Budget vs spend, line by line, and when the total (or first line) runs out. */
-export function statusText(site: string, v: Wire<BudgetView>): string {
+export function statusText(site: string, v: Wire<BudgetView>, lang: Lang = DEFAULT_LANG): string {
+  const t = BUDGET(lang);
   const lines = v.lines.map(
-    (l) => `${mark(l.pct)}${l.label}: ${inr(l.spent)} / ${inr(l.budget)} (${l.pct}%) · ${l.left >= 0 ? `${inr(l.left)} bacha` : `${inr(-l.left)} zyada`}`,
+    (l) => `${mark(l.pct)}${l.label}: ${inr(l.spent)} / ${inr(l.budget)} (${l.pct}%) · ${l.left >= 0 ? t.left(inr(l.left)) : t.over(inr(-l.left))}`,
   );
   const head = v.lines[0];
   const p = head?.projection;
   let speed = '';
   if (p && head.left > 0 && p.daysLeft)
-    speed = `\n\nSpeed: ${inr(p.perDay)}/din (pichhle ${v.recentDays} din). Is hisaab se ${head.key === 'TOTAL' ? 'budget' : `${head.label} budget`} ~${p.daysLeft} din mein khatam${p.runsOutOn ? ` (${istDateLabel(String(p.runsOutOn))})` : ''}.`;
-  else if (p && head.left > 0 && p.perDay === 0) speed = `\n\nPichhle ${v.recentDays} din mein koi kharcha nahi.`;
-  return `💰 *${site} budget*\n${lines.join('\n')}${speed}`;
+    speed = t.speed(
+      inr(p.perDay),
+      v.recentDays,
+      head.key === 'TOTAL' ? 'budget' : `${head.label} budget`,
+      p.daysLeft,
+      p.runsOutOn ? istDateLabel(String(p.runsOutOn)) : '',
+    );
+  else if (p && head.left > 0 && p.perDay === 0) speed = t.noSpend(v.recentDays);
+  return `${t.statusHead(site)}\n${lines.join('\n')}${speed}`;
 }

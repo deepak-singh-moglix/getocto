@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { Wire } from '../common/wire';
 import { Company, Site, User, WageLine, WageSheet } from '../schemas';
 import { WageSheetView } from '@octo/shared';
+import { Lang } from '../common/i18n';
 import { SheetStatus } from './wages';
 
 export interface Sheet {
@@ -15,6 +16,9 @@ export interface Sheet {
 }
 
 type Week = { from: string; to: string };
+
+/** A note sent with the sheet: fixed text, or written in the reader's language. */
+export type SheetNote = string | ((lang: Lang) => string);
 
 type SiteRef = Pick<Site, '_id' | 'companyId' | 'name'>;
 
@@ -61,6 +65,8 @@ export abstract class WagesService {
     user: User,
     site: SiteRef,
     week: Week,
+    /** Language of the error messages (the chat sender's); Hinglish by default. */
+    lang?: Lang,
   ): Promise<
     | {
         sheet: Sheet;
@@ -74,7 +80,7 @@ export abstract class WagesService {
       }
   >;
   /** WhatsApp the sheet to someone, with the buttons their role needs. */
-  abstract send(to: User, sheet: Sheet, note: string, withButtons?: boolean): Promise<void>;
+  abstract send(to: User, sheet: Sheet, note: SheetNote, withButtons?: boolean): Promise<void>;
   /** Pay day: each site's sheet to the owner, for approval. */
   abstract sendDue(companyId: Types.ObjectId, anyDay?: boolean): Promise<number>;
   abstract setWageDay(user: User, day: number): Promise<string>;

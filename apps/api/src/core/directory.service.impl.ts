@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { Lang } from '../common/i18n';
 import { fuzzyPick, normalizePhone, titleCase } from '../common/util';
 import { AwaitingType, ConversationState, Site, User } from '../schemas';
 import { CompanyRepository, ConversationStateRepository, DealerRepository, SiteRepository, TradeRepository, UserRepository } from '../repositories';
@@ -153,5 +154,13 @@ export class DirectoryServiceImpl implements DirectoryService {
 
   async owner(companyId: Types.ObjectId) {
     return this.users.ownerOf(companyId);
+  }
+
+  async setUserLanguage(companyId: Types.ObjectId, userId: Types.ObjectId | string, language: Lang | null) {
+    await this.users.setLanguage(companyId, userId, language);
+  }
+
+  async setCompanyLanguage(companyId: Types.ObjectId, language: Lang) {
+    await this.companies.setLanguage(companyId, language);
   }
 }
