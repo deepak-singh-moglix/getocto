@@ -82,6 +82,7 @@ export class GuardServiceImpl implements GuardService, FlowHandler {
   private async alertOwnerIn(companyId: Types.ObjectId, kind: Alert['kind'], text: (lang: Lang) => string, refs?: any) {
     const alert = await this.alerts.create({ companyId, kind, message: text('hinglish'), refs, status: 'OPEN' });
     const owner = await this.dir.owner(companyId);
+    this.log.warn(`alert: RAISED - kind: ${kind} - alert: ${alert._id} - company: ${companyId}${owner ? '' : ' - no owner to tell'}`);
     if (!owner) return alert;
     const lang = langOf(owner, await this.companyRepo.byId(companyId));
     const message = text(lang);
@@ -109,6 +110,7 @@ export class GuardServiceImpl implements GuardService, FlowHandler {
   /** [Approve Anyway]: the owner has looked; the entry stays and the flag is cleared. */
   async approve(id: string, by: User) {
     const a = await this.alerts.resolve(by.companyId, id, 'APPROVED');
+    this.log.log(`alert: APPROVED - alert: ${id} - by: ${by.name}${a ? '' : ' - not found'}`);
     if (a?.refs?.groupId) await this.ledger.unflagGroup(a.companyId, a.refs.groupId, ['DUPLICATE_IMAGE', 'RATE_SPIKE']);
     return a;
   }
@@ -116,6 +118,7 @@ export class GuardServiceImpl implements GuardService, FlowHandler {
   /** [Entry Hatao]: reverse the flagged ledger entry. */
   async reject(id: string, by: User) {
     const a = await this.alerts.resolve(by.companyId, id, 'REJECTED');
+    this.log.log(`alert: REJECTED - alert: ${id} - by: ${by.name}${a ? ' - entry reversed' : ' - not found'}`);
     if (a?.refs?.groupId) await this.ledger.reverseGroup(a.companyId, a.refs.groupId, `Fraud shield: ${a.kind}`);
     return a;
   }
@@ -124,6 +127,7 @@ export class GuardServiceImpl implements GuardService, FlowHandler {
   async checkDuplicateImage(m: Media, by: User, amount?: number, ref: { groupId?: string; receiptId?: string } = {}): Promise<boolean> {
     const twin = await this.media.findLookalike(m, ['PARCHI', 'UPI_SCREENSHOT', 'CHALLAN']);
     if (!twin) return false;
+    this.log.warn(`fraud: DUPLICATE_IMAGE - media: ${m._id} - looks like: ${twin._id} - by: ${by.name}${amount ? ` - amount: ${amount}` : ''}`);
     if (ref.groupId) await this.ledger.flagGroup(by.companyId, ref.groupId, 'DUPLICATE_IMAGE');
     const when = istDateLabel(istDateKey(new Date(twin.createdAt)));
     await this.alertOwnerIn(m.companyId!, 'DUPLICATE_BILL', (lang) => GUARD(lang).duplicate(by.name, amount ? inr(amount) : '', when), {

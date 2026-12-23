@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { langOf } from '../common/i18n';
 import { IST_TZ } from '../common/util';
+import { elapsedMs, newRequestId, withRequest } from '../common/request-context';
 import { DirectoryService } from '../core/directory.service';
 import { EventsService } from '../core/events.service';
 import { LabourFlow } from './labour.flow';
@@ -65,8 +66,18 @@ export class SchedulerServiceImpl implements SchedulerService {
     await this.run('daily-summary');
   }
 
-  /** anyDay: run the pay-day job now, whatever the day (simulator / admin). */
-  async run(job: JobName, companyId?: string, anyDay = false) {
+  /** anyDay: run the pay-day job now, whatever the day (simulator / admin). Logged under its own request id. */
+  run(job: JobName, companyId?: string, anyDay = false) {
+    return withRequest(newRequestId('job'), async () => {
+      const t0 = process.hrtime.bigint();
+      this.log.log(`job: ${job}: START${companyId ? ` - company: ${companyId}` : ''}`);
+      const r = await this.runJob(job, companyId, anyDay);
+      this.log.log(`job: ${job}: COMPLETED - companies: ${r.companies} - sent: ${r.sent} - total_time: ${elapsedMs(t0)}ms`);
+      return r;
+    });
+  }
+
+  private async runJob(job: JobName, companyId: string | undefined, anyDay: boolean) {
     const companies = companyId ? [await this.companyRepo.byId(companyId)].filter((c) => !!c) : await this.companyRepo.all();
     let sent = 0;
     for (const company of companies) {
@@ -101,7 +112,6 @@ export class SchedulerServiceImpl implements SchedulerService {
         this.log.error(`${job} for ${company.name}: ${e.stack ?? e}`);
       }
     }
-    this.log.log(`${job}: ${sent} message(s) across ${companies.length} compan${companies.length === 1 ? 'y' : 'ies'}`);
     this.events.emit({ type: 'data-changed' });
     return { job, companies: companies.length, sent };
   }

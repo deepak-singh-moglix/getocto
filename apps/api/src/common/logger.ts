@@ -5,6 +5,7 @@ import { createLogger, format, Logger, transports } from 'winston';
 import DailyRotateFile from 'winston-daily-rotate-file';
 import { findRepoRoot } from './util';
 import { config } from '../config';
+import { elapsedMs, newRequestId, requestId, withRequest } from './request-context';
 
 /**
  * Logging with Winston. Files go to LOG_DIR (production: /var/log/getocto), one file per day,
@@ -12,11 +13,14 @@ import { config } from '../config';
  *   app-YYYY-MM-DD.log     everything the app logs (info and up)       → app.log points at today's
  *   error-YYYY-MM-DD.log   warnings and errors only                    → error.log
  *   access-YYYY-MM-DD.log  one JSON line per HTTP request              → access.log
- * The console (journalctl on the server) still gets the app log.
+ * The console (journalctl on the server) still gets the app log. App lines are plain text, one
+ * request id per line, so `grep octo-wa-XYZ app.log` shows one chat message start to finish:
+ *   2026-12-23 17:00:18.722 [info] [octo-wa-OyIeJjNGm5_rX32x4kWV4]: [Turn] turn: START - from: …2007 - type: text
  */
 
-const IST = 'Asia/Kolkata';
-const stamp = () => new Date().toLocaleString('sv-SE', { timeZone: IST }).replace(' ', 'T') + '+05:30';
+const IST_OFFSET_MS = 330 * 60_000;
+/** IST wall clock with milliseconds: 2026-12-23 17:00:18.722 */
+export const stamp = (d = new Date()) => new Date(d.getTime() + IST_OFFSET_MS).toISOString().replace('T', ' ').slice(0, 23);
 
 /** Where log files go, or null to log to the console only. */
 export function logDir(): string | null {
@@ -57,20 +61,24 @@ function rotating(dir: string, name: string, keep: string, level: string, opts: 
   });
 }
 
-const lineFormat = format.combine(format.timestamp({ format: stamp }), format.errors({ stack: true }), format.json());
+/** Stamps the request id of the work in progress (HTTP request, chat message, job) on the entry. */
+const withRid = format((info) => {
+  info.rid ??= requestId();
+  return info;
+});
+
+/** `2026-12-23 17:00:18.722 [info] [octo-wa-…]: [Router] message` (then the stack, for errors). */
+export function formatLine(i: { timestamp?: unknown; level: string; message: unknown; context?: unknown; stack?: unknown; rid?: unknown }): string {
+  return `${i.timestamp} [${i.level}] [${i.rid ?? '-'}]: ${i.context ? `[${i.context}] ` : ''}${i.message}${i.stack ? `\n${i.stack}` : ''}`;
+}
+
+const lineFormat = format.combine(withRid(), format.timestamp({ format: () => stamp() }), format.errors({ stack: true }), format.printf(formatLine as any));
+const jsonFormat = format.combine(withRid(), format.timestamp({ format: () => stamp() }), format.json());
 
 export function createLoggers(opts: RotateOptions = {}) {
   const dir = logDir();
   const keep = { app: '30d', error: '90d', access: '30d', ...opts.keep };
-  const console = new transports.Console({
-    format: format.combine(
-      format.timestamp({ format: stamp }),
-      format.printf(
-        ({ timestamp, level, message, context, stack }) =>
-          `${timestamp} ${level.toUpperCase().padEnd(5)} ${context ? `[${context}] ` : ''}${message}${stack ? `\n${stack}` : ''}`,
-      ),
-    ),
-  });
+  const console = new transports.Console({ format: lineFormat });
   const app = createLogger({
     level: config.log.level,
     format: lineFormat,
@@ -78,7 +86,7 @@ export function createLoggers(opts: RotateOptions = {}) {
   });
   const access = createLogger({
     level: 'info',
-    format: lineFormat,
+    format: jsonFormat,
     // Access lines stay out of the console so journalctl shows what the app is doing.
     transports: dir ? [rotating(dir, 'access', keep.access, 'info', opts)] : [new transports.Console({ silent: true })],
   });
@@ -125,6 +133,41 @@ export function safeUrl(url: string): string {
   );
 }
 
+const clientIp = (req: any) =>
+  String(req.headers['x-forwarded-for'] ?? req.socket?.remoteAddress ?? '')
+    .split(',')[0]
+    .trim();
+
+/** API calls get START / COMPLETED lines; the website, assets and the live event stream don't. */
+const isLoggedPath = (url: string) => url.startsWith('/api/') && !url.startsWith('/api/web/stream');
+
+/**
+ * Express middleware, first in the chain: gives the request its id (or the caller's X-Request-Id),
+ * runs the rest of the request under it, and logs API calls in and out:
+ *   method: POST /api/web/messages: START - ip: 52.66.33.204
+ *   method: POST /api/web/messages: COMPLETED - status: 201 - total_time: 41.2ms
+ */
+export function requestLog(app: Logger) {
+  return (req: any, res: any, next: () => void) => {
+    const given = String(req.headers['x-request-id'] ?? '');
+    const id = /^[\w.-]{8,80}$/.test(given) ? given : newRequestId('api');
+    res.setHeader('X-Request-Id', id);
+    withRequest(id, () => {
+      const url = safeUrl(req.originalUrl ?? req.url);
+      if (isLoggedPath(url)) {
+        const t0 = process.hrtime.bigint();
+        const path = url.split('?')[0];
+        app.info(`method: ${req.method} ${path}: START - ip: ${clientIp(req)}`, { context: 'Http' });
+        res.on('finish', () => {
+          const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info';
+          app.log(level, `method: ${req.method} ${path}: COMPLETED - status: ${res.statusCode} - total_time: ${elapsedMs(t0)}ms`, { context: 'Http', rid: id });
+        });
+      }
+      next();
+    });
+  };
+}
+
 /** Express middleware: one access-log line per request, written when the response finishes. */
 export function accessLog(access: Logger) {
   return (req: any, res: any, next: () => void) => {
@@ -132,14 +175,13 @@ export function accessLog(access: Logger) {
     res.on('finish', () => {
       const ms = Number(process.hrtime.bigint() - start) / 1e6;
       access.info('http', {
+        rid: res.getHeader('x-request-id'),
         method: req.method,
         url: safeUrl(req.originalUrl ?? req.url),
         status: res.statusCode,
         ms: Math.round(ms * 10) / 10,
         bytes: Number(res.getHeader('content-length')) || undefined,
-        ip: String(req.headers['x-forwarded-for'] ?? req.socket?.remoteAddress ?? '')
-          .split(',')[0]
-          .trim(),
+        ip: clientIp(req),
         ua: req.headers['user-agent'],
         ref: req.headers['referer'],
       });

@@ -165,6 +165,11 @@ export class WhatsAppAdapter implements ChannelAdapter {
   }
 
   /** group_lifecycle_update events in a webhook body. */
+  /** Delivery receipts for what we sent: sent, delivered, read, or failed with Meta's error. */
+  parseStatuses(body: any): DeliveryStatus[] {
+    return parseStatuses(body);
+  }
+
   parseGroupEvents(body: any): GroupEvent[] {
     const out: GroupEvent[] = [];
     for (const entry of body?.entry ?? []) {
@@ -279,4 +284,37 @@ export function templateParam(p: string) {
     .replace(/\s*\n+\s*/g, ' · ')
     .replace(/ {4,}/g, '   ')
     .slice(0, 1000);
+}
+
+export interface DeliveryStatus {
+  /** wamid of the message we sent. */
+  id: string;
+  status: string;
+  to: string;
+  /** Meta's errors on a failed send: code and title (e.g. 131042 "Business eligibility payment issue"). */
+  errors: { code: number | null; title: string; detail: string | null }[];
+  /** Pricing category of the conversation (utility, marketing, service…), when Meta says. */
+  category: string | null;
+}
+
+export function parseStatuses(body: any): DeliveryStatus[] {
+  const out: DeliveryStatus[] = [];
+  for (const entry of body?.entry ?? []) {
+    for (const change of entry.changes ?? []) {
+      for (const st of change.value?.statuses ?? []) {
+        out.push({
+          id: String(st.id ?? ''),
+          status: String(st.status ?? 'unknown'),
+          to: String(st.recipient_id ?? ''),
+          errors: (st.errors ?? []).map((e: any) => ({
+            code: e.code ?? null,
+            title: String(e.title ?? e.message ?? 'error'),
+            detail: e.error_data?.details ?? null,
+          })),
+          category: st.pricing?.category ?? st.conversation?.origin?.type ?? null,
+        });
+      }
+    }
+  }
+  return out;
 }

@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { maskPhones } from '../common/instrument';
 import { Types } from 'mongoose';
 import { Lang } from '../common/i18n';
 import { fuzzyPick, normalizePhone, titleCase } from '../common/util';
@@ -9,6 +10,7 @@ import { DirectoryService, Actor } from './directory.service';
 /** Who is who: companies, sites, owners, supervisors, dealers. */
 @Injectable()
 export class DirectoryServiceImpl implements DirectoryService {
+  private readonly log = new Logger(DirectoryService.name);
   constructor(
     private readonly companies: CompanyRepository,
     private readonly sites: SiteRepository,
@@ -103,9 +105,11 @@ export class DirectoryServiceImpl implements DirectoryService {
         existing.active = true;
         await existing.save();
       }
+      this.log.log(`people: SUPERVISOR_UPDATED - ${existing.name} - ${maskPhones(p)} - role: ${existing.role} - sites: ${existing.siteIds.length}`);
       return { user: existing.toObject(), created: false };
     }
     const user = await this.users.create({ phone: p, name: titleCase(name), companyId, role: 'SUPERVISOR', siteIds });
+    this.log.log(`people: SUPERVISOR_ADDED - ${user.name} - ${maskPhones(p)} - company: ${companyId} - sites: ${siteIds.length}`);
     return { user: user.toObject(), created: true };
   }
 
@@ -120,6 +124,7 @@ export class DirectoryServiceImpl implements DirectoryService {
       return { dealer: found, created: false };
     }
     const d = await this.dealers.create({ companyId, name: titleCase(name), phone: phone ? normalizePhone(phone) : null });
+    this.log.log(`people: DEALER_ADDED - ${d.name} - ${phone ? maskPhones(normalizePhone(phone)) : 'no phone'} - company: ${companyId}`);
     return { dealer: d.toObject(), created: true };
   }
 
@@ -137,6 +142,7 @@ export class DirectoryServiceImpl implements DirectoryService {
       return { trade: existing.toObject(), created: false };
     }
     const t = await this.trades.create({ companyId, name: titleCase(name), phone: p, trade, siteIds });
+    this.log.log(`people: TRADE_ADDED - ${t.name} (${trade}) - ${maskPhones(p)} - company: ${companyId} - sites: ${siteIds.length}`);
     return { trade: t.toObject(), created: true };
   }
 
@@ -158,9 +164,11 @@ export class DirectoryServiceImpl implements DirectoryService {
 
   async setUserLanguage(companyId: Types.ObjectId, userId: Types.ObjectId | string, language: Lang | null) {
     await this.users.setLanguage(companyId, userId, language);
+    this.log.log(`language: USER_SET - user: ${userId} - language: ${language ?? 'company default'}`);
   }
 
   async setCompanyLanguage(companyId: Types.ObjectId, language: Lang) {
     await this.companies.setLanguage(companyId, language);
+    this.log.log(`language: COMPANY_SET - company: ${companyId} - language: ${language}`);
   }
 }

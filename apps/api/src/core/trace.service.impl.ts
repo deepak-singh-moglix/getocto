@@ -4,7 +4,12 @@ import { Types } from 'mongoose';
 import { MessageTrace, TraceStep } from '../schemas';
 import { MessageTraceRepository } from '../repositories';
 import { clip } from '../common/util';
+import { maskPhones } from '../common/instrument';
+import { newRequestId, withRequest } from '../common/request-context';
 import { StepOptions, TracePatch, TraceService, TraceStart } from './trace.service';
+
+/** Message text in a log line: one line, phone numbers masked, at most 80 characters. */
+const logText = (t: string) => JSON.stringify(clip(maskPhones(t.replace(/\s+/g, ' ')), 80));
 
 /** A loop that keeps sending must not grow a trace without end. */
 const MAX_STEPS = 200;
@@ -50,13 +55,19 @@ export function draftOf(s: TraceStart, now = Date.now()): Live {
 
 @Injectable()
 export class TraceServiceImpl implements TraceService {
-  private readonly log = new Logger(TraceService.name);
+  private readonly log = new Logger('Turn');
   private readonly als = new AsyncLocalStorage<Live>();
 
   constructor(private readonly traces: MessageTraceRepository) {}
 
+  /** One chat message: its own request id, so its log lines can be read start to finish. */
   begin<T>(start: TraceStart, fn: () => Promise<T>): Promise<T> {
-    return this.als.run(draftOf(start), fn);
+    return withRequest(newRequestId('wa'), () => {
+      this.log.log(
+        `turn: START - from: ${maskPhones(start.phone)} - channel: ${start.channel} - type: ${start.kind}${start.text ? ` - text: ${logText(start.text)}` : ''}`,
+      );
+      return this.als.run(draftOf(start), fn);
+    });
   }
 
   private live(): Live | null {
@@ -73,6 +84,9 @@ export class TraceServiceImpl implements TraceService {
     const other = opts.to && opts.to !== l.doc.conv && opts.to !== l.doc.phone ? `to ${opts.to}` : null;
     const d = [other, detail].filter(Boolean).join(' · ') || null;
     l.doc.steps.push({ at: Date.now() - l.t0, name, detail: d, ms: opts.ms ?? null, ok: opts.ok ?? true });
+    const line = `turn: ${name}${d ? ` - ${logText(d)}` : ''}${opts.ms != null ? ` - et: ${opts.ms}ms` : ''}`;
+    if (opts.ok === false) this.log.warn(line);
+    else this.log.log(line);
   }
 
   async timed<T>(name: string, fn: () => Promise<T>, detail?: (r: T) => string | null): Promise<T> {
@@ -111,6 +125,7 @@ export class TraceServiceImpl implements TraceService {
     l.ended = true;
     if (l.doc.status !== 'error') l.doc.status = status;
     l.doc.totalMs = Date.now() - l.t0;
+    this.log.log(`turn: COMPLETED - status: ${l.doc.status} - replies: ${l.doc.replies} - total_time: ${l.doc.totalMs}ms`);
     try {
       await this.traces.create(l.doc);
     } catch (e) {

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { Types } from 'mongoose';
 import { ExpenseItem } from '../common/types';
@@ -17,6 +17,8 @@ type Oid = Types.ObjectId;
  */
 @Injectable()
 export class LedgerServiceImpl implements LedgerService {
+  private readonly log = new Logger(LedgerService.name);
+
   constructor(
     private readonly entries: LedgerEntryRepository,
     private readonly events: EventsService,
@@ -41,6 +43,7 @@ export class LedgerServiceImpl implements LedgerService {
       createdBy: p.createdBy,
       sourceMessageId: p.sourceMessageId ?? null,
     });
+    this.log.log(`imprest: CREDITED - amount: ${round2(p.amount)} - site: ${p.siteId} - holder: ${p.holderId} - group: ${groupId}`);
     return groupId;
   }
 
@@ -85,6 +88,11 @@ export class LedgerServiceImpl implements LedgerService {
       })),
     );
     this.changed(p.companyId, [p.siteId]);
+    const total = round2(p.items.reduce((a, it) => a + it.amount, 0));
+    const heads = [...new Set(p.items.map((it) => it.category))].join(',');
+    this.log.log(
+      `expense: SAVED - amount: ${total} - items: ${p.items.length} (${heads}) - mode: ${p.mode} - site: ${p.siteId} - group: ${groupId}${p.flags?.length ? ` - flags: ${p.flags.join(',')}` : ''}${p.replacesGroupId ? ` - replaces: ${p.replacesGroupId}` : ''}`,
+    );
     return groupId;
   }
 
@@ -110,6 +118,7 @@ export class LedgerServiceImpl implements LedgerService {
     const sites = await this.entries.expenseSitesOfGroup(companyId, groupId);
     const n = await this.entries.reverseGroup(companyId, groupId, reason);
     if (n) this.changed(companyId, sites);
+    this.log.log(`ledger: REVERSED - group: ${groupId} - lines: ${n} - reason: ${reason}`);
     return n;
   }
 
@@ -119,6 +128,7 @@ export class LedgerServiceImpl implements LedgerService {
     if (!old.length) return null;
     await this.reverseGroup(companyId, groupId, reason);
     const newGroup = randomUUID();
+    this.log.log(`ledger: REISSUED - group: ${groupId} → ${newGroup} - lines: ${old.length} - reason: ${reason}`);
     await this.entries.insertMany(
       old.map((e: any) => {
         const { _id, createdAt, updatedAt, status, reversedAt, reversedReason, ...rest } = e;

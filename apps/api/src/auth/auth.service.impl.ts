@@ -79,7 +79,11 @@ export class AuthServiceImpl implements AuthService {
 
   adminLogin(username: string, password: string) {
     const ok = !!this.adminPass && this.safeEq(username ?? '', this.adminUser) && this.safeEq(password ?? '', this.adminPass);
-    if (!ok) throw new UnauthorizedException('Invalid username or password');
+    if (!ok) {
+      this.log.warn(`admin: LOGIN_FAILED - user: ${String(username ?? '').slice(0, 40)}`);
+      throw new UnauthorizedException('Invalid username or password');
+    }
+    this.log.log(`admin: LOGIN - user: ${username}`);
     return { token: this.sign({ kind: 'admin', sub: username }, 12), username };
   }
 

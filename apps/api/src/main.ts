@@ -8,7 +8,7 @@ import compression from 'compression';
 import { join } from 'path';
 import { findRepoRoot, rememberOrigin } from './common/util';
 import { siteMiddleware } from './site/site.middleware';
-import { accessLog, createLoggers, WinstonNestLogger } from './common/logger';
+import { accessLog, createLoggers, requestLog, WinstonNestLogger } from './common/logger';
 
 async function bootstrap() {
   const logs = createLoggers();
@@ -32,7 +32,9 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule, { rawBody: true, bufferLogs: true });
   app.useLogger(logger);
-  // First: every request (API, website, portals, media) gets an access-log line.
+  // First: every request gets an id that its log lines carry, and API calls log START / COMPLETED.
+  app.use(requestLog(logs.app));
+  // Every request (API, website, portals, media) gets an access-log line.
   app.use(accessLog(logs.access));
   app.setGlobalPrefix('api');
   // Links on WhatsApp point at the address people reach us on (tunnel / domain).

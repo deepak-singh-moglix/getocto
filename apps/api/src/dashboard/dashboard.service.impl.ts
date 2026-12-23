@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { maskPhones } from '../common/instrument';
 import { createHash, randomInt } from 'crypto';
 import { Types } from 'mongoose';
 import { AuthService } from '../auth/auth.service';
@@ -36,6 +37,7 @@ const OTP_TTL_MS = 10 * 60_000;
  */
 @Injectable()
 export class DashboardServiceImpl implements DashboardService {
+  private readonly log = new Logger(DashboardService.name);
   private readonly otps = new Map<string, { hash: string; exp: number; tries: number }>();
 
   constructor(
@@ -71,7 +73,10 @@ export class DashboardServiceImpl implements DashboardService {
   async requestOtp(raw: string) {
     const phone = normalizePhone(raw ?? '');
     const actor = await this.dir.resolve(phone);
-    if (actor.kind !== 'user') return { sent: true }; // same answer either way: no account probing
+    if (actor.kind !== 'user') {
+      this.log.warn(`otp: NOT_SENT - ${maskPhones(phone)} is not a registered user`);
+      return { sent: true }; // same answer either way: no account probing
+    }
     const code = String(randomInt(100000, 1000000));
     this.otps.set(phone, { hash: sha(code), exp: Date.now() + OTP_TTL_MS, tries: 0 });
     // The template (closed 24h window) is approved on Meta in English and is sent as it is.
@@ -81,6 +86,7 @@ export class DashboardServiceImpl implements DashboardService {
       { kind: 'text', text },
       { kind: 'template', name: 'octo_login_otp', language: 'en', params: [code], copyCode: code, preview: text },
     );
+    this.log.log(`otp: SENT - to: ${maskPhones(phone)} - valid: ${OTP_TTL_MS / 60_000} min`);
     return { sent: true };
   }
 
@@ -88,18 +94,26 @@ export class DashboardServiceImpl implements DashboardService {
     const phone = normalizePhone(raw ?? '');
     const o = this.otps.get(phone);
     if (!o || o.exp < Date.now() || o.tries >= 5) {
+      this.log.warn(`otp: EXPIRED - ${maskPhones(phone)}${o ? ` - tries: ${o.tries}` : ' - none requested'}`);
       this.otps.delete(phone);
       throw new UnauthorizedException('Code expired. Naya code mangwayein.');
     }
     o.tries++;
-    if (sha(String(code ?? '').trim()) !== o.hash) throw new UnauthorizedException('Galat code');
+    if (sha(String(code ?? '').trim()) !== o.hash) {
+      this.log.warn(`otp: WRONG_CODE - ${maskPhones(phone)} - tries: ${o.tries}`);
+      throw new UnauthorizedException('Galat code');
+    }
     this.otps.delete(phone);
     return this.session(phone, 'otp');
   }
 
   private async session(phone: string, via: string) {
     const user = await this.userRepo.activeByPhone(phone);
-    if (!user) throw new UnauthorizedException('Ye number OCTO par registered nahi hai');
+    if (!user) {
+      this.log.warn(`dashboard: LOGIN_REFUSED - ${maskPhones(phone)} - via: ${via} - not registered`);
+      throw new UnauthorizedException('Ye number OCTO par registered nahi hai');
+    }
+    this.log.log(`dashboard: LOGIN - ${user.name} (${user.role}) - via: ${via}`);
     return { token: this.auth.sign({ kind: 'user', sub: phone, phone, via }, 12), phone, role: user.role, name: user.name };
   }
 

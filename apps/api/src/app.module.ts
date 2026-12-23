@@ -1,3 +1,4 @@
+import { instrumentProviders } from './common/instrument';
 import { Module, OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -125,6 +126,74 @@ const FLOW_HANDLER_CLASSES = [
   CrossFlowRoutes,
 ];
 
+/** Every service and flow; their async methods log a COMPLETED line with the time taken. */
+const SERVICES = [
+  { provide: LeadsService, useClass: LeadsServiceImpl },
+  { provide: DevService, useClass: DevServiceImpl },
+  { provide: PublicService, useClass: PublicServiceImpl },
+  { provide: PlatformService, useClass: PlatformServiceImpl },
+  { provide: PortalService, useClass: PortalServiceImpl },
+  { provide: PortalReportService, useClass: PortalReportServiceImpl },
+  { provide: AuthService, useClass: AuthServiceImpl },
+  EventsService,
+  { provide: MediaService, useClass: MediaServiceImpl },
+  { provide: MessagingService, useClass: MessagingServiceImpl },
+  { provide: TraceService, useClass: TraceServiceImpl },
+  { provide: DirectoryService, useClass: DirectoryServiceImpl },
+  { provide: GroupService, useClass: GroupServiceImpl },
+  { provide: LedgerService, useClass: LedgerServiceImpl },
+  { provide: BudgetService, useClass: BudgetServiceImpl },
+  { provide: WagesService, useClass: WagesServiceImpl },
+  { provide: LlmAuditService, useClass: LlmAuditServiceImpl },
+  { provide: LlmUsageService, useClass: LlmUsageServiceImpl },
+  { provide: AiService, useClass: AiServiceImpl },
+  WebChannelAdapter,
+  { provide: WebChatService, useClass: WebChatServiceImpl },
+  WhatsAppAdapter,
+  { provide: WhatsAppWebhookService, useClass: WhatsAppWebhookServiceImpl },
+  { provide: SiteResolver, useClass: SiteResolverImpl },
+  { provide: DashboardService, useClass: DashboardServiceImpl },
+  { provide: ReportService, useClass: ReportServiceImpl },
+  ...FLOW_HANDLER_CLASSES,
+  { provide: GuardService, useClass: GuardServiceImpl },
+  { provide: KhataService, useClass: KhataServiceImpl },
+  { provide: LabourService, useClass: LabourServiceImpl },
+  { provide: StockService, useClass: StockServiceImpl },
+  { provide: FLOW_HANDLERS, useFactory: (...flows: FlowHandler[]) => flows, inject: [...FLOW_HANDLER_CLASSES, GuardService] },
+  FlowRegistry,
+  { provide: RouterService, useClass: RouterServiceImpl },
+  { provide: SchedulerService, useClass: SchedulerServiceImpl },
+];
+// Repositories stay quiet (the services above already time them); the trace and AI audit log themselves.
+// The services behind HTTP endpoints also log START with their inputs.
+instrumentProviders(
+  SERVICES,
+  [TraceServiceImpl, LlmAuditServiceImpl, LlmUsageServiceImpl],
+  [
+    AuthServiceImpl,
+    DashboardServiceImpl,
+    PlatformServiceImpl,
+    PortalServiceImpl,
+    PortalReportServiceImpl,
+    LeadsServiceImpl,
+    PublicServiceImpl,
+    WebChatServiceImpl,
+  ],
+);
+
+const CONTROLLERS = [
+  AuthController,
+  WebChannelController,
+  WhatsAppController,
+  DevController,
+  PublicController,
+  DashboardController,
+  LeadsController,
+  PlatformController,
+];
+// Every endpoint: START with its inputs, COMPLETED or FAILED with the time taken.
+instrumentProviders(CONTROLLERS, [], CONTROLLERS);
+
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, envFilePath: [join(ROOT, '.env')] }),
@@ -133,54 +202,8 @@ const FLOW_HANDLER_CLASSES = [
     ScheduleModule.forRoot(),
     // Single process: the built Angular app is served by Nest; /api stays with the controllers.
   ],
-  controllers: [
-    AuthController,
-    WebChannelController,
-    WhatsAppController,
-    DevController,
-    PublicController,
-    DashboardController,
-    LeadsController,
-    PlatformController,
-  ],
-  providers: [
-    ...REPOSITORIES,
-    { provide: LeadsService, useClass: LeadsServiceImpl },
-    { provide: DevService, useClass: DevServiceImpl },
-    { provide: PublicService, useClass: PublicServiceImpl },
-    { provide: PlatformService, useClass: PlatformServiceImpl },
-    { provide: PortalService, useClass: PortalServiceImpl },
-    { provide: PortalReportService, useClass: PortalReportServiceImpl },
-    { provide: AuthService, useClass: AuthServiceImpl },
-    EventsService,
-    { provide: MediaService, useClass: MediaServiceImpl },
-    { provide: MessagingService, useClass: MessagingServiceImpl },
-    { provide: TraceService, useClass: TraceServiceImpl },
-    { provide: DirectoryService, useClass: DirectoryServiceImpl },
-    { provide: GroupService, useClass: GroupServiceImpl },
-    { provide: LedgerService, useClass: LedgerServiceImpl },
-    { provide: BudgetService, useClass: BudgetServiceImpl },
-    { provide: WagesService, useClass: WagesServiceImpl },
-    { provide: LlmAuditService, useClass: LlmAuditServiceImpl },
-    { provide: LlmUsageService, useClass: LlmUsageServiceImpl },
-    { provide: AiService, useClass: AiServiceImpl },
-    WebChannelAdapter,
-    { provide: WebChatService, useClass: WebChatServiceImpl },
-    WhatsAppAdapter,
-    { provide: WhatsAppWebhookService, useClass: WhatsAppWebhookServiceImpl },
-    { provide: SiteResolver, useClass: SiteResolverImpl },
-    { provide: DashboardService, useClass: DashboardServiceImpl },
-    { provide: ReportService, useClass: ReportServiceImpl },
-    ...FLOW_HANDLER_CLASSES,
-    { provide: GuardService, useClass: GuardServiceImpl },
-    { provide: KhataService, useClass: KhataServiceImpl },
-    { provide: LabourService, useClass: LabourServiceImpl },
-    { provide: StockService, useClass: StockServiceImpl },
-    { provide: FLOW_HANDLERS, useFactory: (...flows: FlowHandler[]) => flows, inject: [...FLOW_HANDLER_CLASSES, GuardService] },
-    FlowRegistry,
-    { provide: RouterService, useClass: RouterServiceImpl },
-    { provide: SchedulerService, useClass: SchedulerServiceImpl },
-  ],
+  controllers: CONTROLLERS,
+  providers: [...REPOSITORIES, ...SERVICES],
 })
 export class AppModule implements OnModuleInit {
   constructor(
