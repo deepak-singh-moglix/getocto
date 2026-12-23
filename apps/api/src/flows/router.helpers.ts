@@ -44,6 +44,9 @@ export const PRIVATE_INTENTS: Intent[] = [
 /** Photos that are an entry of their own, never a haazri photo even while haazri is being asked. */
 export const PHOTO_ENTRY_INTENTS: Intent[] = ['UPI_PAYMENT', 'MATERIAL_RECEIPT', 'STOCK_REGISTER'];
 
+/** A bill or challan the model saw: never a site photo, even while photos are awaited. */
+export const isPaperPhoto = (interp: Pick<Interpretation, 'imageKind'>) => interp.imageKind === 'PARCHI' || interp.imageKind === 'CHALLAN';
+
 export const MENTION_RE = /@\s?octo\b/i;
 
 /** Head count from whatever the photo reading gave (attendance, or progress labour counts). */

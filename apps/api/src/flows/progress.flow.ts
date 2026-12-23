@@ -76,7 +76,9 @@ export class ProgressFlow implements FlowHandler {
   }
 
   async update(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
-    const res = await this.sites.resolve(turn, interp, forcedSiteId ?? this.awaitingSite(turn));
+    // A site the message names beats the one a pending prompt was about.
+    const named = interp.siteName ? this.dir.matchSite(interp.siteName, turn.sites) : undefined;
+    const res = await this.sites.resolve(turn, interp, forcedSiteId ?? (named ? undefined : this.awaitingSite(turn)));
     if (!res) return;
     const p = interp.progress ?? { work: [] };
     const work = realWork(p.work);
@@ -88,6 +90,8 @@ export class ProgressFlow implements FlowHandler {
     if (p.beldarCount != null) set.beldarCount = p.beldarCount;
     if (p.otherLabourCount != null) set.otherLabourCount = p.otherLabourCount;
     const isPhoto = !!turn.media && turn.media.mimeType.startsWith('image/');
+    // "aaj ka progress batao": nothing to add, so it's a question about the day, not a report.
+    if (!isPhoto && !work.length && !Object.keys(set).length && !p.notes) return this.today(turn, res.site, dateKey);
     if (isPhoto) await this.media.setMeta(turn.media!._id, { kind: 'SITE_PHOTO' });
     const doc = await this.progress.add(turn.company._id, res.site._id, dateKey, {
       $set: set,
@@ -104,7 +108,23 @@ export class ProgressFlow implements FlowHandler {
     if (labour) parts.push(t.labour(labour));
     if (isPhoto) parts.push(t.photoSaved(doc!.photoIds.length));
     const need = doc!.photoIds.length < 2 ? t.needPhotos(2 - doc!.photoIds.length) : '';
+    // Photos asked for: the next ones without a caption belong to this report, not "ye kya hai?".
+    if (need && (!turn.state.awaiting || turn.state.awaiting.type === 'PROGRESS') && !turn.group) {
+      await this.dir.setAwaiting(turn.user.phone, 'PROGRESS', { siteId: String(res.site._id), dateKey }, PHOTO_WAIT_MINUTES);
+    }
     await turn.reply(`${t.saved(res.site.name)}${parts.length ? '\n' + parts.join('\n') : ''}${need}`);
+  }
+
+  /** The site's progress so far today, read-only. */
+  private async today(turn: Turn, site: Site, dateKey: string) {
+    const t = PROGRESS(turn);
+    const doc = (await this.progress.onDay(turn.company._id, dateKey)).find((d) => String(d.siteId) === String(site._id));
+    const work = realWork(doc?.work);
+    const labour = doc ? labourText(doc) : '';
+    const photos = doc?.photoIds?.length ?? 0;
+    if (!work.length && !labour && !photos) return turn.reply(t.todayNone(site.name));
+    const lines = [t.todayHead(site.name), work.length ? t.work(work.join('; ')) : t.noWork, labour ? t.labour(labour) : t.noLabour, t.photos(photos)];
+    await turn.reply(lines.join('\n'));
   }
 
   /** "manoj ke kitne labour aaye", "aaj kitne log aaye": headcount per day from progress reports. */
@@ -148,6 +168,9 @@ export class ProgressFlow implements FlowHandler {
     return this.progress.onDay(companyId, dateKey);
   }
 }
+
+/** How long caption-less photos count as site photos after a report that asked for them. */
+const PHOTO_WAIT_MINUTES = 30;
 
 /** Words a model writes when a photo shows no particular work; not worth saving as "kaam". */
 const PLACEHOLDER_WORK =

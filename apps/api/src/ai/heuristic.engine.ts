@@ -245,6 +245,8 @@ const receiptStage: Stage = ({ t, hasImage, imageKind, siteName, ctx }) => {
   return material ? { intent: 'MATERIAL_RECEIPT', imageKind: hasImage ? 'CHALLAN' : null, material } : null;
 };
 
+const PROGRESS_QUESTION_RE = /\?|\b(batao|bataiye|batayein|bata do|kitna|kitne|kitni|kaisa|kaisi|kya hua|status|how much|how many|what)\b/;
+
 /** Work done or a labour count, with no money in it. */
 const progressStage: Stage = ({ t, hasImage }) => {
   const progressWords =
@@ -252,7 +254,8 @@ const progressStage: Stage = ({ t, hasImage }) => {
       t,
     );
   const headcount = /(\d+)\s*(mistri|mistry|mason|beldar|beldaar|helper|mazdoor|majdoor|karigar)/.test(t);
-  if (!(progressWords || headcount) || hasMoney(t)) return null;
+  // "aaj ka progress batao?" asks about the day; it reports nothing.
+  if (!(progressWords || headcount) || hasMoney(t) || PROGRESS_QUESTION_RE.test(t)) return null;
   return { intent: 'PROGRESS_UPDATE', imageKind: hasImage ? 'SITE_PHOTO' : null, progress: parseProgress(t) };
 };
 

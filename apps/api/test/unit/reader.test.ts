@@ -92,6 +92,8 @@ describe('progress', () => {
     assert.equal(r.intent, 'PROGRESS_UPDATE');
     assert.deepEqual([r.progress?.mistriCount, r.progress?.beldarCount], [12, 20]);
   });
+  for (const q of ['aaj ka progress aur haazri batao', 'Octo Test mein kitne mistri aaye?', 'plaster ka kya status hai'])
+    test(`"${q}" is a question, not a report`, async () => assert.notEqual((await read(q, 'OWNER')).intent, 'PROGRESS_UPDATE'));
 });
 
 describe('names and contacts', () => {

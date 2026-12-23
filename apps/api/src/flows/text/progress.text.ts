@@ -13,6 +13,11 @@ export const PROGRESS = catalogue({
     photoSaved: (n: number) => `📷 Photo ${n} saved`,
     needPhotos: (n: number) => `\n${n} site photo aur bhejein.`,
     saved: (site: string) => `✅ ${site} progress saved`,
+    todayHead: (site: string) => `🏗️ *${site}* — aaj ka progress`,
+    todayNone: (site: string) => `🏗️ ${site}: aaj abhi tak koi progress update nahi aaya.`,
+    noWork: 'Kaam: likhit update nahi',
+    noLabour: 'Labour: count nahi aaya',
+    photos: (n: number) => `📷 ${n} photo`,
     noSites: 'Aapki koi site nahi hai.',
     noTeamCount: (who: string, when: string) =>
       `🔎 ${who} ki team ka ${when} koi labour count nahi mila. Progress report mein likhein, jaise "Contractor: ${who}, Manpower: 7, Team: Steel Fixing".`,
@@ -33,6 +38,11 @@ export const PROGRESS = catalogue({
     photoSaved: (n: number) => `📷 Photo ${n} saved`,
     needPhotos: (n: number) => `\nPlease send ${n} more site ${n === 1 ? 'photo' : 'photos'}.`,
     saved: (site: string) => `✅ ${site} progress saved`,
+    todayHead: (site: string) => `🏗️ *${site}* — today's progress`,
+    todayNone: (site: string) => `🏗️ ${site}: no progress update yet today.`,
+    noWork: 'Work: no written update',
+    noLabour: 'Labour: no count yet',
+    photos: (n: number) => `📷 ${n} ${n === 1 ? 'photo' : 'photos'}`,
     noSites: "You don't have any sites.",
     noTeamCount: (who: string, when: string) =>
       `🔎 No labour count found for ${who}'s team ${when}. Write it in the progress report, like "Contractor: ${who}, Manpower: 7, Team: Steel Fixing".`,

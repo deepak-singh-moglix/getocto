@@ -28,6 +28,7 @@ import {
   inboundPayload,
   MENTION_RE,
   PHOTO_ENTRY_INTENTS,
+  isPaperPhoto,
   PRIVATE_INTENTS,
   traceStart,
   traceWho,
@@ -68,8 +69,7 @@ export class RouterServiceImpl implements RouterService {
     private readonly trace: TraceService,
     private readonly groups: GroupService,
     private readonly registry: FlowRegistry,
-    // Not routed by intent: onboarding (unknown numbers), dealer and subcontractor chats,
-    // live location, "X bill 76000", shared contact cards, group help.
+    // Not routed by intent: onboarding, dealer and trade chats, live location, "X bill 76000", contact cards, group help.
     private readonly admin: AdminFlow,
     private readonly material: MaterialFlow,
     private readonly khata: KhataFlow,
@@ -444,7 +444,7 @@ export class RouterServiceImpl implements RouterService {
       return this.runIntent(turn, { ...interp, intent: 'ATTENDANCE', attendance: interp.attendance ?? { headCount: headsOf(interp) } }, forcedSiteId);
     }
     if (isImage && interp.intent === 'UNKNOWN') {
-      if (turn.state.awaiting?.type === 'PROGRESS' || interp.imageKind === 'SITE_PHOTO') {
+      if ((turn.state.awaiting?.type === 'PROGRESS' && !isPaperPhoto(interp)) || interp.imageKind === 'SITE_PHOTO') {
         return this.runIntent(turn, { ...interp, intent: 'PROGRESS_UPDATE', progress: { work: [] } }, forcedSiteId);
       }
       // A photo the model couldn't look at says nothing about what it is: ask, don't call it a blurry parchi.

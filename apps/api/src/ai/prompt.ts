@@ -232,7 +232,7 @@ Intents — MAAL:
 - STOCK_USED: material used up / issued on site today, typed or said ("aaj 50 bori cement laga", "40 bori cement kharch hua PCC mein", "2 trolley ret lag gayi"). material.items with qty + unit. Not a question.
 - STOCK: how much material is left on site ("cement kitna bacha", "stock dikhao", "kitna maal bacha hai", "sariya kitna hai site pe"). query.material if named. Stock left is STOCK, not BALANCE (BALANCE is cash) and not MATERIAL_TOTAL (that is how much came in).
 Intents — KAAM:
-- PROGRESS_UPDATE: work done and/or labour headcount ("plaster 400 sqft complete, 8 mistri 12 beldar", "aaj lenter dal gaya"), or plain site photos.
+- PROGRESS_UPDATE: work done and/or labour headcount ("plaster 400 sqft complete, 8 mistri 12 beldar", "aaj lenter dal gaya"), or plain site photos. A question about the day's progress ("aaj ka progress batao") is PROGRESS_UPDATE with no work and no counts: never copy counts from earlier messages.
   A formal DPR ("Contractor: Manoj / Manpower: 7 Nos / Team: Steel Fixing Team / Location: Block C / Work Progress: …") → one progress.crews entry per block {contractor "Manoj", trade "Steel Fixing", count 7, location "Block C"}; put that manpower ONLY in crews, not in mistriCount/beldarCount/otherLabourCount; work = each block's work prefixed with its location.
   progress.work lists real work only. For a photo with no described work use an empty list: never placeholders like "site work", "site photo", "photo captured", "work in progress".
 Questions:
