@@ -5,13 +5,14 @@ import { Icon } from '../../ui/icon';
 import { inr } from '../../ui/ui.service';
 import { ALERT_LABEL } from './shared';
 import { CustomerLanguage } from './customer-language';
+import { CustomerBillingCard } from './customer-billing';
 import { AdminApi, ago, Bars, compactInr, daysSince, shortDate } from './biz';
 import type { Customer } from '@octo/shared';
 
 /** One customer in full: sites, team, activity, money and alerts. */
 @Component({
   selector: 'octo-customer',
-  imports: [Icon, RouterLink, Bars, CustomerLanguage],
+  imports: [Icon, RouterLink, Bars, CustomerLanguage, CustomerBillingCard],
   template: `
     <div class="o-page">
       @if (c(); as c) {
@@ -151,6 +152,7 @@ import type { Customer } from '@octo/shared';
           </div>
 
           <div class="o-grid side">
+            <octo-customer-billing [id]="id()" />
             <octo-customer-language [id]="id()" />
             <section class="o-card">
               <div class="o-card-head">

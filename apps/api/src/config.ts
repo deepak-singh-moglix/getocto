@@ -145,9 +145,30 @@ function build() {
     siteWhatsapp: str('SITE_WHATSAPP'),
     /** Phones (comma-separated) told about new website leads. */
     leadsNotifyPhone: str('LEADS_NOTIFY_PHONE'),
+    razorpay: razorpayConfig(),
   };
 
-  // Settings that only make sense together.
+  crossCheck(c, isProd);
+  return c;
+}
+
+/** Razorpay (subscriptions). Billing is on only when both API keys are set. */
+function razorpayConfig() {
+  const keyId = str('RAZORPAY_KEY_ID');
+  const keySecret = str('RAZORPAY_KEY_SECRET');
+  return {
+    keyId,
+    keySecret,
+    webhookSecret: str('RAZORPAY_WEBHOOK_SECRET'),
+    /** Only for tests (a local stand-in for Razorpay). */
+    apiUrl: str('RAZORPAY_API_URL', 'https://api.razorpay.com/v1').replace(/\/$/, ''),
+    enabled: !!(keyId && keySecret),
+    testMode: !!keyId?.startsWith('rzp_test_'),
+  };
+}
+
+/** Settings that only make sense together. */
+function crossCheck(c: Config, isProd: boolean) {
   if (c.media.storage === 's3' && !c.media.s3.bucket) errors.push('MEDIA_STORAGE=s3 needs MEDIA_S3_BUCKET');
   if (c.defaultChannel === 'whatsapp' && !(c.whatsapp.phoneNumberId && c.whatsapp.accessToken))
     errors.push('DEFAULT_CHANNEL=whatsapp needs WA_PHONE_NUMBER_ID and WA_ACCESS_TOKEN');
@@ -157,7 +178,10 @@ function build() {
   if (!c.auth.secret) warnings.push('AUTH_SECRET is not set: a random one is used, so everyone is logged out on restart');
   if (!c.auth.adminPassword) warnings.push('ADMIN_PASSWORD is not set: the admin console cannot be signed in to');
   if (isProd && !c.publicUrl) warnings.push('PUBLIC_URL is not set: links sent on WhatsApp use the last address a request came from');
-  return c;
+  const rp = c.razorpay;
+  if (!!rp.keyId !== !!rp.keySecret) warnings.push('Razorpay needs both RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET; only one is set, so billing is off');
+  if (rp.enabled && !rp.webhookSecret) warnings.push('RAZORPAY_WEBHOOK_SECRET is not set: Razorpay webhooks are refused, so payments are not recorded');
+  if (rp.enabled && !isProd && !rp.testMode) warnings.push('RAZORPAY_KEY_ID is a live key outside production');
 }
 
 export type Config = ReturnType<typeof build>;
@@ -207,7 +231,7 @@ export function configSummary(): string {
     'offline reader only';
   const media = config.media.storage === 's3' ? `s3://${config.media.s3.bucket}/${config.media.s3.prefix}` : `disk ${config.media.dir}`;
   const wa = config.whatsapp.phoneNumberId && config.whatsapp.accessToken ? 'on' : 'off';
-  return `${config.env} · port ${config.port} · AI ${ai} · media ${media} · WhatsApp ${wa} · scheduler ${config.schedulerEnabled ? 'on' : 'off'} · company guard ${config.tenantGuard.mode}`;
+  return `${config.env} · port ${config.port} · AI ${ai} · media ${media} · WhatsApp ${wa} · scheduler ${config.schedulerEnabled ? 'on' : 'off'} · billing ${config.razorpay.enabled ? (config.razorpay.testMode ? 'on (test)' : 'on') : 'off'} · company guard ${config.tenantGuard.mode}`;
 }
 
 // `node apps/api/dist/config.js`: check the settings without starting OCTO (deploy/update.sh runs it

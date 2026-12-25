@@ -1,0 +1,357 @@
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import type { BillingAccess, BillingView, PlanInput } from '@octo/shared';
+import { Types } from 'mongoose';
+import { IST_TZ } from '../common/util';
+import { Wire } from '../common/wire';
+import { DirectoryService } from '../core/directory.service';
+import {
+  BillingPaymentRepository,
+  CompanyRepository,
+  CouponRedemptionRepository,
+  CouponRepository,
+  InvoiceShareRepository,
+  PlanRepository,
+  SubscriptionRepository,
+} from '../repositories';
+import type { SubscriptionPatch } from '../repositories';
+import { Coupon, Plan, Subscription } from '../schemas';
+import {
+  accessOf,
+  addMonths,
+  amountOff,
+  AUTOPAY_ON,
+  couponProblem,
+  current,
+  discountMonths,
+  firstSubscription,
+  gstOn,
+  reminderDue,
+  settle,
+  withGst,
+} from './billing.rules';
+import { BillingService } from './billing.service';
+import { cleanGstin } from './invoice.pdf';
+
+/** The free trial is at most 21 days (and 21 by default). */
+export const MAX_TRIAL_DAYS = 21;
+import { shareRow } from './invoice.service.impl';
+import { RazorpayGateway } from './razorpay.gateway';
+
+type Ref = Types.ObjectId | string;
+
+/** Monthly charges on a subscription with no end (Razorpay needs a count): 10 years. */
+const OPEN_ENDED_MONTHS = 120;
+const PLAN_CACHE_MS = 60_000;
+/** Razorpay states in which the page we made is still the one to use. */
+const REUSABLE = ['created', 'authenticated', 'active', 'pending'];
+const NO_RAZORPAY: SubscriptionPatch = { razorpaySubscriptionId: null, razorpayStatus: null, shortUrl: null };
+
+const day = (d: Date | string) => new Date(d).toLocaleDateString('en-IN', { timeZone: IST_TZ, day: 'numeric', month: 'short', year: 'numeric' });
+
+/** One line for the owner: what the subscription means today. */
+export function headline(
+  s: Pick<Subscription, 'status' | 'trialEndsAt' | 'currentPeriodEnd' | 'graceEndsAt' | 'razorpayStatus'>,
+  access: BillingAccess,
+): string {
+  const autopay = AUTOPAY_ON.includes(s.razorpayStatus ?? '') ? ' · auto-pay is on' : '';
+  if (s.status === 'trialing') return `Free trial till ${day(s.trialEndsAt!)}${autopay}`;
+  if (s.status === 'active') return s.currentPeriodEnd ? `Paid till ${day(s.currentPeriodEnd)}${autopay}` : `Active${autopay}`;
+  if (s.status === 'free') return s.currentPeriodEnd ? `Free till ${day(s.currentPeriodEnd)}` : 'Free';
+  if (s.status === 'cancelled') return access === 'full' && s.currentPeriodEnd ? `Cancelled · works till ${day(s.currentPeriodEnd)}` : 'Cancelled · read-only';
+  return access === 'full' && s.graceEndsAt ? `Payment due · full access till ${day(s.graceEndsAt)}` : 'Payment overdue · the bot takes no new entries';
+}
+
+@Injectable()
+export class BillingServiceImpl implements BillingService {
+  private readonly log = new Logger(BillingService.name);
+  private planCache: { plan: Plan; at: number } | null = null;
+
+  constructor(
+    private readonly plans: PlanRepository,
+    private readonly subs: SubscriptionRepository,
+    private readonly coupons: CouponRepository,
+    private readonly redemptions: CouponRedemptionRepository,
+    private readonly payments: BillingPaymentRepository,
+    private readonly companies: CompanyRepository,
+    private readonly razorpay: RazorpayGateway,
+    private readonly dir: DirectoryService,
+    private readonly shares: InvoiceShareRepository,
+  ) {}
+
+  async plan(): Promise<Plan> {
+    if (this.planCache && Date.now() - this.planCache.at < PLAN_CACHE_MS) return this.planCache.plan;
+    const plan = await this.plans.standard();
+    this.planCache = { plan, at: Date.now() };
+    return plan;
+  }
+
+  async updatePlan(patch: PlanInput): Promise<Plan> {
+    const plan = await this.plan();
+    const whole = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+    const set: Omit<PlanInput, 'seller'> & { seller?: Plan['seller'] } = {};
+    if (patch.name !== undefined) set.name = String(patch.name).trim().slice(0, 60) || plan.name;
+    if (patch.amount !== undefined && !whole((set.amount = patch.amount), 1, 1_000_000)) throw new BadRequestException('Price: whole rupees, 1 or more');
+    if (patch.gstPercent !== undefined && !whole((set.gstPercent = patch.gstPercent), 0, 28)) throw new BadRequestException('GST: 0–28%');
+    if (patch.trialDays !== undefined && !whole((set.trialDays = patch.trialDays), 0, MAX_TRIAL_DAYS))
+      throw new BadRequestException(`Trial: 0–${MAX_TRIAL_DAYS} days`);
+    if (patch.graceDays !== undefined && !whole((set.graceDays = patch.graceDays), 0, 60)) throw new BadRequestException('Grace: 0–60 days');
+    if (patch.seller) set.seller = sellerOf(patch.seller);
+    const saved = await this.plans.update(plan._id, set);
+    this.planCache = null;
+    if (!saved) throw new NotFoundException('Plan not found');
+    return saved;
+  }
+
+  async subscription(companyId: Ref): Promise<Subscription> {
+    const plan = await this.plan();
+    let sub: Subscription | null = await this.subs.ofCompany(companyId);
+    if (!sub) {
+      const company = await this.companies.byId(companyId);
+      if (!company) throw new NotFoundException('Company not found');
+      sub = await this.subs.ensure(companyId, firstSubscription(company.createdAt, plan));
+    }
+    // While nobody can pay (no Razorpay keys), nothing lapses.
+    const patch = this.razorpay.enabled() ? settle(sub, new Date(), plan.graceDays) : null;
+    return patch ? ((await this.subs.update(companyId, patch)) ?? { ...sub, ...patch }) : sub;
+  }
+
+  async access(companyId: Ref): Promise<BillingAccess> {
+    if (!this.razorpay.enabled()) return 'full';
+    return accessOf(await this.subscription(companyId), new Date(), (await this.plan()).graceDays);
+  }
+
+  async view(companyId: Ref): Promise<Wire<BillingView>> {
+    const [plan, sub] = await Promise.all([this.plan(), this.subscription(companyId)]);
+    const [coupon, payments] = await Promise.all([sub.couponId ? this.coupons.byId(sub.couponId) : null, this.payments.latest(companyId, 24)]);
+    const shared = await this.shares.ofPayments(
+      companyId,
+      payments.map((p) => p._id),
+    );
+    const enabled = this.razorpay.enabled();
+    const access = enabled ? accessOf(sub, new Date(), plan.graceDays) : 'full';
+    const autopay = AUTOPAY_ON.includes(sub.razorpayStatus ?? '');
+    const freeForGood = sub.status === 'free' && !sub.currentPeriodEnd;
+    const amount = sub.status === 'free' ? 0 : sub.amount;
+    return {
+      status: sub.status,
+      access,
+      headline: headline(sub, access),
+      planName: plan.name,
+      listPrice: sub.listPrice ?? plan.amount,
+      amount,
+      gstPercent: plan.gstPercent,
+      gst: gstOn(amount, plan.gstPercent),
+      total: withGst(amount, plan.gstPercent),
+      coupon: coupon ? { code: coupon.code, note: coupon.note } : null,
+      trialEndsAt: sub.trialEndsAt ?? null,
+      currentPeriodEnd: sub.currentPeriodEnd ?? null,
+      graceEndsAt: sub.status === 'past_due' ? (sub.graceEndsAt ?? null) : null,
+      payUrl: REUSABLE.includes(sub.razorpayStatus ?? '') ? (sub.shortUrl ?? null) : null,
+      canSubscribe: enabled && !freeForGood && !autopay,
+      paymentsEnabled: enabled,
+      details: { name: sub.billingDetails?.name || '', gstin: sub.billingDetails?.gstin ?? null, address: sub.billingDetails?.address ?? null },
+      payments: payments.map((p) => ({
+        id: p._id,
+        amount: p.amount,
+        gst: p.gst,
+        status: p.status,
+        method: p.method ?? null,
+        periodStart: p.periodStart ?? null,
+        periodEnd: p.periodEnd ?? null,
+        failureReason: p.failureReason ?? null,
+        razorpayPaymentId: p.razorpayPaymentId,
+        invoiceNumber: p.invoice?.number ?? null,
+        shares: shared.filter((s) => String(s.paymentId) === String(p._id)).map(shareRow),
+        createdAt: p.createdAt,
+      })),
+    };
+  }
+
+  async subscribe(companyId: Ref): Promise<Wire<BillingView>> {
+    if (!this.razorpay.enabled()) throw new ServiceUnavailableException('Online payment is not set up yet. Please contact OCTO.');
+    const sub = await this.subscription(companyId);
+    if (sub.status === 'free' && !sub.currentPeriodEnd) throw new BadRequestException('OCTO is free for your company; there is nothing to pay.');
+    if (sub.razorpaySubscriptionId && REUSABLE.includes(sub.razorpayStatus ?? '') && sub.shortUrl) return this.view(companyId);
+
+    const plan = await this.plan();
+    const listPrice = sub.listPrice ?? plan.amount;
+    const coupon = sub.couponId && (sub.discountMonthsLeft ?? 1) > 0 ? await this.coupons.byId(sub.couponId) : null;
+    const amount = coupon ? listPrice - amountOff(listPrice, coupon) : listPrice;
+    if (amount <= 0) throw new BadRequestException('Nothing to pay with this coupon.');
+    // Razorpay charges the price plus GST; each total has its own Razorpay plan.
+    const charge = withGst(amount, plan.gstPercent);
+    const planId = await this.razorpayPlan(plan, charge);
+    const rz = await this.razorpay.createSubscription({
+      planId,
+      totalCount: coupon && sub.discountMonthsLeft ? sub.discountMonthsLeft : OPEN_ENDED_MONTHS,
+      startAt: this.firstChargeAt(sub),
+      notes: { companyId: String(companyId), plan: plan.code },
+    });
+    this.log.log(`subscribe: CREATED - company: ${companyId} - razorpay: ${rz.id} - amount: ${amount} + GST = ${charge}`);
+    await this.subs.update(companyId, {
+      amount,
+      listPrice,
+      ...(coupon ? {} : { couponId: null, discountMonthsLeft: null }),
+      razorpaySubscriptionId: rz.id,
+      razorpayStatus: rz.status,
+      shortUrl: rz.shortUrl,
+    });
+    return this.view(companyId);
+  }
+
+  async redeem(companyId: Ref, code: string): Promise<Wire<BillingView>> {
+    const coupon = code ? await this.coupons.byCode(String(code)) : null;
+    if (!coupon) throw new NotFoundException('No such coupon.');
+    const problem =
+      couponProblem(coupon, companyId, new Date()) ?? ((await this.redemptions.used(companyId, coupon._id)) ? 'You have already used this coupon.' : null);
+    if (problem) throw new BadRequestException(problem);
+    const [plan, sub] = await Promise.all([this.plan(), this.subscription(companyId)]);
+    const listPrice = sub.listPrice ?? plan.amount;
+    const off = amountOff(listPrice, coupon);
+    if (off < listPrice && AUTOPAY_ON.includes(sub.razorpayStatus ?? ''))
+      throw new BadRequestException('Auto-pay is already on at the current price. Ask OCTO to cancel it first, then use the coupon.');
+    if (!(await this.coupons.claimUse(coupon._id))) throw new BadRequestException('This coupon has been used up.');
+    try {
+      await this.redemptions.create({ companyId: new Types.ObjectId(String(companyId)), couponId: coupon._id, amountOff: off });
+    } catch {
+      await this.coupons.releaseUse(coupon._id);
+      throw new BadRequestException('You have already used this coupon.');
+    }
+    this.log.log(`redeem: USED - company: ${companyId} - coupon: ${coupon.code} - off: ${off}/${listPrice}`);
+    if (off >= listPrice) return this.makeFree(companyId, sub, discountMonths(coupon), `Coupon ${coupon.code}`, coupon);
+    await this.dropUnusedRazorpay(sub);
+    await this.subs.update(companyId, { couponId: coupon._id, amount: listPrice - off, listPrice, discountMonthsLeft: discountMonths(coupon), ...NO_RAZORPAY });
+    return this.view(companyId);
+  }
+
+  async markFree(companyId: Ref, months: number | null, reason: string): Promise<Wire<BillingView>> {
+    if (months !== null && !(Number.isInteger(months) && months >= 1 && months <= 120)) throw new BadRequestException('Months: 1–120, or empty for always');
+    return this.makeFree(companyId, await this.subscription(companyId), months, reason.trim().slice(0, 120) || 'Free (OCTO team)');
+  }
+
+  async requirePayment(companyId: Ref): Promise<Wire<BillingView>> {
+    const [plan, sub] = await Promise.all([this.plan(), this.subscription(companyId)]);
+    if (sub.status !== 'free') throw new BadRequestException('Only a free company can be switched to paid.');
+    const graceEndsAt = new Date(Date.now() + plan.graceDays * 86_400_000);
+    await this.subs.update(companyId, {
+      status: 'past_due',
+      graceEndsAt,
+      freeReason: null,
+      couponId: null,
+      discountMonthsLeft: null,
+      amount: sub.listPrice ?? plan.amount,
+    });
+    return this.view(companyId);
+  }
+
+  async cancel(companyId: Ref): Promise<Wire<BillingView>> {
+    const sub = await this.subscription(companyId);
+    if (sub.status === 'cancelled') return this.view(companyId);
+    if (sub.razorpaySubscriptionId && REUSABLE.includes(sub.razorpayStatus ?? '')) {
+      const paid = sub.razorpayStatus === 'active';
+      const rz = await this.razorpay.cancelSubscription(sub.razorpaySubscriptionId, paid);
+      await this.subs.update(companyId, { razorpayStatus: rz.status });
+    }
+    const keepsPaidMonth = sub.status === 'active' && sub.currentPeriodEnd;
+    await this.subs.update(companyId, { status: 'cancelled', currentPeriodEnd: keepsPaidMonth ? sub.currentPeriodEnd : new Date() });
+    return this.view(companyId);
+  }
+
+  async viewFor(phone: string) {
+    return this.view(await this.ownerCompany(phone));
+  }
+
+  async subscribeFor(phone: string) {
+    return this.subscribe(await this.ownerCompany(phone));
+  }
+
+  async redeemFor(phone: string, code: string) {
+    return this.redeem(await this.ownerCompany(phone), code);
+  }
+
+  async reminderDue(companyId: Ref) {
+    if (!this.razorpay.enabled()) return null;
+    const [plan, sub] = await Promise.all([this.plan(), this.subscription(companyId)]);
+    return reminderDue(sub, new Date(), plan.graceDays);
+  }
+
+  async reminded(companyId: Ref, key: string) {
+    await this.subs.update(companyId, { lastReminder: key });
+  }
+
+  private async ownerCompany(phone: string) {
+    const actor = await this.dir.resolve(phone);
+    if (actor.kind !== 'user' || actor.user.role !== 'OWNER') throw new ForbiddenException('Only the owner manages the subscription.');
+    return actor.company._id;
+  }
+
+  /** Free from today (or from the end of what is already paid or on trial) for `months`, or for good. */
+  private async makeFree(companyId: Ref, sub: Subscription, months: number | null, reason: string, coupon?: Coupon) {
+    await this.dropUnusedRazorpay(sub, true);
+    const now = new Date();
+    const s = current(sub, now, 0);
+    const paidTill = [s.status === 'trialing' ? s.trialEndsAt : null, s.status === 'active' ? s.currentPeriodEnd : null]
+      .map((d) => (d ? new Date(d) : null))
+      .find((d) => d && d > now);
+    const start = paidTill ?? now;
+    await this.subs.update(companyId, {
+      status: 'free',
+      freeReason: reason,
+      couponId: coupon?._id ?? null,
+      discountMonthsLeft: null,
+      currentPeriodStart: start,
+      currentPeriodEnd: months === null ? null : addMonths(start, months),
+      graceEndsAt: null,
+      lastReminder: null,
+      ...NO_RAZORPAY,
+    });
+    return this.view(companyId);
+  }
+
+  /** Stops a Razorpay subscription that would charge the old price: one not set up yet, or (stopPaid) any. */
+  private async dropUnusedRazorpay(sub: Subscription, stopPaid = false) {
+    if (!sub.razorpaySubscriptionId || !REUSABLE.includes(sub.razorpayStatus ?? '')) return;
+    if (!stopPaid && sub.razorpayStatus !== 'created') return;
+    try {
+      await this.razorpay.cancelSubscription(sub.razorpaySubscriptionId, false);
+    } catch (e) {
+      this.log.warn(`cancel razorpay ${sub.razorpaySubscriptionId}: ${e?.message ?? e}`);
+    }
+  }
+
+  /** The Razorpay plan for this total (GST included), made the first time it is charged. */
+  private async razorpayPlan(plan: Plan, amount: number): Promise<string> {
+    const known = plan.razorpayPlans.find((p) => p.amount === amount);
+    if (known) return known.planId;
+    const planId = await this.razorpay.createPlan(`${plan.name} ₹${amount}`, amount);
+    await this.plans.addRazorpayPlan(plan._id, amount, planId);
+    this.planCache = null;
+    return planId;
+  }
+
+  /** The first charge waits for the trial, free or paid time already given. */
+  private firstChargeAt(sub: Subscription): Date | null {
+    const now = Date.now();
+    const end = sub.status === 'trialing' ? sub.trialEndsAt : ['active', 'free', 'cancelled'].includes(sub.status) ? sub.currentPeriodEnd : null;
+    return end && new Date(end).getTime() > now ? new Date(end) : null;
+  }
+}
+
+/** OCTO's invoice details from the admin console; a bad GSTIN is refused. */
+function sellerOf(x: Partial<{ name: string; gstin: string | null; address: string | null }>) {
+  try {
+    return {
+      name:
+        String(x.name ?? '')
+          .trim()
+          .slice(0, 100) || 'OCTO',
+      gstin: cleanGstin(x.gstin),
+      address:
+        String(x.address ?? '')
+          .trim()
+          .slice(0, 300) || null,
+    };
+  } catch (e) {
+    throw new BadRequestException(e.message);
+  }
+}

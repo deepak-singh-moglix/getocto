@@ -99,7 +99,9 @@ try {
     'an unrelated name is flagged without a guess',
   );
   expect(
-    /\[Config\] test · port 3104 · AI offline reader only · media disk data\/media · WhatsApp off · scheduler off · company guard strict/.test(typo.out),
+    /\[Config\] test · port 3104 · AI offline reader only · media disk data\/media · WhatsApp off · scheduler off · billing off · company guard strict/.test(
+      typo.out,
+    ),
     'one summary line shows what is on (no secrets)',
   );
 } catch (e) {

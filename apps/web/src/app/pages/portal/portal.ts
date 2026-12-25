@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, firstValueFrom } from 'rxjs';
 import { Auth } from '../../auth';
+import { PtBillingBanner } from './billing-banner';
 import { Dashboard } from '../dashboard';
 import { Icon } from '../../site/icons';
 import type { PortalMe as Me } from '@octo/shared';
@@ -227,7 +228,7 @@ export class RangePicker {
  *  Phones get an app layout: one-line top bar, bottom tabs, a "More" sheet, and tables as cards. */
 @Component({
   selector: 'octo-portal',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, RangePicker, Dashboard, Icon],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, RangePicker, Dashboard, Icon, PtBillingBanner],
   encapsulation: ViewEncapsulation.None,
   styleUrl: './portal.scss',
   host: { '(document:keydown.escape)': 'more.set(false)' },
@@ -258,8 +259,9 @@ export class RangePicker {
             <a routerLink="/dash/labour" routerLinkActive="on">Labour</a>
             <a routerLink="/dash/alerts" routerLinkActive="on">Alerts</a>
             <a routerLink="/dash/reports" routerLinkActive="on">Reports</a>
+            <a routerLink="/dash/billing" routerLinkActive="on">Subscription</a>
           </nav>
-          <main class="pt-main"><router-outlet /></main>
+          <main class="pt-main"><pt-billing-banner /><router-outlet /></main>
 
           <nav class="pt-tabs" aria-label="Main">
             <a routerLink="/dash" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }"><octo-icon name="home" size="22px" /><span>Home</span></a>
@@ -291,6 +293,9 @@ export class RangePicker {
               <a routerLink="/dash/reports" routerLinkActive="on"
                 ><octo-icon name="file" size="20px" /><span>Reports</span><octo-icon name="chevron" size="16px"
               /></a>
+              <a routerLink="/dash/billing" routerLinkActive="on"
+                ><octo-icon name="rupee" size="20px" /><span>Subscription</span><octo-icon name="chevron" size="16px"
+              /></a>
               <button type="button" class="out" (click)="logout()"><octo-icon name="logout" size="20px" /><span>Log out</span></button>
             </div>
           }
@@ -321,10 +326,10 @@ export class PortalShell implements OnInit, OnDestroy {
     this.useAppManifest();
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {
       this.more.set(false);
-      this.inMore.set(/^\/dash\/(site|alerts|reports)/.test(e.urlAfterRedirects));
+      this.inMore.set(/^\/dash\/(site|alerts|reports|billing)/.test(e.urlAfterRedirects));
       window.scrollTo({ top: 0 });
     });
-    this.inMore.set(/^\/dash\/(site|alerts|reports)/.test(this.router.url));
+    this.inMore.set(/^\/dash\/(site|alerts|reports|billing)/.test(this.router.url));
     try {
       await this.p.loadMe();
     } catch {

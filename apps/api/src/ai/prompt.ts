@@ -39,6 +39,7 @@ export const INTENTS = [
   'STOCK_USED',
   'STOCK',
   'LANGUAGE',
+  'SUBSCRIPTION',
   'HELP',
   'UNKNOWN',
 ];
@@ -259,6 +260,7 @@ Other:
 - UNDO: remove the last entry. CORRECTION: fix the last amount ("3000 nahi 3500 tha" → oldAmount 3000, newAmount 3500).
 - SWITCH_SITE: change the active site. ADD_SITE (newSiteName). ADD_SUPERVISOR / ADD_DEALER (person name + 10-digit phone, siteName for supervisor; "Rakesh Traders contact number 99..." is ADD_DEALER).
 - LANGUAGE: the user wants the bot to reply in another language ("English please", "reply in English", "English mein baat karo", "Hinglish mein bolo", "hindi mein", "change language"). language = en or hinglish, null if not said. Not for a message that is merely written in English.
+- SUBSCRIPTION: the OWNER asks about OCTO's own subscription, plan or payment to OCTO ("OCTO subscription", "mera plan", "OCTO ka bill bharna hai", "renew karna hai", "payment link for OCTO"). Not a dealer's or supplier's bill.
 - HELP for greetings/help; UNKNOWN otherwise.
 Recent chat: the Context may list the last few messages. Use them only to understand references ("ye", "wo", "abhi bheja", "jo tune bheja") and follow-up questions; the NEW message decides the intent, and never re-log an entry from the recent chat.
 - siteName only when the NEW message itself names a site. Never fill it from "Active site" or the recent chat ("1200 ka tempo bhada" → siteName null).

@@ -30,6 +30,13 @@ import { LlmPromptRepository } from './llm-prompt.repository';
 import { StockEntryRepository } from './stock-entry.repository';
 import { StockRegisterRepository } from './stock-register.repository';
 import { MessageTraceRepository } from './message-trace.repository';
+import { PlanRepository } from './plan.repository';
+import { SubscriptionRepository } from './subscription.repository';
+import { CouponRepository } from './coupon.repository';
+import { CouponRedemptionRepository } from './coupon-redemption.repository';
+import { BillingPaymentRepository } from './billing-payment.repository';
+import { BillingEventRepository } from './billing-event.repository';
+import { InvoiceShareRepository } from './invoice-share.repository';
 
 import { DatabaseRepository } from './database.repository';
 
@@ -41,6 +48,9 @@ export type { ProgressQuery, ProgressAdd } from './daily-progress.repository';
 export type { HaazriMark } from './attendance.repository';
 export type { SheetApproval } from './wage-sheet.repository';
 export type { CallFilter, CallTotals, CallGroup } from './llm-call.repository';
+export type { SubscriptionPatch } from './subscription.repository';
+export type { PaymentRecord } from './billing-payment.repository';
+export { PLAN_DEFAULTS } from './plan.repository';
 export {
   LeadRepository,
   CompanyRepository,
@@ -71,6 +81,13 @@ export {
   StockEntryRepository,
   StockRegisterRepository,
   MessageTraceRepository,
+  PlanRepository,
+  SubscriptionRepository,
+  CouponRepository,
+  CouponRedemptionRepository,
+  BillingPaymentRepository,
+  BillingEventRepository,
+  InvoiceShareRepository,
 };
 
 export const REPOSITORIES = [
@@ -104,4 +121,11 @@ export const REPOSITORIES = [
   StockEntryRepository,
   StockRegisterRepository,
   MessageTraceRepository,
+  PlanRepository,
+  SubscriptionRepository,
+  CouponRepository,
+  CouponRedemptionRepository,
+  BillingPaymentRepository,
+  BillingEventRepository,
+  InvoiceShareRepository,
 ];

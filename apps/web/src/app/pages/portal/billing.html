@@ -1,0 +1,141 @@
+<div class="head">
+  <div>
+    <h1>Subscription</h1>
+    <p>Your OCTO plan and payments. Auto-pay runs through Razorpay (UPI Autopay or card).</p>
+  </div>
+</div>
+@if (b(); as b) {
+  <div class="grid g2">
+    <section class="card bl">
+      <div class="ch">
+        <h2>{{ b.planName }}</h2>
+        <span class="tag r" [class]="status().tone">{{ status().label }}</span>
+      </div>
+      <p class="hl">{{ b.headline }}</p>
+      <p class="price">
+        @if (b.status === 'free') {
+          <b>₹0</b><span class="muted"> / month</span>
+        } @else {
+          <b>{{ inr(b.amount) }}</b><span class="muted"> / month + {{ b.gstPercent }}% GST</span>
+          @if (b.amount < b.listPrice) {
+            <s class="muted small">{{ inr(b.listPrice) }}</s>
+          }
+        }
+      </p>
+      @if (b.status !== 'free' && b.gst) {
+        <p class="small muted">You pay {{ inr(b.total) }} a month ({{ inr(b.amount) }} + GST {{ inr(b.gst) }}).</p>
+      }
+      @if (b.coupon) {
+        <p class="small">
+          🎟️ Coupon <b>{{ b.coupon.code }}</b>{{ b.coupon.note ? ' · ' + b.coupon.note : '' }}
+        </p>
+      }
+      @if (b.access === 'read_only') {
+        <p class="err">The bot is taking no new entries until the payment is done. Your data is safe, and reports still work.</p>
+      }
+      <div class="actions">
+        @if (b.payUrl) {
+          <a class="btn primary" [href]="b.payUrl" target="_blank" rel="noopener">Set up auto-pay</a>
+        } @else if (b.canSubscribe) {
+          <button class="btn primary" type="button" [disabled]="busy()" (click)="subscribe()">{{ busy() ? 'Opening…' : 'Set up auto-pay' }}</button>
+        }
+      </div>
+      @if (!b.paymentsEnabled && b.status !== 'free') {
+        <p class="small muted">Online payment is not switched on yet. The OCTO team will contact you.</p>
+      }
+    </section>
+
+    <section class="card">
+      <h2>🎟️ Have a coupon?</h2>
+      <form class="cp" (submit)="redeem(); $event.preventDefault()">
+        <input [(ngModel)]="code" name="code" placeholder="Coupon code" autocomplete="off" aria-label="Coupon code" />
+        <button class="btn" type="submit" [disabled]="busy() || !code.trim()">Apply</button>
+      </form>
+      @if (note()) {
+        <p class="small ok">{{ note() }}</p>
+      }
+    </section>
+  </div>
+
+  <section class="card mt">
+    <h2>Payments</h2>
+    <div class="tw">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Paid</th>
+            <th>GST</th>
+            <th>For</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of b.payments; track p.id) {
+            <tr>
+              <td>{{ day(p.createdAt) }}</td>
+              <td>{{ inr(p.amount) }}</td>
+              <td>{{ inr(p.gst) }}</td>
+              <td>{{ p.periodStart ? day(p.periodStart) + ' – ' + day(p.periodEnd) : '–' }}</td>
+              <td>
+                <span class="tag" [class.ok]="p.status === 'captured'" [class.bad]="p.status === 'failed'">{{
+                  p.status === 'captured' ? 'Paid' : p.status === 'failed' ? 'Failed' : 'Refunded'
+                }}</span>
+                @if (p.failureReason) {
+                  <span class="small muted"> {{ p.failureReason }}</span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="empty">No payments yet.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="grid g2 mt">
+    <section class="card">
+      <h2>📄 Invoices</h2>
+      <p class="small muted">
+        Open an invoice, or send it on WhatsApp to your CA or accounts team. Each person gets their own link, so you see when they open it.
+      </p>
+      <div class="invs">
+        @for (p of paid(); track p.id) {
+          <div>
+            <p class="small muted when">{{ day(p.createdAt) }} · {{ inr(p.amount) }}</p>
+            <octo-invoice-share [payment]="p" [pdfUrl]="pdfUrl(p.id)" [shareUrl]="'/api/dash/billing/invoices/' + p.id + '/share'" />
+          </div>
+        } @empty {
+          <p class="empty">Your first invoice appears here after the first payment.</p>
+        }
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>🧾 Billing details</h2>
+      <p class="small muted">Printed on your invoices. Add your GSTIN to claim the GST back.</p>
+      <form class="det" (submit)="saveDetails(); $event.preventDefault()">
+        <label>Business name<input [(ngModel)]="det.name" name="dname" placeholder="Business name" maxlength="100" /></label>
+        <label
+          >GSTIN (optional)<input [(ngModel)]="det.gstin" name="dgstin" placeholder="07AAACO1234A1Z5" maxlength="15" autocomplete="off" class="up"
+        /></label>
+        <label>Address (optional)<textarea [(ngModel)]="det.address" name="daddr" rows="2" maxlength="300"></textarea></label>
+        <div class="row">
+          <button class="btn" type="submit" [disabled]="busy()">Save details</button>
+          @if (savedNote()) {
+            <span class="small ok">{{ savedNote() }}</span>
+          }
+        </div>
+      </form>
+      <p class="small muted">Used for invoices issued from now on.</p>
+    </section>
+  </div>
+} @else {
+  <div class="card empty">{{ error() || 'Loading…' }}</div>
+}
+@if (error() && b()) {
+  <p class="err">{{ error() }}</p>
+}

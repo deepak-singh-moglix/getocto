@@ -16,6 +16,11 @@ import { Turn } from './turn';
  */
 export interface FlowHandler {
   routes(): FlowRoutes;
+  /**
+   * Optional check before any intent runs (billing: read-only once a subscription lapses).
+   * Returns false when it answered the turn itself and the intent must not run.
+   */
+  gate?(turn: Turn, intent: Intent): Promise<boolean>;
 }
 
 export interface FlowRoutes {
@@ -48,12 +53,14 @@ export class FlowRegistry {
   private readonly intents = new Map<string, { owner: string; run: IntentRoute }>();
   private readonly buttons = new Map<string, { owner: string; run: ButtonRoute }>();
   private readonly replies = new Map<string, { owner: string; run: ReplyRoute }>();
+  private readonly gates: NonNullable<FlowHandler['gate']>[] = [];
 
   constructor(
     @Inject(FLOW_HANDLERS) handlers: FlowHandler[],
     @Optional() private readonly trace?: TraceService,
   ) {
     for (const h of handlers) this.add(h.constructor.name.replace(/Impl$/, ''), h.routes());
+    for (const h of handlers) if (typeof h.gate === 'function') this.gates.push(h.gate.bind(h));
   }
 
   /** Registers routes; throws if another owner already handles one of the keys. */
@@ -69,7 +76,15 @@ export class FlowRegistry {
   intent(intent: Intent): IntentRoute | undefined {
     const r = this.intents.get(intent);
     this.trace?.step(r ? `Flow ${r.owner}` : 'No flow for this intent', `intent ${intent}`, { ok: !!r });
-    return r?.run;
+    if (!r || !this.gates.length) return r?.run;
+    return async (turn, interp, siteId) => {
+      for (const gate of this.gates) {
+        if (await gate(turn, intent)) continue;
+        this.trace?.step('Stopped by a gate', `intent ${intent}`, { ok: false });
+        return;
+      }
+      return r.run(turn, interp, siteId);
+    };
   }
 
   button(action: string): ButtonRoute | undefined {

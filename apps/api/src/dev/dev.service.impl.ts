@@ -195,7 +195,7 @@ export class DevServiceImpl implements DevService {
   }
 
   run(job: string, companyId?: string) {
-    if (!['haazri-prompt', 'progress-prompt', 'daily-summary', 'pending-upi', 'rental-nudge', 'wage-sheet'].includes(job))
+    if (!['haazri-prompt', 'progress-prompt', 'daily-summary', 'pending-upi', 'rental-nudge', 'wage-sheet', 'billing'].includes(job))
       throw new BadRequestException('unknown job');
     return this.scheduler.run(job as JobName, companyId, true);
   }

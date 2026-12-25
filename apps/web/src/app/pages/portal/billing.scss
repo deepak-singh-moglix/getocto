@@ -1,0 +1,87 @@
+.bl .hl {
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+.bl .price {
+  margin: 0 0 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+.bl .price b {
+  font-size: 1.6rem;
+  letter-spacing: -0.02em;
+}
+.bl .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.bl .btn.primary {
+  height: 42px;
+}
+.cp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cp input {
+  flex: 1 1 160px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--p-line);
+  border-radius: 10px;
+  font: inherit;
+  text-transform: uppercase;
+}
+.mt {
+  margin-top: 14px;
+}
+.invs {
+  display: grid;
+  gap: 14px;
+  margin-top: 10px;
+}
+.when {
+  margin: 0 0 4px;
+}
+.det {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 8px;
+}
+.det label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.det input,
+.det textarea {
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--p-line);
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 400;
+}
+.det .up {
+  text-transform: uppercase;
+}
+.det .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.ok {
+  color: var(--p-ok);
+}
+.err {
+  color: var(--p-bad);
+}

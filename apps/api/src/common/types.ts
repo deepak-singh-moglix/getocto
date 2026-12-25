@@ -66,6 +66,7 @@ export type Intent =
   | 'STOCK_USED'
   | 'STOCK'
   | 'LANGUAGE'
+  | 'SUBSCRIPTION'
   | 'HELP'
   | 'UNKNOWN';
 

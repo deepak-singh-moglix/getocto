@@ -35,6 +35,7 @@ export class AdminConsole implements OnInit, OnDestroy {
         { path: 'home', label: 'Home', icon: 'dashboard' },
         { path: 'leads', label: 'Leads', icon: 'user', badge: () => this.api.leadBadge() },
         { path: 'customers', label: 'Customers', icon: 'building' },
+        { path: 'billing', label: 'Billing', icon: 'card' },
         { path: 'ai-usage', label: 'AI usage', icon: 'cpu' },
       ],
     },

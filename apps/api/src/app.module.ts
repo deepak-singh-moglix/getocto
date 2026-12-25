@@ -97,6 +97,20 @@ import { PortalReportService } from './dashboard/portal-report.service';
 import { PortalReportServiceImpl } from './dashboard/portal-report.service.impl';
 import { PortalService } from './dashboard/portal.service';
 import { PortalServiceImpl } from './dashboard/portal.service.impl';
+import { BillingService } from './billing/billing.service';
+import { BillingServiceImpl } from './billing/billing.service.impl';
+import { BillingAdminService } from './billing/billing-admin.service';
+import { BillingAdminServiceImpl } from './billing/billing-admin.service.impl';
+import { InvoiceService } from './billing/invoice.service';
+import { InvoiceServiceImpl } from './billing/invoice.service.impl';
+import { BillingWebhookService } from './billing/billing-webhook.service';
+import { BillingWebhookServiceImpl } from './billing/billing-webhook.service.impl';
+import { RazorpayGateway } from './billing/razorpay.gateway';
+import { RazorpayGatewayImpl } from './billing/razorpay.gateway.impl';
+import { BillingController } from './billing/billing.controller';
+import { BillingAdminController } from './billing/billing-admin.controller';
+import { BillingWebhookController } from './billing/billing-webhook.controller';
+import { BillingFlow } from './flows/billing.flow';
 
 const ROOT = findRepoRoot();
 
@@ -123,6 +137,7 @@ const FLOW_HANDLER_CLASSES = [
   WagesFlow,
   StockFlow,
   LanguageFlow,
+  BillingFlow,
   CrossFlowRoutes,
 ];
 
@@ -135,6 +150,11 @@ const SERVICES = [
   { provide: PortalService, useClass: PortalServiceImpl },
   { provide: PortalReportService, useClass: PortalReportServiceImpl },
   { provide: AuthService, useClass: AuthServiceImpl },
+  { provide: RazorpayGateway, useClass: RazorpayGatewayImpl },
+  { provide: BillingService, useClass: BillingServiceImpl },
+  { provide: BillingAdminService, useClass: BillingAdminServiceImpl },
+  { provide: InvoiceService, useClass: InvoiceServiceImpl },
+  { provide: BillingWebhookService, useClass: BillingWebhookServiceImpl },
   EventsService,
   { provide: MediaService, useClass: MediaServiceImpl },
   { provide: MessagingService, useClass: MessagingServiceImpl },
@@ -178,6 +198,7 @@ instrumentProviders(
     LeadsServiceImpl,
     PublicServiceImpl,
     WebChatServiceImpl,
+    BillingAdminServiceImpl,
   ],
 );
 
@@ -190,6 +211,9 @@ const CONTROLLERS = [
   DashboardController,
   LeadsController,
   PlatformController,
+  BillingController,
+  BillingAdminController,
+  BillingWebhookController,
 ];
 // Every endpoint: START with its inputs, COMPLETED or FAILED with the time taken.
 instrumentProviders(CONTROLLERS, [], CONTROLLERS);

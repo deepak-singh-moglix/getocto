@@ -4,7 +4,7 @@
     "apps/api/src/flows/router.service.impl.ts": 535
   },
   "functions": {
-    "apps/api/src/config.ts build": 103,
+    "apps/api/src/config.ts build": 95,
     "apps/api/src/dashboard/dashboard.service.impl.ts DashboardServiceImpl.summary": 94,
     "apps/api/src/platform/platform.service.impl.ts PlatformServiceImpl.stats": 95,
     "apps/api/src/platform/platform.service.impl.ts PlatformServiceImpl.customer": 124,

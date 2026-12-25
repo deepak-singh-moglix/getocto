@@ -7,3 +7,4 @@
 export * from './chat';
 export * from './portal';
 export * from './admin';
+export * from './billing';

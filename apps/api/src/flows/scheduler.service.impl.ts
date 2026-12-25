@@ -10,13 +10,14 @@ import { ProgressFlow } from './progress.flow';
 import { SiteOpsFlow } from './site-ops.flow';
 import { ReportFlow } from './report.flow';
 import { UpiFlow } from './upi.flow';
+import { BillingFlow } from './billing.flow';
 import { WagesService } from './wages.service';
 import { config } from '../config';
 import { SiteRepository, CompanyRepository } from '../repositories';
 import { SchedulerService, JobName } from './scheduler.service';
 
 /**
- * Daily jobs in IST. 9 AM: haazri prompt to supervisors. 6 PM: progress prompt to supervisors. 7 PM: unknown-payee question
+ * Daily jobs in IST. 9 AM: haazri prompt to supervisors. 8 AM and 7 PM: subscription reminders to owners. 6 PM: progress prompt to supervisors. 7 PM: unknown-payee question
  * and the Malik Summary PDF to owners. Each can also be run on demand from the simulator.
  */
 @Injectable()
@@ -35,11 +36,18 @@ export class SchedulerServiceImpl implements SchedulerService {
     private readonly labour: LabourFlow,
     private readonly siteOps: SiteOpsFlow,
     private readonly wages: WagesService,
+    private readonly billing: BillingFlow,
   ) {}
 
   @Cron('0 9 * * *', { timeZone: IST_TZ, name: 'haazri-prompt' })
   async nineAm() {
     if (this.enabled) await this.run('haazri-prompt');
+  }
+
+  /** Subscription reminders run twice a day: 8 AM and again at 7 PM. */
+  @Cron('0 8 * * *', { timeZone: IST_TZ, name: 'billing-am' })
+  async eightAm() {
+    if (this.enabled) await this.run('billing');
   }
 
   /** Monday 10 AM: what each piece of hired equipment has cost so far. */
@@ -64,6 +72,7 @@ export class SchedulerServiceImpl implements SchedulerService {
     if (!this.enabled) return;
     await this.run('pending-upi');
     await this.run('daily-summary');
+    await this.run('billing');
   }
 
   /** anyDay: run the pay-day job now, whatever the day (simulator / admin). Logged under its own request id. */
@@ -97,6 +106,8 @@ export class SchedulerServiceImpl implements SchedulerService {
           }
         } else if (job === 'wage-sheet') {
           sent += await this.wages.sendDue(company._id, anyDay);
+        } else if (job === 'billing') {
+          sent += await this.billing.nudge(company._id);
         } else if (job === 'rental-nudge') {
           sent += await this.siteOps.nudge(company._id);
         } else {

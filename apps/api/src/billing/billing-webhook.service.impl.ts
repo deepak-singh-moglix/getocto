@@ -1,0 +1,135 @@
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { createHash } from 'crypto';
+import { BillingEventRepository, BillingPaymentRepository, PlanRepository, SubscriptionRepository } from '../repositories';
+import type { SubscriptionPatch } from '../repositories';
+import { Subscription } from '../schemas';
+import { addDays, gstPart, statusFromRazorpay } from './billing.rules';
+import { BillingService } from './billing.service';
+import { BillingWebhookService, WebhookResult } from './billing-webhook.service';
+import { InvoiceService } from './invoice.service';
+import { RazorpayGateway, RazorpaySubscription } from './razorpay.gateway';
+import { subscriptionOf } from './razorpay.gateway.impl';
+
+const HANDLED = [
+  'subscription.authenticated',
+  'subscription.activated',
+  'subscription.charged',
+  'subscription.pending',
+  'subscription.halted',
+  'subscription.cancelled',
+  'subscription.completed',
+  'payment.failed',
+];
+
+/** A Razorpay payment entity → the fields we keep (paise → rupees). */
+export function paymentOf(e: any, gstPercent: number) {
+  const amount = Math.round(Number(e?.amount ?? 0)) / 100;
+  return {
+    razorpayPaymentId: String(e?.id ?? ''),
+    razorpayInvoiceId: e?.invoice_id ?? null,
+    amount,
+    gst: gstPart(amount, gstPercent),
+    method: e?.method ?? null,
+    failureReason: e?.error_description ?? e?.error_reason ?? null,
+  };
+}
+
+@Injectable()
+export class BillingWebhookServiceImpl implements BillingWebhookService {
+  private readonly log = new Logger(BillingWebhookService.name);
+
+  constructor(
+    private readonly razorpay: RazorpayGateway,
+    private readonly events: BillingEventRepository,
+    private readonly subs: SubscriptionRepository,
+    private readonly payments: BillingPaymentRepository,
+    private readonly plans: PlanRepository,
+    private readonly billing: BillingService,
+    private readonly invoices: InvoiceService,
+  ) {}
+
+  async receive(rawBody: Buffer | undefined, signature: string, eventId: string, body: any): Promise<WebhookResult> {
+    if (!rawBody || !this.razorpay.verifyWebhook(rawBody, signature)) {
+      this.log.warn('webhook: REFUSED - bad or missing X-Razorpay-Signature');
+      throw new UnauthorizedException('Bad signature');
+    }
+    const event = String(body?.event ?? '');
+    if (!HANDLED.includes(event)) return { ok: true, event, skipped: 'ignored_event' };
+    const rz = body?.payload?.subscription?.entity ? subscriptionOf(body.payload.subscription.entity) : null;
+    const payment = body?.payload?.payment?.entity ?? null;
+    const rzId = rz?.id || payment?.subscription_id || null;
+    const id = eventId || createHash('sha256').update(rawBody).digest('hex');
+    if (!(await this.events.claim(id, event, rzId))) return { ok: true, event, skipped: 'duplicate' };
+    try {
+      const skipped = await this.apply(event, rzId, rz, payment);
+      this.log.log(`webhook: ${event} - razorpay: ${rzId ?? '-'}${skipped ? ` - skipped: ${skipped}` : ''}`);
+      return skipped ? { ok: true, event, skipped } : { ok: true, event };
+    } catch (e) {
+      // Not applied: forget it, so Razorpay's retry gets another go.
+      await this.events.release(id);
+      throw e;
+    }
+  }
+
+  private async apply(event: string, rzId: string | null, rz: RazorpaySubscription | null, payment: any): Promise<WebhookResult['skipped'] | null> {
+    const sub = rzId ? await this.subs.byRazorpayIdAnyCompany(rzId) : null;
+    if (!sub) return 'unknown_subscription';
+    const plan = await this.plans.standard();
+    if (payment && (event === 'subscription.charged' || event === 'payment.failed')) {
+      const saved = await this.payments.record(sub.companyId, {
+        companyId: sub.companyId,
+        subscriptionId: sub._id,
+        ...paymentOf(payment, plan.gstPercent),
+        status: event === 'payment.failed' ? 'failed' : 'captured',
+        periodStart: rz?.currentStart ?? null,
+        periodEnd: rz?.currentEnd ?? null,
+      });
+      // The invoice is numbered now; if that fails it is issued the first time someone opens it.
+      if (saved?.status === 'captured')
+        await this.invoices.issue(sub.companyId, saved._id).catch((e) => this.log.error(`invoice: FAILED - payment: ${saved._id} - ${e.message}`));
+    }
+    if (event === 'payment.failed') return null;
+    const patch = this.patchFor(event, sub, rz, plan.graceDays);
+    if (patch) await this.subs.update(sub.companyId, patch);
+    if (event === 'subscription.charged' && sub.couponId && (sub.discountMonthsLeft ?? 0) > 0) await this.subs.useDiscountMonth(sub.companyId);
+    if (event === 'subscription.completed') await this.afterDiscount(sub);
+    return null;
+  }
+
+  /** The subscription's new state for a Razorpay event (a free company stays free). */
+  private patchFor(event: string, sub: Subscription, rz: RazorpaySubscription | null, graceDays: number): SubscriptionPatch | null {
+    const patch: SubscriptionPatch = rz?.status ? { razorpayStatus: rz.status } : {};
+    if (sub.status === 'free' || event === 'subscription.completed') return patch;
+    const status = event === 'subscription.authenticated' ? null : statusFromRazorpay(rz?.status ?? '');
+    if (event === 'subscription.activated' || event === 'subscription.charged' || status === 'active') {
+      Object.assign(patch, { status: 'active', graceEndsAt: null, trialEndsAt: null, lastReminder: null });
+      if (rz?.currentStart) patch.currentPeriodStart = rz.currentStart;
+      if (rz?.currentEnd) patch.currentPeriodEnd = rz.currentEnd;
+    } else if (status === 'past_due') {
+      Object.assign(patch, { status: 'past_due', graceEndsAt: sub.graceEndsAt ?? addDays(new Date(), graceDays) });
+    } else if (status === 'cancelled') {
+      patch.status = 'cancelled';
+    }
+    return patch;
+  }
+
+  /** A coupon's discounted months are over: the company goes back to the full price on a new auto-pay. */
+  private async afterDiscount(sub: Subscription) {
+    if (sub.status === 'free') return;
+    await this.subs.update(sub.companyId, {
+      couponId: null,
+      discountMonthsLeft: null,
+      amount: sub.listPrice ?? sub.amount,
+      razorpaySubscriptionId: null,
+      razorpayStatus: null,
+      shortUrl: null,
+      lastReminder: null,
+    });
+    try {
+      await this.billing.subscribe(sub.companyId);
+    } catch (e) {
+      // The daily reminder offers auto-pay again; the event itself is done.
+      this.log.warn(`after discount, company ${sub.companyId}: ${e?.message ?? e}`);
+    }
+  }
+}

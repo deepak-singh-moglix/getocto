@@ -1,0 +1,47 @@
+import { catalogue } from '../../common/i18n';
+
+const rs = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+export const BILLING = catalogue({
+  hinglish: {
+    status: (headline: string, amount: number, total: number) => `💳 *OCTO subscription*\n${headline}\nPlan: ${rs(amount)}/mahina + GST = ${rs(total)}.`,
+    free: (headline: string) => `💳 *OCTO subscription*\n${headline}. Aapke liye OCTO free hai. 🙏`,
+    payLink: (url: string) => `\n\nAuto-pay (UPI / card) yahan set karein:\n${url}`,
+    ownerOnly: '💳 OCTO subscription Malik ke account se chalta hai. Malik se baat karein.',
+    notSetUp: '\n\nOnline payment abhi set nahi hua. OCTO team se baat karein.',
+    locked: (url: string | null) =>
+      `🔒 OCTO subscription ka payment baaki hai, isliye nayi entry abhi nahi le sakta. Report aur hisaab dekh sakte hain.${url ? `\n\nPayment karke turant chalu karein:\n${url}` : ''}`,
+    lockedSupervisor: '🔒 OCTO subscription ka payment baaki hai, isliye nayi entry abhi nahi le sakta. Malik ko payment ke liye bolein.',
+    reminder: {
+      trial_ending: (days: number) =>
+        `⏳ Aapka OCTO free trial ${days === 1 ? 'kal' : `${days} din mein`} khatam ho raha hai. Kaam chalta rahe, iske liye auto-pay set karein.`,
+      free_ending: (days: number) =>
+        `⏳ Aapka free OCTO ${days === 1 ? 'kal' : `${days} din mein`} khatam ho raha hai. Aage chalane ke liye auto-pay set karein.`,
+      renew_due: (days: number) =>
+        `⏳ Aapka OCTO plan ${days === 1 ? 'kal' : `${days} din mein`} khatam ho raha hai aur auto-pay set nahi hai. Kripya auto-pay set karein.`,
+      grace: (days: number) =>
+        `⚠️ OCTO subscription ka payment baaki hai. ${days} din mein payment nahi hua to bot nayi entry lena band kar dega (data safe rahega).`,
+      locked: () =>
+        '🔒 OCTO subscription ka payment nahi hua, isliye bot ab nayi entry nahi le raha. Report aur hisaab chalte rahenge. Payment karte hi sab chalu.',
+    },
+  },
+  en: {
+    status: (headline: string, amount: number, total: number) => `💳 *OCTO subscription*\n${headline}\nPlan: ${rs(amount)}/month + GST = ${rs(total)}.`,
+    free: (headline: string) => `💳 *OCTO subscription*\n${headline}. OCTO is free for you. 🙏`,
+    payLink: (url: string) => `\n\nSet up auto-pay (UPI / card) here:\n${url}`,
+    ownerOnly: "💳 The OCTO subscription is on the owner's account. Please ask the owner.",
+    notSetUp: '\n\nOnline payment is not set up yet. Please contact the OCTO team.',
+    locked: (url: string | null) =>
+      `🔒 The OCTO subscription payment is due, so I can't take new entries right now. Reports and balances still work.${url ? `\n\nPay to switch everything back on:\n${url}` : ''}`,
+    lockedSupervisor: "🔒 The OCTO subscription payment is due, so I can't take new entries right now. Please ask the owner to pay.",
+    reminder: {
+      trial_ending: (days: number) => `⏳ Your OCTO free trial ends ${days === 1 ? 'tomorrow' : `in ${days} days`}. Set up auto-pay to keep things running.`,
+      free_ending: (days: number) => `⏳ Your free OCTO ends ${days === 1 ? 'tomorrow' : `in ${days} days`}. Set up auto-pay to continue.`,
+      renew_due: (days: number) => `⏳ Your OCTO plan ends ${days === 1 ? 'tomorrow' : `in ${days} days`} and auto-pay is not set up. Please set it up.`,
+      grace: (days: number) =>
+        `⚠️ Your OCTO subscription payment is due. If it is not paid in ${days} days, the bot stops taking new entries (your data stays safe).`,
+      locked: () =>
+        "🔒 The OCTO subscription wasn't paid, so the bot no longer takes new entries. Reports and balances still work. Pay and everything is back on.",
+    },
+  },
+});

@@ -1,0 +1,191 @@
+<div class="o-page">
+  <div class="o-page-head">
+    <div>
+      <h1>Billing</h1>
+      <p>OCTO's price, coupons and every company's subscription.</p>
+    </div>
+  </div>
+
+  @if (d(); as d) {
+    @if (!d.paymentsEnabled) {
+      <p class="o-badge warn note">Razorpay keys are not set on this server: nobody can pay yet, and nobody is made read-only.</p>
+    }
+    <div class="o-grid two">
+      <section class="o-card">
+        <div class="o-card-head">
+          <octo-icon name="card" [size]="17" />
+          <h3>Plan</h3>
+        </div>
+        <form class="o-card-body form" (submit)="savePlan(); $event.preventDefault()">
+          <label><span>Name</span><input class="o-input" name="name" [(ngModel)]="plan.name" /></label>
+          <label
+            ><span>Price / month (₹, before GST)</span><input class="o-input" name="amount" type="number" min="1" step="1" [(ngModel)]="plan.amount"
+          /></label>
+          <label><span>GST %</span><input class="o-input" name="gst" type="number" min="0" max="28" step="1" [(ngModel)]="plan.gstPercent" /></label>
+          <label
+            ><span>Free trial (days, up to 21)</span><input class="o-input" name="trial" type="number" min="0" max="21" step="1" [(ngModel)]="plan.trialDays"
+          /></label>
+          <label
+            ><span>Grace after a missed payment (days)</span><input class="o-input" name="grace" type="number" min="0" step="1" [(ngModel)]="plan.graceDays"
+          /></label>
+          <p class="o-muted small">
+            Customers pay {{ inr(withGst()) }} a month ({{ inr(+plan.amount) }} + {{ plan.gstPercent }}% GST). A new price applies to companies that set up
+            auto-pay from now on. Companies already on auto-pay keep their price.
+          </p>
+          <p class="o-muted small strong">On invoices, from</p>
+          <label><span>Business name</span><input class="o-input" name="sname" [(ngModel)]="plan.seller.name" placeholder="OCTO" /></label>
+          <label
+            ><span>GSTIN</span><input class="o-input up" name="sgstin" [(ngModel)]="plan.seller.gstin" placeholder="07AAACO1234A1Z5" maxlength="15"
+          /></label>
+          <label><span>Address</span><input class="o-input" name="saddr" [(ngModel)]="plan.seller.address" /></label>
+          <div><button class="o-btn primary" type="submit" [disabled]="busy()">Save plan</button></div>
+        </form>
+      </section>
+
+      <section class="o-card">
+        <div class="o-card-head">
+          <octo-icon name="template" [size]="17" />
+          <h3>New coupon</h3>
+        </div>
+        <form class="o-card-body form" (submit)="createCoupon(); $event.preventDefault()">
+          <label><span>Code</span><input class="o-input up" name="code" [(ngModel)]="cp.code" placeholder="FREE2027" autocomplete="off" /></label>
+          <div class="pair">
+            <label
+              ><span>Kind</span>
+              <select class="o-input" name="kind" [(ngModel)]="cp.kind">
+                <option value="percent">% off</option>
+                <option value="flat">₹ off</option>
+              </select></label
+            >
+            <label
+              ><span>{{ cp.kind === 'percent' ? 'Percent (100 = free)' : 'Rupees off' }}</span
+              ><input class="o-input" name="value" type="number" min="1" step="1" [(ngModel)]="cp.value"
+            /></label>
+          </div>
+          <div class="pair">
+            <label
+              ><span>For how long</span>
+              <select class="o-input" name="duration" [(ngModel)]="cp.duration">
+                <option value="once">First month</option>
+                <option value="months">Some months</option>
+                <option value="forever">Forever</option>
+              </select></label
+            >
+            @if (cp.duration === 'months') {
+              <label><span>Months</span><input class="o-input" name="months" type="number" min="1" step="1" [(ngModel)]="cp.durationMonths" /></label>
+            }
+          </div>
+          <div class="pair">
+            <label><span>Expires (optional)</span><input class="o-input" name="expires" type="date" [(ngModel)]="cp.expiresAt" /></label>
+            <label><span>Max uses (optional)</span><input class="o-input" name="max" type="number" min="1" step="1" [(ngModel)]="cp.maxRedemptions" /></label>
+          </div>
+          <label
+            ><span>Only for (optional)</span>
+            <select class="o-input" name="companies" multiple [(ngModel)]="cp.companyIds" size="4">
+              @for (c of d.companies; track c.companyId) {
+                <option [value]="c.companyId">{{ c.name }}</option>
+              }
+            </select></label
+          >
+          <label><span>Note</span><input class="o-input" name="note" [(ngModel)]="cp.note" placeholder="Pilot customer" /></label>
+          <div><button class="o-btn primary" type="submit" [disabled]="busy() || !cp.code">Create coupon</button></div>
+        </form>
+      </section>
+    </div>
+
+    @if (error()) {
+      <p class="err">{{ error() }}</p>
+    }
+
+    <section class="o-card">
+      <div class="o-card-head">
+        <octo-icon name="template" [size]="17" />
+        <h3>Coupons</h3>
+      </div>
+      <div class="o-table-wrap">
+        <table class="o-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Discount</th>
+              <th>Uses</th>
+              <th>Expires</th>
+              <th>Only for</th>
+              <th>Note</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of d.coupons; track c.id) {
+              <tr [class.off]="!c.active">
+                <td>
+                  <b>{{ c.code }}</b>
+                </td>
+                <td>{{ c.label }}</td>
+                <td>{{ c.redeemed }}{{ c.maxRedemptions ? ' / ' + c.maxRedemptions : '' }}</td>
+                <td>{{ c.expiresAt ? shortDate(c.expiresAt) : '–' }}</td>
+                <td>{{ c.companies.length ? names(c.companies) : 'Anyone' }}</td>
+                <td>{{ c.note || '–' }}</td>
+                <td>
+                  <button class="o-btn sm" [disabled]="busy()" (click)="toggle(c.id, !c.active)">{{ c.active ? 'Disable' : 'Enable' }}</button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7" class="o-empty">No coupons yet.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="o-card">
+      <div class="o-card-head">
+        <octo-icon name="building" [size]="17" />
+        <h3>Companies</h3>
+      </div>
+      <div class="o-table-wrap">
+        <table class="o-table">
+          <thead>
+            <tr>
+              <th>Company</th>
+              <th>Status</th>
+              <th class="num">Pays / month</th>
+              <th>Coupon</th>
+              <th>Until</th>
+              <th>Last payment</th>
+              <th class="num">Paid in all</th>
+              <th>Invoices shared</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of d.companies; track c.companyId) {
+              <tr class="click" [routerLink]="['/admin/customers', c.companyId]">
+                <td>
+                  <b>{{ c.name }}</b>
+                </td>
+                <td>
+                  <span class="o-badge" [class]="tone(c.status)">{{ label(c.status) }}</span>
+                  @if (c.access === 'read_only') {
+                    <span class="o-badge danger">Read-only</span>
+                  }
+                </td>
+                <td class="num">{{ inr(c.amount) }}</td>
+                <td>{{ c.couponCode || '–' }}</td>
+                <td>{{ c.until ? shortDate(c.until) : '–' }}</td>
+                <td>{{ c.lastPaymentAt ? shortDate(c.lastPaymentAt) : '–' }}</td>
+                <td class="num">{{ inr(c.paidTotal) }}</td>
+                <td>{{ c.sharesSent ? c.sharesSent + ' sent · ' + c.sharesOpened + ' opened' : '–' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  } @else {
+    <section class="o-card">
+      <div class="o-card-body o-muted">{{ error() || 'Loading…' }}</div>
+    </section>
+  }
+</div>
