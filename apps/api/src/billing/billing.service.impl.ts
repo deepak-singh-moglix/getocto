@@ -1,10 +1,13 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { BillingAccess, BillingView, PlanInput } from '@octo/shared';
 import { Types } from 'mongoose';
-import { IST_TZ } from '../common/util';
+import { langOf } from '../common/i18n';
+import { IST_TZ, publicUrl } from '../common/util';
 import { Wire } from '../common/wire';
 import { DirectoryService } from '../core/directory.service';
+import { MessagingService } from '../core/messaging.service';
 import { SharingService } from '../core/sharing.service';
+import { BILLING } from '../flows/text/billing.text';
 import {
   BillingPaymentRepository,
   CompanyRepository,
@@ -75,6 +78,7 @@ export class BillingServiceImpl implements BillingService {
     private readonly razorpay: RazorpayGateway,
     private readonly dir: DirectoryService,
     private readonly sharing: SharingService,
+    private readonly messaging: MessagingService,
   ) {}
 
   async plan(): Promise<Plan> {
@@ -261,7 +265,25 @@ export class BillingServiceImpl implements BillingService {
       lastReminder: null,
     });
     this.log.log(`cancel: DONE - company: ${companyId} - works till: ${worksTill(sub, new Date()).toISOString()}`);
+    await this.noteCancelled(companyId).catch((e) => this.log.error(`cancel: NOT TOLD - company: ${companyId} - ${e.message}`));
     return this.view(companyId);
+  }
+
+  async noteCancelled(companyId: Ref) {
+    const [sub, owner, company] = await Promise.all([
+      this.subscription(companyId),
+      this.dir.owner(new Types.ObjectId(String(companyId))),
+      this.companies.byId(companyId),
+    ]);
+    if (!owner) return;
+    const till = sub.currentPeriodEnd && new Date(sub.currentPeriodEnd).getTime() > Date.now() ? day(sub.currentPeriodEnd) : null;
+    const text = BILLING(langOf(owner, company)).cancelled(till, `${publicUrl()}/dash/billing`);
+    await this.messaging.sendProactive(
+      owner.phone,
+      { kind: 'text', text },
+      { kind: 'template', name: 'octo_billing', language: 'hi', params: [text], preview: text },
+      { billing: 'cancelled' },
+    );
   }
 
   async viewFor(phone: string) {

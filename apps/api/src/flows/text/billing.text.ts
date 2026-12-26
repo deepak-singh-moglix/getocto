@@ -7,6 +7,12 @@ export const BILLING = catalogue({
     status: (headline: string, amount: number, total: number) => `💳 *OCTO subscription*\n${headline}\nPlan: ${rs(amount)}/mahina + GST = ${rs(total)}.`,
     free: (headline: string) => `💳 *OCTO subscription*\n${headline}. Aapke liye OCTO free hai. 🙏`,
     payLink: (url: string) => `\n\nAuto-pay (UPI / card) yahan set karein:\n${url}`,
+    cancelled: (till: string | null, url: string) =>
+      `🛑 *OCTO auto-pay band ho gaya.* Ab koi charge nahi hoga.\n` +
+      (till
+        ? `OCTO ${till} tak chalta rahega. Uske baad bot nayi entry nahi lega; data, report aur invoice safe rahenge.`
+        : 'Bot ab nayi entry nahi lega; data, report aur invoice safe rahenge.') +
+      `\n\nDobara chalu karne ke liye:\n${url}`,
     paid: (amount: string, until: string, invoice: string) =>
       `✅ *OCTO payment mil gaya:* ${amount}${until ? `\nPlan ${until} tak chalu.` : ''}\nInvoice ${invoice} saath mein hai. Dhanyavaad! 🙏`,
     ownerOnly: '💳 OCTO subscription Malik ke account se chalta hai. Malik se baat karein.',
@@ -33,6 +39,12 @@ export const BILLING = catalogue({
     payLink: (url: string) => `\n\nSet up auto-pay (UPI / card) here:\n${url}`,
     paid: (amount: string, until: string, invoice: string) =>
       `✅ *OCTO payment received:* ${amount}${until ? `\nYour plan runs till ${until}.` : ''}\nInvoice ${invoice} is attached. Thank you! 🙏`,
+    cancelled: (till: string | null, url: string) =>
+      `🛑 *OCTO auto-pay stopped.* Nothing more will be charged.\n` +
+      (till
+        ? `OCTO keeps working till ${till}. After that the bot takes no new entries; your data, reports and invoices stay.`
+        : 'The bot no longer takes new entries; your data, reports and invoices stay.') +
+      `\n\nTo switch it back on:\n${url}`,
     ownerOnly: "💳 The OCTO subscription is on the owner's account. Please ask the owner.",
     notSetUp: '\n\nOnline payment is not set up yet. Please contact the OCTO team.',
     locked: (url: string | null) =>

@@ -59,4 +59,6 @@ export abstract class BillingService {
   /** The WhatsApp reminder due today, if any (the scheduler sends it, then calls reminded). */
   abstract reminderDue(companyId: Ref): Promise<Reminder | null>;
   abstract reminded(companyId: Ref, key: string): Promise<void>;
+  /** Tells the owner on WhatsApp that auto-pay is off and till when OCTO keeps working. */
+  abstract noteCancelled(companyId: Ref): Promise<void>;
 }

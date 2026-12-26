@@ -91,6 +91,9 @@ export class BillingWebhookServiceImpl implements BillingWebhookService {
     if (event === 'payment.failed') return null;
     const patch = this.patchFor(event, sub, rz, plan.graceDays);
     if (patch) await this.subs.update(sub.companyId, patch);
+    // Stopped outside OCTO (the owner's UPI app or bank): tell the owner, as a cancel in OCTO does.
+    if (patch?.status === 'cancelled' && sub.status !== 'cancelled')
+      await this.billing.noteCancelled(sub.companyId).catch((e) => this.log.error(`cancel: NOT TOLD - company: ${sub.companyId} - ${e.message}`));
     if (event === 'subscription.charged' && sub.couponId && (sub.discountMonthsLeft ?? 0) > 0) await this.subs.useDiscountMonth(sub.companyId);
     if (event === 'subscription.completed') await this.afterDiscount(sub);
     return null;

@@ -272,6 +272,14 @@ try {
   );
   expect(new Date(cancelled.currentPeriodEnd).getTime() === new Date(paidTill).getTime(), 'the paid month is kept');
   expect(cancelled.canCancel === false && cancelled.canSubscribe === true && cancelled.payUrl === null, 'no Cancel button; "Set up auto-pay" is back');
+  await sleep(300);
+  const stopMsgs = (await col('messagelogs').find({ phone: OWNER, direction: 'out' }).toArray()).filter((m) =>
+    /auto-pay (band ho gaya|stopped)/i.test(m.text ?? ''),
+  );
+  expect(
+    stopMsgs.length === 1 && /tak chalta rahega|keeps working till/.test(stopMsgs[0].text) && /\/dash\/billing/.test(stopMsgs[0].text),
+    'the owner is told on WhatsApp: auto-pay stopped, works till …, link to switch it on',
+  );
   const stale = {
     event: 'subscription.activated',
     payload: { subscription: { entity: { id: rzId, status: 'active', current_start: now, current_end: now + 30 * 86400 } } },
@@ -289,6 +297,18 @@ try {
   await webhook({ event: 'subscription.authenticated', payload: { subscription: { entity: { id: newId, status: 'authenticated' } } } }, 'evt_reauth');
   const back = (await http('GET', '/dash/billing', { token: ownerDash })).json;
   expect(back.status === 'active' && back.canCancel === true && /auto-pay is on/.test(back.headline), 'auto-pay on again: active');
+  await webhook({ event: 'subscription.cancelled', payload: { subscription: { entity: { id: newId, status: 'cancelled' } } } }, 'evt_upi_cancel');
+  await sleep(300);
+  const stopMsgs2 = (await col('messagelogs').find({ phone: OWNER, direction: 'out' }).toArray()).filter((m) =>
+    /auto-pay (band ho gaya|stopped)/i.test(m.text ?? ''),
+  );
+  expect((await subOf()).status === 'cancelled' && stopMsgs2.length === 2, 'stopped from the UPI app: cancelled, and the owner is told too');
+  await http('POST', '/dash/billing/subscribe', { token: ownerDash });
+  await webhook(
+    { event: 'subscription.authenticated', payload: { subscription: { entity: { id: (await subOf()).razorpaySubscriptionId, status: 'authenticated' } } } },
+    'evt_reauth2',
+  );
+  expect((await subOf()).status === 'active', 'and set up again');
 
   console.log('Coupons');
   const forOther = await http('POST', '/admin/billing/coupons', {
