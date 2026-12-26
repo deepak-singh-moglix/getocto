@@ -21,7 +21,7 @@ import {
 } from '../../src/billing/billing.rules';
 import { headline } from '../../src/billing/billing.service.impl';
 import { cleanGstin, financialYear, invoiceFor, invoiceNumber, invoicePdf } from '../../src/billing/invoice.pdf';
-import { PREVIEW_BOT_RE } from '../../src/billing/invoice.service.impl';
+import { PREVIEW_BOT_RE } from '../../src/core/sharing.service.impl';
 import { BillingWebhookServiceImpl, paymentOf } from '../../src/billing/billing-webhook.service.impl';
 import { subscriptionOf, verifySignature } from '../../src/billing/razorpay.gateway.impl';
 import { SUBSCRIPTION_RE } from '../../src/ai/heuristic.engine';

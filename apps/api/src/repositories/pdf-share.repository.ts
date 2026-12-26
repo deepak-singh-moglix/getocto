@@ -2,24 +2,29 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { ANY_COMPANY } from '../core/tenancy';
-import { InvoiceShare } from '../schemas';
+import { PdfShare } from '../schemas';
 import { BaseRepository } from './base.repository';
 
 type Ref = Types.ObjectId | string;
 
-/** Invoices sent to people on WhatsApp, each with its own link and open count. */
+/** PDFs sent to people on WhatsApp, each with its own link and open count. */
 @Injectable()
-export class InvoiceShareRepository extends BaseRepository<InvoiceShare> {
-  constructor(@InjectModel('InvoiceShare') model: Model<InvoiceShare>) {
+export class PdfShareRepository extends BaseRepository<PdfShare> {
+  constructor(@InjectModel('PdfShare') model: Model<PdfShare>) {
     super(model);
   }
 
-  /** Shares of these payments, newest first. */
+  /** Shares of these invoice payments, newest first. */
   ofPayments(companyId: Ref, paymentIds: Ref[]) {
     return this.model
       .find({ companyId, paymentId: { $in: paymentIds } })
       .sort({ createdAt: -1 })
       .lean();
+  }
+
+  /** The company's latest shares of any kind, newest first. */
+  latest(companyId: Ref, limit: number) {
+    return this.model.find({ companyId }).sort({ createdAt: -1 }).limit(limit).lean();
   }
 
   /** Counts one open by a person; returns the share after. */
@@ -39,7 +44,7 @@ export class InvoiceShareRepository extends BaseRepository<InvoiceShare> {
     return this.model.findOne({ token }).setOptions(ANY_COMPANY).lean();
   }
 
-  /** Per company: invoices shared and how many of those were opened. */
+  /** Per company: PDFs shared and how many of those were opened. */
   countsByCompanyAnyCompany() {
     return this.model
       .aggregate<{ _id: Types.ObjectId; sent: number; opened: number }>([

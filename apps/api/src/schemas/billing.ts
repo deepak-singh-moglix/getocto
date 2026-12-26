@@ -253,36 +253,3 @@ export const BillingEventSchema = new Schema<BillingEvent>(
   },
   ts,
 );
-
-/** An invoice sent to one person on WhatsApp: their own link, so each open is counted for them. */
-export interface InvoiceShare {
-  _id: Id;
-  companyId: Id;
-  paymentId: Id;
-  /** The secret in the link (/api/billing/i/<token>). */
-  token: string;
-  name: string;
-  phone: string;
-  /** "owner:<userId>" or "admin:<username>". */
-  sharedBy: string;
-  /** Times the PDF was opened by a person (link-preview bots are not counted). */
-  opens: number;
-  firstOpenedAt?: Date | null;
-  lastOpenedAt?: Date | null;
-  createdAt: Date;
-}
-export const InvoiceShareSchema = new Schema<InvoiceShare>(
-  {
-    companyId: { type: ObjectId, required: true },
-    paymentId: { type: ObjectId, required: true },
-    token: { type: String, required: true, unique: true },
-    name: { type: String, required: true },
-    phone: { type: String, required: true },
-    sharedBy: { type: String, required: true },
-    opens: { type: Number, default: 0 },
-    firstOpenedAt: { type: Date, default: null },
-    lastOpenedAt: { type: Date, default: null },
-  },
-  ts,
-);
-InvoiceShareSchema.index({ companyId: 1, paymentId: 1 });

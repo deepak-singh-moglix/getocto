@@ -355,6 +355,23 @@ async function dashboard(companyId) {
   const pdf = await fetch(`${API}/media/${r.payload.mediaId}?token=${await userToken(OWNER)}`);
   expect(pdf.ok && pdf.headers.get('content-type') === 'application/pdf', 'owner can download own PDF');
   expect((await fetch(`${API}/media/${r.payload.mediaId}?token=${await userToken(SUNIL)}`)).status === 404, "supervisor cannot fetch owner's PDF");
+  // [📤 Share PDF] → name + number → that person gets their own link; opens are counted.
+  const shareBtn = [...(await history(OWNER))]
+    .reverse()
+    .flatMap((m) => m.payload?.buttons ?? [])
+    .find((b) => b.id?.startsWith('share_pdf:'));
+  expect(!!shareBtn, 'the summary has a Share PDF button');
+  await send(OWNER, { interactive: shareBtn });
+  expect(/kisko bhejna hai|Who should get/.test((await lastOut(OWNER)).text), 'Share PDF asks for a name and number');
+  await send(OWNER, { text: '98100 33333' });
+  expect(/Naam aur 10 digit|Type both a name/.test((await lastOut(OWNER)).text), 'a number with no name is asked again');
+  await send(OWNER, { text: 'Gupta CA 98100 33333' });
+  expect(/bhej diya|Sent to/.test((await lastOut(OWNER)).text), 'owner is told it was sent');
+  const toCa = (await history('919810033333')).map((m) => m.text ?? '').join(' ');
+  const shareTok = toCa.match(/\/api\/s\/([A-Za-z0-9_-]+)/)?.[1];
+  expect(!!shareTok, 'Gupta CA got their own link on WhatsApp');
+  const sharedPdf = await fetch(`${API}/s/${shareTok}`, { headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile' } });
+  expect(sharedPdf.ok && sharedPdf.headers.get('content-type') === 'application/pdf', 'the link opens the summary PDF');
   const sunilView = await j(`/web/messages?phone=${OWNER}`, {}, await userToken(SUNIL));
   expect(
     sunilView.every((m) => m.phone === SUNIL),
@@ -851,6 +868,9 @@ async function ownerPortal(owner, sup) {
   expect(Array.isArray(await j('/dash/alerts', {}, owner)), 'alerts: list');
   expect((await at('/overview?from=2026-13-01', owner)).status === 400, 'bad date rejected');
   expect((await at('/overview?from=2026-12-10&to=2026-12-01', owner)).status === 400, 'start after end rejected');
+  const shares = await j('/dash/shares', {}, owner);
+  const caShare = shares.find((x) => x.name === 'Gupta CA' && x.kind === 'report');
+  expect(caShare?.opens === 1 && /Summary/.test(caShare.title), 'dashboard: the summary shared with Gupta CA, opened once');
   const pdf = await fetch(`${API}/dash/report?type=summary&format=pdf&token=${owner}`);
   expect(pdf.ok && pdf.headers.get('content-type') === 'application/pdf' && (await pdf.arrayBuffer()).byteLength > 2000, 'PDF report (all sites)');
   const spdf = await fetch(`${API}/dash/report?type=summary&format=pdf&site=${jh.id}&token=${owner}`);

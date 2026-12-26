@@ -1,31 +1,16 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { InvoicePartyView, InvoiceShareInput, InvoiceShareRow } from '@octo/shared';
-import { randomBytes } from 'crypto';
 import { Types } from 'mongoose';
-import { normalizePhone, publicUrl } from '../common/util';
 import { Wire } from '../common/wire';
 import { DirectoryService } from '../core/directory.service';
-import { MessagingService } from '../core/messaging.service';
-import { BillingPaymentRepository, CompanyRepository, InvoiceShareRepository, PlanRepository, SubscriptionRepository } from '../repositories';
-import { InvoiceParty, InvoiceShare } from '../schemas';
+import { MediaService } from '../core/media.service';
+import { cleanRecipient, PdfFile, SharingService } from '../core/sharing.service';
+import { BillingPaymentRepository, CompanyRepository, PlanRepository, SubscriptionRepository } from '../repositories';
+import { InvoiceParty } from '../schemas';
 import { cleanGstin, financialYear, invoiceFor, invoiceNumber, invoicePdf } from './invoice.pdf';
-import { InvoiceService, PdfFile } from './invoice.service';
+import { InvoiceService } from './invoice.service';
 
 type Ref = Types.ObjectId | string;
-
-/** Link previews (WhatsApp, Telegram, Slack, search engines) fetch the PDF too; those are not opens. */
-export const PREVIEW_BOT_RE =
-  /whatsapp|facebookexternalhit|facebot|telegrambot|slackbot|twitterbot|linkedinbot|discordbot|skypeuripreview|googlebot|bingbot|bot\b|crawler|spider|preview/i;
-
-export const shareRow = (s: InvoiceShare): Wire<InvoiceShareRow> => ({
-  id: s._id,
-  name: s.name,
-  phone: s.phone,
-  sharedAt: s.createdAt,
-  opens: s.opens,
-  firstOpenedAt: s.firstOpenedAt ?? null,
-  lastOpenedAt: s.lastOpenedAt ?? null,
-});
 
 const fileName = (number: string) => `${number.replace(/\//g, '-')}.pdf`;
 
@@ -35,12 +20,12 @@ export class InvoiceServiceImpl implements InvoiceService {
 
   constructor(
     private readonly payments: BillingPaymentRepository,
-    private readonly shares: InvoiceShareRepository,
     private readonly plans: PlanRepository,
     private readonly subs: SubscriptionRepository,
     private readonly companies: CompanyRepository,
     private readonly dir: DirectoryService,
-    private readonly messaging: MessagingService,
+    private readonly media: MediaService,
+    private readonly sharing: SharingService,
   ) {}
 
   async issue(companyId: Ref, paymentId: Ref) {
@@ -66,36 +51,18 @@ export class InvoiceServiceImpl implements InvoiceService {
   }
 
   async share(companyId: Ref, paymentId: string, to: InvoiceShareInput, sharedBy: string): Promise<Wire<InvoiceShareRow>> {
-    const name = String(to?.name ?? '')
-      .trim()
-      .slice(0, 60);
-    const phone = normalizePhone(String(to?.phone ?? ''));
-    if (!name) throw new BadRequestException('Whom is it for? Enter a name.');
-    if (!/^91[6-9]\d{9}$/.test(phone)) throw new BadRequestException('Enter a 10-digit mobile number.');
-    const { invoice } = (await this.issue(companyId, paymentId)) ?? {};
-    if (!invoice) throw new NotFoundException('There is an invoice only for a paid payment.');
-    const company = await this.companies.byId(companyId);
-    const token = randomBytes(18).toString('base64url');
-    const link = `${publicUrl()}/api/billing/i/${token}`;
-    const total = `Rs. ${invoice.total.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-    const text = `📄 ${company?.name ?? 'OCTO'} shared OCTO invoice ${invoice.number} (${total}) with you:\n${link}`;
-    await this.messaging.sendProactive(
-      phone,
-      { kind: 'text', text },
-      { kind: 'template', name: 'octo_invoice_share', language: 'en', params: [company?.name ?? 'OCTO', invoice.number, link], preview: text },
-      { invoice: invoice.number },
-    );
-    const s = await this.shares.create({
+    const recipient = cleanRecipient(to);
+    const f = await this.pdf(companyId, paymentId);
+    const m = await this.media.save({
+      buffer: f.body,
+      mimeType: 'application/pdf',
+      filename: f.filename,
+      phone: recipient.phone,
       companyId: new Types.ObjectId(String(companyId)),
-      paymentId: new Types.ObjectId(paymentId),
-      token,
-      name,
-      phone,
-      sharedBy,
-      opens: 0,
+      kind: 'INVOICE',
     });
-    this.log.log(`invoice: SHARED - company: ${companyId} - number: ${invoice.number} - to: ${name}`);
-    return shareRow(s.toObject());
+    const number = (await this.payments.byId(companyId, paymentId))?.invoice?.number ?? '';
+    return this.sharing.send(companyId, { kind: 'invoice', mediaId: m._id, paymentId, title: `OCTO invoice ${number}` }, recipient, sharedBy);
   }
 
   async pdfFor(phone: string, paymentId: string) {
@@ -128,18 +95,6 @@ export class InvoiceServiceImpl implements InvoiceService {
     };
     await this.subs.update(company._id, { billingDetails: details });
     return details;
-  }
-
-  async openShared(token: string, userAgent: string, method: string): Promise<PdfFile> {
-    const s = /^[A-Za-z0-9_-]{16,64}$/.test(token ?? '') ? await this.shares.byTokenAnyCompany(token) : null;
-    if (!s) throw new NotFoundException('This link is not valid.');
-    const file = await this.pdf(s.companyId, String(s.paymentId));
-    if (method === 'GET' && !PREVIEW_BOT_RE.test(userAgent ?? '')) {
-      const at = new Date();
-      await this.shares.countOpen(s.companyId, s._id, at);
-      await this.shares.markFirstOpen(s.companyId, s._id, at);
-    }
-    return file;
   }
 
   private async owner(phone: string) {

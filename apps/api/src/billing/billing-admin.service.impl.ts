@@ -2,7 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import type { AdminBilling, CouponInput, CouponRow, CustomerBilling, CustomerBillingAction, PlanInput, PlanView } from '@octo/shared';
 import { Types } from 'mongoose';
 import { Wire } from '../common/wire';
-import { BillingPaymentRepository, CompanyRepository, CouponRepository, InvoiceShareRepository, SubscriptionRepository } from '../repositories';
+import { SharingService } from '../core/sharing.service';
+import { BillingPaymentRepository, CompanyRepository, CouponRepository, SubscriptionRepository } from '../repositories';
 import { Coupon, COUPON_DURATIONS, COUPON_KINDS, Plan } from '../schemas';
 import { accessOf, couponInputProblem, couponLabel, current } from './billing.rules';
 import { BillingAdminService } from './billing-admin.service';
@@ -48,7 +49,7 @@ export class BillingAdminServiceImpl implements BillingAdminService {
     private readonly payments: BillingPaymentRepository,
     private readonly companies: CompanyRepository,
     private readonly razorpay: RazorpayGateway,
-    private readonly shares: InvoiceShareRepository,
+    private readonly sharing: SharingService,
   ) {}
 
   async overview(): Promise<Wire<AdminBilling>> {
@@ -58,7 +59,7 @@ export class BillingAdminServiceImpl implements BillingAdminService {
       this.coupons.all(),
       this.subs.allAnyCompany(),
       this.payments.totalsByCompanyAnyCompany(),
-      this.shares.countsByCompanyAnyCompany(),
+      this.sharing.countsByCompanyAnyCompany(),
     ]);
     const sharedBy = new Map(shareCounts.map((c) => [String(c._id), c]));
     const names = new Map(companies.map((c) => [String(c._id), c.name]));

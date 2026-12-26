@@ -13,7 +13,8 @@ import { LeadSchema } from './leads';
 import { LlmCallSchema, LlmPromptSchema } from './ai-audit';
 import { StockEntrySchema, StockRegisterSchema } from './stock';
 import { MessageTraceSchema } from './trace';
-import { BillingEventSchema, BillingPaymentSchema, CouponRedemptionSchema, CouponSchema, InvoiceShareSchema, PlanSchema, SubscriptionSchema } from './billing';
+import { PdfShareSchema } from './pdf-share';
+import { BillingEventSchema, BillingPaymentSchema, CouponRedemptionSchema, CouponSchema, PlanSchema, SubscriptionSchema } from './billing';
 
 /*
  * Every MongoDB collection, one file per area. Import from '../schemas' (this file), not the
@@ -34,6 +35,7 @@ export * from './ai-audit';
 export * from './stock';
 export * from './trace';
 export * from './billing';
+export * from './pdf-share';
 
 export const MODELS = [
   { name: 'Lead', schema: LeadSchema },
@@ -71,7 +73,7 @@ export const MODELS = [
   { name: 'CouponRedemption', schema: CouponRedemptionSchema },
   { name: 'BillingPayment', schema: BillingPaymentSchema },
   { name: 'BillingEvent', schema: BillingEventSchema },
-  { name: 'InvoiceShare', schema: InvoiceShareSchema },
+  { name: 'PdfShare', schema: PdfShareSchema },
 ];
 
 /** Platform-wide collections, read by the OCTO admin across customers: not company-scoped. */

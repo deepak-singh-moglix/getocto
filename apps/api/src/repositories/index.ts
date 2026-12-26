@@ -36,7 +36,7 @@ import { CouponRepository } from './coupon.repository';
 import { CouponRedemptionRepository } from './coupon-redemption.repository';
 import { BillingPaymentRepository } from './billing-payment.repository';
 import { BillingEventRepository } from './billing-event.repository';
-import { InvoiceShareRepository } from './invoice-share.repository';
+import { PdfShareRepository } from './pdf-share.repository';
 
 import { DatabaseRepository } from './database.repository';
 
@@ -87,7 +87,7 @@ export {
   CouponRedemptionRepository,
   BillingPaymentRepository,
   BillingEventRepository,
-  InvoiceShareRepository,
+  PdfShareRepository,
 };
 
 export const REPOSITORIES = [
@@ -127,5 +127,5 @@ export const REPOSITORIES = [
   CouponRedemptionRepository,
   BillingPaymentRepository,
   BillingEventRepository,
-  InvoiceShareRepository,
+  PdfShareRepository,
 ];

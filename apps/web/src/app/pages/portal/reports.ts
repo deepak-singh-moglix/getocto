@@ -1,12 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Portal } from './portal';
+import { SharedPdfs } from './shared-pdfs';
 import type { DealerAccount as Dealer, LabourGrid as Labour } from '@octo/shared';
 
 /** Download any report for any dates and sites. */
 @Component({
   selector: 'pt-reports',
-  imports: [FormsModule],
+  imports: [FormsModule, SharedPdfs],
   template: `
     <div class="head">
       <div>
@@ -37,6 +38,7 @@ import type { DealerAccount as Dealer, LabourGrid as Labour } from '@octo/shared
       }
     </div>
     <p class="small muted">CSV files open in Excel and Google Sheets. The PDF is ready to share on WhatsApp with partners or your accountant.</p>
+    <pt-shared-pdfs />
   `,
 })
 export class PortalReports {

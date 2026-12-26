@@ -3,15 +3,13 @@ import { Types } from 'mongoose';
 import { Wire } from '../common/wire';
 import { BillingPayment } from '../schemas';
 
+import { PdfFile } from '../core/sharing.service';
+
 type Ref = Types.ObjectId | string;
-export interface PdfFile {
-  filename: string;
-  body: Buffer;
-}
 
 /**
- * Tax invoices for subscription payments: issuing (numbered once), the PDF, sending one to a
- * person on WhatsApp with their own link, and counting opens of that link.
+ * Tax invoices for subscription payments: issuing (numbered once), the PDF, and sending one to a
+ * person on WhatsApp with their own link (SharingService counts the opens).
  * Implemented by InvoiceServiceImpl.
  */
 export abstract class InvoiceService {
@@ -25,6 +23,4 @@ export abstract class InvoiceService {
   abstract shareFor(phone: string, paymentId: string, to: InvoiceShareInput): Promise<Wire<InvoiceShareRow>>;
   /** Who invoices are made out to: business name, GSTIN (optional), address. */
   abstract setDetailsFor(phone: string, details: Partial<InvoicePartyView>): Promise<Wire<InvoicePartyView>>;
-  /** A shared link opened: the PDF, counting the open unless a link-preview bot fetched it. */
-  abstract openShared(token: string, userAgent: string, method: string): Promise<PdfFile>;
 }

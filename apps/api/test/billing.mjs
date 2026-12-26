@@ -214,15 +214,15 @@ try {
   expect(shared.status === 200 && shared.json?.phone === '919810011111' && shared.json.opens === 0, 'owner sends it to Gupta CA');
   await sleep(300);
   const sentText = (await col('messagelogs').find({ phone: '919810011111', direction: 'out' }).toArray()).map((m) => m.text).join('\n');
-  const token = sentText.match(/\/api\/billing\/i\/([A-Za-z0-9_-]+)/)?.[1];
+  const token = sentText.match(/\/api\/s\/([A-Za-z0-9_-]+)/)?.[1];
   expect(!!token, 'Gupta CA got a WhatsApp message with their own link');
-  const open = (ua, method = 'GET') => fetch(`${API}/billing/i/${token}`, { method, headers: { 'user-agent': ua } });
+  const open = (ua, method = 'GET') => fetch(`${API}/s/${token}`, { method, headers: { 'user-agent': ua } });
   expect((await open('WhatsApp/2.24.1 A')).status === 200, 'the WhatsApp link preview gets the PDF');
   expect((await open('Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile', 'HEAD')).status === 200, 'a HEAD request works');
   const opened = await open('Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile');
   expect(opened.status === 200 && opened.headers.get('content-type') === 'application/pdf', 'Gupta CA opens the PDF from the link');
   await open('Mozilla/5.0 (iPhone) Safari/604.1');
-  expect((await fetch(`${API}/billing/i/not-a-real-token-xxxxx`)).status === 404, 'a wrong token is 404');
+  expect((await fetch(`${API}/s/not-a-real-token-xxxxx`)).status === 404, 'a wrong token is 404');
   const second = await http('POST', `/admin/customers/${s.companyId}/invoices/${payId}/share`, {
     token: admin,
     body: { name: 'Accounts', phone: '9810022222' },

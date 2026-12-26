@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 import { OutboundMessage } from '../../src/channels/channel.types';
 import { MENUS, menuMessage, SITE_ACTIONS, TIPS } from '../../src/flows/menu';
 import { summaryMessages } from '../../src/flows/report.flow';
+import { parseRecipient } from '../../src/core/sharing.service';
 import { isTapIntent, parseAmount } from '../../src/flows/tap';
 import { choose } from '../../src/flows/turn';
 
@@ -74,6 +75,12 @@ describe('summary: next steps as taps', () => {
     const [m] = summaryMessages('Aaj ka kharcha', 0, doc);
     assert.ok(m.kind === 'buttons' && !m.buttons.some((b) => b.id === 'upi_next'));
   });
+  test('Share PDF: three buttons at most, Share always there', () => {
+    for (const upi of [0, 3]) {
+      const [m] = summaryMessages('Aaj ka kharcha', upi, doc);
+      assert.ok(m.kind === 'buttons' && m.buttons.length <= 3 && m.buttons.some((b) => b.id === 'share_pdf:x' && b.title.length <= 20));
+    }
+  });
   test('a summary over 1024 characters goes as text, buttons after the PDF', () => {
     const ms = summaryMessages('x'.repeat(1100), 1, doc);
     assert.deepEqual(
@@ -81,4 +88,17 @@ describe('summary: next steps as taps', () => {
       ['text', 'document', 'buttons'],
     );
   });
+});
+
+describe('share: name and number from one message', () => {
+  const cases: [string, { name: string; phone: string } | null][] = [
+    ['Gupta CA 98100 11111', { name: 'Gupta CA', phone: '9810011111' }],
+    ['9810011111 Gupta CA', { name: 'Gupta CA', phone: '9810011111' }],
+    ['Gupta CA - +91 98100-11111', { name: 'Gupta CA', phone: '9810011111' }],
+    ['Sharma ji ko bhejo 919810011111', { name: 'Sharma ji', phone: '9810011111' }],
+    ['98100 11111', null],
+    ['Gupta CA', null],
+    ['Gupta 12345', null],
+  ];
+  for (const [text, want] of cases) test(`"${text}"`, () => assert.deepEqual(parseRecipient(text), want));
 });

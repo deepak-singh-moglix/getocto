@@ -16,8 +16,11 @@ export interface InvoicePartyView {
   address: string | null;
 }
 
-/** One person an invoice was sent to on WhatsApp, and whether they opened it. */
+/** One person a PDF (invoice, owner summary) was sent to on WhatsApp, and whether they opened it. */
 export interface InvoiceShareRow {
+  kind: 'invoice' | 'report';
+  /** "Invoice OCTO/2026-27/0001", "Malik Summary · 25 Dec 2026". */
+  title: string;
   id: string;
   name: string;
   phone: string;

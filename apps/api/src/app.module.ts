@@ -102,6 +102,9 @@ import { BillingServiceImpl } from './billing/billing.service.impl';
 import { BillingAdminService } from './billing/billing-admin.service';
 import { BillingAdminServiceImpl } from './billing/billing-admin.service.impl';
 import { InvoiceService } from './billing/invoice.service';
+import { SharingService } from './core/sharing.service';
+import { SharingServiceImpl } from './core/sharing.service.impl';
+import { SharingController } from './core/sharing.controller';
 import { InvoiceServiceImpl } from './billing/invoice.service.impl';
 import { BillingWebhookService } from './billing/billing-webhook.service';
 import { BillingWebhookServiceImpl } from './billing/billing-webhook.service.impl';
@@ -154,6 +157,7 @@ const SERVICES = [
   { provide: BillingService, useClass: BillingServiceImpl },
   { provide: BillingAdminService, useClass: BillingAdminServiceImpl },
   { provide: InvoiceService, useClass: InvoiceServiceImpl },
+  { provide: SharingService, useClass: SharingServiceImpl },
   { provide: BillingWebhookService, useClass: BillingWebhookServiceImpl },
   EventsService,
   { provide: MediaService, useClass: MediaServiceImpl },
@@ -214,6 +218,7 @@ const CONTROLLERS = [
   BillingController,
   BillingAdminController,
   BillingWebhookController,
+  SharingController,
 ];
 // Every endpoint: START with its inputs, COMPLETED or FAILED with the time taken.
 instrumentProviders(CONTROLLERS, [], CONTROLLERS);

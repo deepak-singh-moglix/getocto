@@ -4,12 +4,12 @@ import { Types } from 'mongoose';
 import { IST_TZ } from '../common/util';
 import { Wire } from '../common/wire';
 import { DirectoryService } from '../core/directory.service';
+import { SharingService } from '../core/sharing.service';
 import {
   BillingPaymentRepository,
   CompanyRepository,
   CouponRedemptionRepository,
   CouponRepository,
-  InvoiceShareRepository,
   PlanRepository,
   SubscriptionRepository,
 } from '../repositories';
@@ -34,7 +34,6 @@ import { cleanGstin } from './invoice.pdf';
 
 /** The free trial is at most 21 days (and 21 by default). */
 export const MAX_TRIAL_DAYS = 21;
-import { shareRow } from './invoice.service.impl';
 import { RazorpayGateway } from './razorpay.gateway';
 
 type Ref = Types.ObjectId | string;
@@ -75,7 +74,7 @@ export class BillingServiceImpl implements BillingService {
     private readonly companies: CompanyRepository,
     private readonly razorpay: RazorpayGateway,
     private readonly dir: DirectoryService,
-    private readonly shares: InvoiceShareRepository,
+    private readonly sharing: SharingService,
   ) {}
 
   async plan(): Promise<Plan> {
@@ -123,7 +122,7 @@ export class BillingServiceImpl implements BillingService {
   async view(companyId: Ref): Promise<Wire<BillingView>> {
     const [plan, sub] = await Promise.all([this.plan(), this.subscription(companyId)]);
     const [coupon, payments] = await Promise.all([sub.couponId ? this.coupons.byId(sub.couponId) : null, this.payments.latest(companyId, 24)]);
-    const shared = await this.shares.ofPayments(
+    const shared = await this.sharing.ofPayments(
       companyId,
       payments.map((p) => p._id),
     );
@@ -161,7 +160,7 @@ export class BillingServiceImpl implements BillingService {
         failureReason: p.failureReason ?? null,
         razorpayPaymentId: p.razorpayPaymentId,
         invoiceNumber: p.invoice?.number ?? null,
-        shares: shared.filter((s) => String(s.paymentId) === String(p._id)).map(shareRow),
+        shares: shared.filter((s) => s.paymentId === String(p._id)).map(({ paymentId: _, ...row }) => row),
         createdAt: p.createdAt,
       })),
     };

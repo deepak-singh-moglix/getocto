@@ -6,7 +6,8 @@ import type { Session } from '../auth/auth.service';
 import { Wire } from '../common/wire';
 import { dashUser } from '../dashboard/dashboard.controller';
 import { BillingService } from './billing.service';
-import { InvoiceService, PdfFile } from './invoice.service';
+import { PdfFile } from '../core/sharing.service';
+import { InvoiceService } from './invoice.service';
 
 /** Sends a PDF to open in the browser (`inline`) or save (`attachment`). */
 export function sendPdf(res: Response, f: PdfFile, how: 'inline' | 'attachment') {
