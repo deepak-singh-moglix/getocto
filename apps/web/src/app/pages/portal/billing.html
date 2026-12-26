@@ -34,9 +34,7 @@
         <p class="err">The bot is taking no new entries until the payment is done. Your data is safe, and reports still work.</p>
       }
       <div class="actions">
-        @if (b.payUrl) {
-          <a class="btn primary" [href]="b.payUrl" target="_blank" rel="noopener">Set up auto-pay</a>
-        } @else if (b.canSubscribe) {
+        @if (b.payUrl || b.canSubscribe) {
           <button class="btn primary" type="button" [disabled]="busy()" (click)="subscribe()">{{ busy() ? 'Opening…' : 'Set up auto-pay' }}</button>
         }
         @if (b.canCancel && !confirming()) {
@@ -56,8 +54,8 @@
           </div>
         </div>
       }
-      @if (cancelNote()) {
-        <p class="small ok">{{ cancelNote() }}</p>
+      @if (stateNote()) {
+        <p class="small ok">{{ stateNote() }}</p>
       }
       @if (!b.paymentsEnabled && b.status !== 'free') {
         <p class="small muted">Online payment is not switched on yet. The OCTO team will contact you.</p>

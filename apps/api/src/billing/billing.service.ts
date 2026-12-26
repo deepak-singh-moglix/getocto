@@ -60,4 +60,6 @@ export abstract class BillingService {
   abstract reminded(companyId: Ref, key: string): Promise<void>;
   /** Tells the owner on WhatsApp that auto-pay is off and till when OCTO keeps working. */
   abstract noteCancelled(companyId: Ref): Promise<void>;
+  /** Tells the owner on WhatsApp that auto-pay is on, and when the first charge comes. */
+  abstract noteAutopayOn(companyId: Ref, chargeAt: Date): Promise<void>;
 }

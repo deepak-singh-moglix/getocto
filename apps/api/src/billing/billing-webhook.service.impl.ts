@@ -34,6 +34,11 @@ export function paymentOf(e: any, gstPercent: number) {
   };
 }
 
+/** The first charge is over an hour away (a charge sooner is told by its own invoice message). */
+export function laterCharge(rz: RazorpaySubscription | null, now = Date.now()): boolean {
+  return !!rz?.chargeAt && rz.chargeAt.getTime() > now + 3_600_000;
+}
+
 @Injectable()
 export class BillingWebhookServiceImpl implements BillingWebhookService {
   private readonly log = new Logger(BillingWebhookService.name);
@@ -94,6 +99,11 @@ export class BillingWebhookServiceImpl implements BillingWebhookService {
     // Stopped outside OCTO (the owner's UPI app or bank): tell the owner, as a cancel in OCTO does.
     if (patch?.status === 'cancelled' && sub.status !== 'cancelled')
       await this.billing.noteCancelled(sub.companyId).catch((e) => this.log.error(`cancel: NOT TOLD - company: ${sub.companyId} - ${e.message}`));
+    // Auto-pay set up (or set up again) with the first charge later: say so; a charge now sends the invoice instead.
+    if (event === 'subscription.authenticated' && sub.status !== 'free' && patch?.razorpayStatus && laterCharge(rz))
+      await this.billing
+        .noteAutopayOn(sub.companyId, rz!.chargeAt!)
+        .catch((e) => this.log.error(`autopay on: NOT TOLD - company: ${sub.companyId} - ${e.message}`));
     if (event === 'subscription.charged' && sub.couponId && (sub.discountMonthsLeft ?? 0) > 0) await this.subs.useDiscountMonth(sub.companyId);
     if (event === 'subscription.completed') await this.afterDiscount(sub);
     return null;

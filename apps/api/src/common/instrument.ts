@@ -75,9 +75,9 @@ function copyMetadata(from: object, to: object) {
   for (const k of R.getOwnMetadataKeys(from)) R.defineMetadata(k, R.getOwnMetadata(k, from), to);
 }
 
-/** One argument or result, in full, as JSON (ids and dates readable; binary data shows only its size). */
+/** One argument or result, in full, as JSON (ids and dates readable; binary data shows only its size; Razorpay key ids masked). */
 export function show(v: unknown): string {
-  return json(v);
+  return json(v).replace(/rzp_(test|live)_[A-Za-z0-9]+/g, 'rzp_$1_[redacted]');
 }
 
 function json(v: unknown): string {

@@ -15,6 +15,8 @@ export const BILLING = catalogue({
       `\n\nDobara chalu karne ke liye:\n${url}`,
     paid: (amount: string, until: string, invoice: string) =>
       `✅ *OCTO payment mil gaya:* ${amount}${until ? `\nPlan ${until} tak chalu.` : ''}\nInvoice ${invoice} saath mein hai. Dhanyavaad! 🙏`,
+    autopayOn: (total: string, on: string, url: string) =>
+      `✅ *OCTO auto-pay chalu ho gaya.*\nAgla charge ${total}, ${on} ko. Payment hote hi invoice WhatsApp par aayega.\n\nSubscription dekhein:\n${url}`,
     ownerOnly: '💳 OCTO subscription Malik ke account se chalta hai. Malik se baat karein.',
     notSetUp: '\n\nOnline payment abhi set nahi hua. OCTO team se baat karein.',
     locked: (url: string | null) =>
@@ -45,6 +47,8 @@ export const BILLING = catalogue({
         ? `OCTO keeps working till ${till}. After that the bot takes no new entries; your data, reports and invoices stay.`
         : 'The bot no longer takes new entries; your data, reports and invoices stay.') +
       `\n\nTo switch it back on:\n${url}`,
+    autopayOn: (total: string, on: string, url: string) =>
+      `✅ *OCTO auto-pay is on.*\nNext charge ${total} on ${on}. The invoice comes on WhatsApp as soon as it is paid.\n\nSee your subscription:\n${url}`,
     ownerOnly: "💳 The OCTO subscription is on the owner's account. Please ask the owner.",
     notSetUp: '\n\nOnline payment is not set up yet. Please contact the OCTO team.',
     locked: (url: string | null) =>

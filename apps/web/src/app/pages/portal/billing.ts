@@ -1,8 +1,9 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { BillingView, InvoicePartyView } from '@octo/shared';
 import { Auth } from '../../auth';
 import { InvoiceShare } from '../../ui/invoice-share';
+import { openCheckout } from '../../ui/razorpay-checkout';
 import { inr } from '../../ui/ui.service';
 import { Portal } from './portal';
 
@@ -30,11 +31,12 @@ export class PortalBilling implements OnInit {
   readonly error = signal('');
   readonly note = signal('');
   readonly confirming = signal(false);
-  readonly cancelNote = signal('');
+  readonly stateNote = signal('');
   readonly status = computed(() => STATUS[this.b()?.status ?? ''] ?? { label: '', tone: '' });
   readonly paid = computed(() => (this.b()?.payments ?? []).filter((p) => p.status === 'captured'));
   readonly savedNote = signal('');
   private readonly auth = inject(Auth);
+  private readonly destroy = inject(DestroyRef);
   det: InvoicePartyView = { name: '', gstin: null, address: null };
   readonly inr = inr;
   readonly day = day;
@@ -48,6 +50,10 @@ export class PortalBilling implements OnInit {
     } catch (e: any) {
       this.error.set(e?.error?.message ?? 'Could not load your subscription.');
     }
+    // Back from Razorpay's own page in another tab: show what changed.
+    const back = () => document.visibilityState === 'visible' && this.b() && !this.busy() && this.reload();
+    document.addEventListener('visibilitychange', back);
+    this.destroy.onDestroy(() => document.removeEventListener('visibilitychange', back));
   }
 
   /** Opens in a new tab; the token rides in the URL as a link cannot send a header. */
@@ -70,8 +76,42 @@ export class PortalBilling implements OnInit {
   }
 
   async subscribe() {
-    const b = await this.run(() => this.p.post<BillingView>('/billing/subscribe', {}));
-    if (b?.payUrl) window.open(b.payUrl, '_blank', 'noopener');
+    const b = this.b()?.checkout || this.b()?.payUrl ? this.b() : await this.run(() => this.p.post<BillingView>('/billing/subscribe', {}));
+    if (b) await this.pay(b);
+  }
+
+  /** Razorpay Checkout on this page (the owner stays here); Razorpay's own page in a new tab if Checkout cannot load. */
+  private async pay(b: BillingView) {
+    if (!b.checkout) {
+      if (b.payUrl) window.open(b.payUrl, '_blank', 'noopener');
+      return;
+    }
+    try {
+      if ((await openCheckout({ ...b.checkout, description: `${b.planName} · auto-pay` })) === 'paid') await this.afterPay();
+    } catch {
+      if (b.payUrl) window.open(b.payUrl, '_blank', 'noopener');
+    }
+  }
+
+  /** Razorpay's webhook may land a moment after Checkout closes: ask again for a few seconds. */
+  private async afterPay() {
+    this.stateNote.set('Payment done. Switching auto-pay on…');
+    for (let i = 0; i < 8; i++) {
+      const b = await this.reload();
+      if (b && !b.checkout && !b.payUrl) return this.stateNote.set('✅ Auto-pay is on. You will get a WhatsApp from OCTO.');
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    this.stateNote.set('Payment done. It can take a minute to show here; refresh the page if it does not.');
+  }
+
+  private async reload() {
+    try {
+      const b = await this.p.get<BillingView>('/billing', false);
+      this.b.set(b);
+      return b;
+    } catch {
+      return null;
+    }
   }
 
   /** Stops auto-pay after the owner confirms; the paid month (or trial) still runs out. */
@@ -79,7 +119,7 @@ export class PortalBilling implements OnInit {
     const b = await this.run(() => this.p.post<BillingView>('/billing/cancel', {}));
     if (b) {
       this.confirming.set(false);
-      this.cancelNote.set(`Auto-pay stopped. OCTO works till ${day(b.currentPeriodEnd)}.`);
+      this.stateNote.set(`Auto-pay stopped. OCTO works till ${day(b.currentPeriodEnd)}.`);
     }
   }
 

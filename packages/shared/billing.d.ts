@@ -89,6 +89,8 @@ export interface BillingView {
   graceEndsAt: string | null;
   /** Razorpay's page to start or fix the auto-pay; null until a subscription is created. */
   payUrl: string | null;
+  /** The same auto-pay set up in Razorpay Checkout on this page (so the owner stays on OCTO); null with payUrl. */
+  checkout: { key: string; subscriptionId: string } | null;
   /** The owner can start (or restart) auto-pay now. */
   canSubscribe: boolean;
   /** Razorpay keys are set on this server. */

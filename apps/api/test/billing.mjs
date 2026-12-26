@@ -292,11 +292,26 @@ try {
     !!resub.payUrl && created.body.start_at === Math.floor(new Date(paidTill).getTime() / 1000),
     'a new auto-pay starts when the paid month ends (no double charge)',
   );
+  expect(resub.checkout?.subscriptionId === (await subOf()).razorpaySubscriptionId && !!resub.checkout?.key, 'the portal can open it in Razorpay Checkout');
   const newId = (await subOf()).razorpaySubscriptionId;
   expect(newId !== rzId, 'it is a new Razorpay subscription');
-  await webhook({ event: 'subscription.authenticated', payload: { subscription: { entity: { id: newId, status: 'authenticated' } } } }, 'evt_reauth');
+  const onMsgs = async () =>
+    (await col('messagelogs').find({ phone: OWNER, direction: 'out' }).toArray()).filter((m) => /auto-pay (chalu ho gaya|is on)/i.test(m.text ?? ''));
+  const chargeAt = Math.floor(new Date(paidTill).getTime() / 1000);
+  const reauth = { event: 'subscription.authenticated', payload: { subscription: { entity: { id: newId, status: 'authenticated', charge_at: chargeAt } } } };
+  await webhook(reauth, 'evt_reauth');
   const back = (await http('GET', '/dash/billing', { token: ownerDash })).json;
   expect(back.status === 'active' && back.canCancel === true && /auto-pay is on/.test(back.headline), 'auto-pay on again: active');
+  expect(back.checkout === null && back.payUrl === null, 'nothing left to set up: no Checkout');
+  await sleep(300);
+  const on = await onMsgs();
+  expect(
+    on.length === 1 && /\/dash\/billing/.test(on[0].text) && on[0].text.includes('₹'),
+    'the owner is told on WhatsApp: auto-pay is on, next charge ₹… on …',
+  );
+  await webhook(reauth, 'evt_reauth');
+  await sleep(300);
+  expect((await onMsgs()).length === 1, 'a repeated webhook does not tell them twice');
   await webhook({ event: 'subscription.cancelled', payload: { subscription: { entity: { id: newId, status: 'cancelled' } } } }, 'evt_upi_cancel');
   await sleep(300);
   const stopMsgs2 = (await col('messagelogs').find({ phone: OWNER, direction: 'out' }).toArray()).filter((m) =>

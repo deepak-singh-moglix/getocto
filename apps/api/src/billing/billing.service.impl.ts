@@ -133,6 +133,8 @@ export class BillingServiceImpl implements BillingService {
     const access = enabled ? accessOf(sub, new Date(), plan.graceDays) : 'full';
     const autopay = AUTOPAY_ON.includes(sub.razorpayStatus ?? '');
     const freeForGood = sub.status === 'free' && !sub.currentPeriodEnd;
+    const pending = !autopay && REUSABLE.includes(sub.razorpayStatus ?? '');
+    const key = this.razorpay.publicKey();
     const amount = sub.status === 'free' ? 0 : sub.amount;
     return {
       status: sub.status,
@@ -149,7 +151,8 @@ export class BillingServiceImpl implements BillingService {
       currentPeriodEnd: sub.currentPeriodEnd ?? null,
       graceEndsAt: sub.status === 'past_due' ? (sub.graceEndsAt ?? null) : null,
       // Once auto-pay is on there is nothing left to set up: no link.
-      payUrl: !autopay && REUSABLE.includes(sub.razorpayStatus ?? '') ? (sub.shortUrl ?? null) : null,
+      payUrl: pending ? (sub.shortUrl ?? null) : null,
+      checkout: pending && sub.razorpaySubscriptionId && key ? { key, subscriptionId: sub.razorpaySubscriptionId } : null,
       canSubscribe: enabled && !freeForGood && !autopay,
       canCancel: enabled && autopay && sub.status !== 'cancelled',
       paymentsEnabled: enabled,
@@ -269,15 +272,27 @@ export class BillingServiceImpl implements BillingService {
   }
 
   async noteCancelled(companyId: Ref) {
-    const [sub, owner, company] = await Promise.all([this.subscription(companyId), this.dir.owner(String(companyId)), this.companies.byId(companyId)]);
-    if (!owner) return;
+    const sub = await this.subscription(companyId);
     const till = sub.currentPeriodEnd && new Date(sub.currentPeriodEnd).getTime() > Date.now() ? day(sub.currentPeriodEnd) : null;
-    const text = BILLING(langOf(owner, company)).cancelled(till, `${publicUrl()}/dash/billing`);
+    await this.tellOwner(companyId, 'cancelled', (t, url) => t.cancelled(till, url));
+  }
+
+  async noteAutopayOn(companyId: Ref, chargeAt: Date) {
+    const [plan, sub] = await Promise.all([this.plan(), this.subscription(companyId)]);
+    const total = `₹${withGst(sub.amount, plan.gstPercent).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    await this.tellOwner(companyId, 'autopay_on', (t, url) => t.autopayOn(total, day(chargeAt), url));
+  }
+
+  /** A billing WhatsApp to the owner, in their language, with the portal billing page link. */
+  private async tellOwner(companyId: Ref, kind: string, build: (t: ReturnType<typeof BILLING>, url: string) => string) {
+    const [owner, company] = await Promise.all([this.dir.owner(String(companyId)), this.companies.byId(companyId)]);
+    if (!owner) return;
+    const text = build(BILLING(langOf(owner, company)), `${publicUrl()}/dash/billing`);
     await this.messaging.sendProactive(
       owner.phone,
       { kind: 'text', text },
       { kind: 'template', name: 'octo_billing', language: 'hi', params: [text], preview: text },
-      { billing: 'cancelled' },
+      { billing: kind },
     );
   }
 

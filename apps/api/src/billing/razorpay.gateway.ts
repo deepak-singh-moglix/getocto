@@ -5,6 +5,8 @@ export interface RazorpaySubscription {
   shortUrl: string | null;
   currentStart: Date | null;
   currentEnd: Date | null;
+  /** When Razorpay charges next (the first charge, for a new auto-pay). */
+  chargeAt: Date | null;
 }
 
 export interface NewRazorpaySubscription {
@@ -23,6 +25,8 @@ export interface NewRazorpaySubscription {
 export abstract class RazorpayGateway {
   /** Both API keys are set. */
   abstract enabled(): boolean;
+  /** The public key id, for Razorpay Checkout in the browser (null while billing is off). */
+  abstract publicKey(): string | null;
   /** A fixed monthly price; returns its Razorpay plan id. */
   abstract createPlan(name: string, amountRupees: number): Promise<string>;
   abstract createSubscription(s: NewRazorpaySubscription): Promise<RazorpaySubscription>;

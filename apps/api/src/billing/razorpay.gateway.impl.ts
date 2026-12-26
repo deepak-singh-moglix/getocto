@@ -22,6 +22,7 @@ export function subscriptionOf(e: any): RazorpaySubscription {
     shortUrl: e?.short_url ?? null,
     currentStart: at(e?.current_start),
     currentEnd: at(e?.current_end),
+    chargeAt: at(e?.charge_at) ?? at(e?.start_at),
   };
 }
 
@@ -29,6 +30,10 @@ export function subscriptionOf(e: any): RazorpaySubscription {
 export class RazorpayGatewayImpl implements RazorpayGateway {
   enabled() {
     return config.razorpay.enabled;
+  }
+
+  publicKey() {
+    return config.razorpay.enabled ? config.razorpay.keyId : null;
   }
 
   async createPlan(name: string, amountRupees: number) {
