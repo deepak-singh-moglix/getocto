@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { BillingView, InvoicePartyView, InvoiceShareInput, InvoiceShareRow } from '@octo/shared';
 import type { Response } from 'express';
 import { Sess, SessionGuard } from '../auth/auth.guards';
@@ -51,9 +51,10 @@ export class BillingController {
     return this.invoices.setDetailsFor(dashUser(s), body);
   }
 
+  /** Opens in the browser; `?download=1` saves it as a file. */
   @Get('invoices/:id.pdf')
-  async invoice(@Sess() s: Session, @Param('id') id: string, @Res() res: Response) {
-    sendPdf(res, await this.invoices.pdfFor(dashUser(s), id), 'inline');
+  async invoice(@Sess() s: Session, @Param('id') id: string, @Query('download') download: string | undefined, @Res() res: Response) {
+    sendPdf(res, await this.invoices.pdfFor(dashUser(s), id), download ? 'attachment' : 'inline');
   }
 
   /** Sends the invoice to one person on WhatsApp, with a link whose opens are counted. */

@@ -32,7 +32,8 @@ function ago(iso: string | null): string {
           <span class="muted">{{ sent().length ? sent().length + ' sent · ' + openedCount() + ' opened' : 'Not shared yet' }}</span>
         </div>
         <div class="btns">
-          <a class="ib" [href]="pdfUrl()" target="_blank" rel="noopener">📄 PDF</a>
+          <a class="ib" [href]="pdfUrl()" target="_blank" rel="noopener">📄 View</a>
+          <a class="ib" [href]="downloadUrl()" download>⬇ Download</a>
           <button class="ib pri" type="button" (click)="open.set(!open())" [attr.aria-expanded]="open()">↗ Share</button>
         </div>
       </div>
@@ -185,6 +186,8 @@ export class InvoiceShare {
   private readonly http = inject(HttpClient);
   private readonly added = signal<InvoiceShareRow[]>([]);
   readonly sent = computed(() => [...this.added(), ...this.payment().shares]);
+  /** The same PDF, saved as a file instead of opened. */
+  readonly downloadUrl = computed(() => this.pdfUrl() + (this.pdfUrl().includes('?') ? '&' : '?') + 'download=1');
   readonly openedCount = computed(() => this.sent().filter((s) => s.opens > 0).length);
   readonly open = signal(false);
   readonly busy = signal(false);

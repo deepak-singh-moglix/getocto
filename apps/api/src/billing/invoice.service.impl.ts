@@ -3,7 +3,10 @@ import type { InvoicePartyView, InvoiceShareInput, InvoiceShareRow } from '@octo
 import { Types } from 'mongoose';
 import { Wire } from '../common/wire';
 import { DirectoryService } from '../core/directory.service';
+import { langOf } from '../common/i18n';
 import { MediaService } from '../core/media.service';
+import { MessagingService } from '../core/messaging.service';
+import { BILLING } from '../flows/text/billing.text';
 import { cleanRecipient, PdfFile, SharingService } from '../core/sharing.service';
 import { BillingPaymentRepository, CompanyRepository, PlanRepository, SubscriptionRepository } from '../repositories';
 import { InvoiceParty } from '../schemas';
@@ -26,6 +29,7 @@ export class InvoiceServiceImpl implements InvoiceService {
     private readonly dir: DirectoryService,
     private readonly media: MediaService,
     private readonly sharing: SharingService,
+    private readonly messaging: MessagingService,
   ) {}
 
   async issue(companyId: Ref, paymentId: Ref) {
@@ -48,6 +52,39 @@ export class InvoiceServiceImpl implements InvoiceService {
     const p = await this.issue(companyId, paymentId);
     if (!p?.invoice) throw new NotFoundException('There is an invoice only for a paid payment.');
     return { filename: fileName(p.invoice.number), body: await invoicePdf(p.invoice, p) };
+  }
+
+  async notifyPaid(companyId: Ref, paymentId: Ref) {
+    // Sent once: with the invoice, at the moment it is issued (a repeated event finds it issued).
+    if ((await this.payments.byId(companyId, paymentId))?.invoice) return;
+    const p = await this.issue(companyId, paymentId);
+    const owner = await this.dir.owner(new Types.ObjectId(String(companyId)));
+    if (!p?.invoice || !owner) return;
+    const f = await this.pdf(companyId, String(paymentId));
+    const m = await this.media.save({
+      buffer: f.body,
+      mimeType: 'application/pdf',
+      filename: f.filename,
+      phone: owner.phone,
+      companyId: new Types.ObjectId(String(companyId)),
+      kind: 'INVOICE',
+    });
+    const company = await this.companies.byId(companyId);
+    const amount = `₹${p.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    const until = p.periodEnd
+      ? new Date(p.periodEnd).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+      : '';
+    const text = BILLING(langOf(owner, company)).paid(amount, until, p.invoice.number);
+    await this.messaging.sendProactive(
+      owner.phone,
+      [
+        { kind: 'text', text },
+        { kind: 'document', mediaId: String(m._id), filename: f.filename, caption: `OCTO invoice ${p.invoice.number}` },
+      ],
+      { kind: 'template', name: 'octo_billing', language: 'hi', params: [text], preview: text },
+      { billing: 'paid' },
+    );
+    this.log.log(`invoice: SENT TO OWNER - company: ${companyId} - number: ${p.invoice.number}`);
   }
 
   async share(companyId: Ref, paymentId: string, to: InvoiceShareInput, sharedBy: string): Promise<Wire<InvoiceShareRow>> {

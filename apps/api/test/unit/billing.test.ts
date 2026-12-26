@@ -238,7 +238,7 @@ describe('webhook service', () => {
       { record: async (_c: unknown, p: any) => (payments.push(p), { _id: 'p1', ...p }) } as any,
       { standard: async () => ({ gstPercent: 18, graceDays: 7 }) } as any,
       { subscribe: async () => null } as any,
-      { issue: async () => null } as any,
+      { notifyPaid: async () => undefined } as any,
     );
     const send = (body: object, eventId = 'evt_1', sig?: string) => {
       const raw = Buffer.from(JSON.stringify(body));

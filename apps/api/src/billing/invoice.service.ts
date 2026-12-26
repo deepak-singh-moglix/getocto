@@ -16,6 +16,8 @@ export abstract class InvoiceService {
   /** Gives a captured payment its invoice (once; a second call returns it unchanged). */
   abstract issue(companyId: Ref, paymentId: Ref): Promise<BillingPayment | null>;
   abstract pdf(companyId: Ref, paymentId: string): Promise<PdfFile>;
+  /** After a payment: issues the invoice and sends "✅ Payment received" with the PDF to the owner (once). */
+  abstract notifyPaid(companyId: Ref, paymentId: Ref): Promise<void>;
   /** Sends the invoice to `name` on `phone` (WhatsApp) with a link only they get. */
   abstract share(companyId: Ref, paymentId: string, to: InvoiceShareInput, sharedBy: string): Promise<Wire<InvoiceShareRow>>;
   /** Owner portal: the same, for the owner signed in with this phone. */

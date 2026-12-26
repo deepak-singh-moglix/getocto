@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type {
   AdminBilling,
   CouponInput,
@@ -62,8 +62,8 @@ export class BillingAdminController {
   }
 
   @Get('customers/:id/invoices/:payment.pdf')
-  async invoice(@Param('id') id: string, @Param('payment') payment: string, @Res() res: Response) {
-    sendPdf(res, await this.invoices.pdf(id, payment), 'inline');
+  async invoice(@Param('id') id: string, @Param('payment') payment: string, @Query('download') download: string | undefined, @Res() res: Response) {
+    sendPdf(res, await this.invoices.pdf(id, payment), download ? 'attachment' : 'inline');
   }
 
   @Post('customers/:id/invoices/:payment/share')

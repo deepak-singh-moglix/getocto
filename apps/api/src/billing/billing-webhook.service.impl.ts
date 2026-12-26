@@ -84,9 +84,9 @@ export class BillingWebhookServiceImpl implements BillingWebhookService {
         periodStart: rz?.currentStart ?? null,
         periodEnd: rz?.currentEnd ?? null,
       });
-      // The invoice is numbered now; if that fails it is issued the first time someone opens it.
+      // The invoice is numbered now and sent to the owner; if that fails it is issued the first time someone opens it.
       if (saved?.status === 'captured')
-        await this.invoices.issue(sub.companyId, saved._id).catch((e) => this.log.error(`invoice: FAILED - payment: ${saved._id} - ${e.message}`));
+        await this.invoices.notifyPaid(sub.companyId, saved._id).catch((e) => this.log.error(`invoice: FAILED - payment: ${saved._id} - ${e.message}`));
     }
     if (event === 'payment.failed') return null;
     const patch = this.patchFor(event, sub, rz, plan.graceDays);

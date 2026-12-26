@@ -187,6 +187,22 @@ try {
   const pays = await col('billingpayments').find({}).toArray();
   expect(pays.length === 1 && pays[0].amount === 1178.82 && pays[0].gst === 179.82, 'one payment of ₹1,178.82 saved (₹999 + GST ₹179.82)');
   expect(pays[0].invoice?.number === 'OCTO/' + fy(new Date()) + '/0001' && pays[0].invoice.taxable === 999, 'invoice OCTO/<year>/0001 issued, taxable ₹999');
+  await sleep(500);
+  const toOwner = await col('messagelogs').find({ phone: OWNER, direction: 'out' }).sort({ _id: -1 }).limit(4).toArray();
+  expect(
+    toOwner.some((m) => /payment mil gaya|payment received/i.test(m.text ?? '')),
+    'the owner gets "✅ payment received" on WhatsApp',
+  );
+  expect(
+    toOwner.some((m) => m.type === 'document' || /\.pdf/.test(JSON.stringify(m.payload ?? {}))),
+    'with the invoice PDF attached',
+  );
+  await webhook(charged, 'evt_1_retry');
+  await sleep(500);
+  const paidMsgs = (await col('messagelogs').find({ phone: OWNER, direction: 'out' }).toArray()).filter((m) =>
+    /payment mil gaya|payment received/i.test(m.text ?? ''),
+  );
+  expect(paidMsgs.length === 1, 'the same payment again does not message twice');
   reply = await say(sup, SUPERVISOR, 'cement 500 diye');
   expect(!/payment baaki/.test(reply), 'entries work again after payment');
 
@@ -197,6 +213,10 @@ try {
   const pdf = await fetch(`${API}/dash/billing/invoices/${payId}.pdf`, { headers: { authorization: `Bearer ${ownerDash}` } });
   expect(pdf.status === 200 && (await pdf.text()).startsWith('%PDF-'), 'owner opens the invoice PDF');
   expect((await fetch(`${API}/dash/billing/invoices/${payId}.pdf`)).status === 401, 'not without a login');
+  const dl = await fetch(`${API}/dash/billing/invoices/${payId}.pdf?download=1`, { headers: { authorization: `Bearer ${ownerDash}` } });
+  expect(dl.status === 200 && /^attachment; filename="OCTO-/.test(dl.headers.get('content-disposition') ?? ''), 'owner downloads the invoice as a file');
+  const onAutopay = (await http('GET', '/dash/billing', { token: ownerDash })).json;
+  expect(onAutopay.payUrl === null && onAutopay.canSubscribe === false, 'auto-pay on: no "Set up auto-pay" button');
   expect(
     (await http('POST', `/dash/billing/details`, { token: ownerDash, body: { name: 'Sharma Builders', gstin: 'bad' } })).status === 400,
     'a bad GSTIN is refused',

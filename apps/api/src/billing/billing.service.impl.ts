@@ -145,7 +145,8 @@ export class BillingServiceImpl implements BillingService {
       trialEndsAt: sub.trialEndsAt ?? null,
       currentPeriodEnd: sub.currentPeriodEnd ?? null,
       graceEndsAt: sub.status === 'past_due' ? (sub.graceEndsAt ?? null) : null,
-      payUrl: REUSABLE.includes(sub.razorpayStatus ?? '') ? (sub.shortUrl ?? null) : null,
+      // Once auto-pay is on there is nothing left to set up: no link.
+      payUrl: !autopay && REUSABLE.includes(sub.razorpayStatus ?? '') ? (sub.shortUrl ?? null) : null,
       canSubscribe: enabled && !freeForGood && !autopay,
       paymentsEnabled: enabled,
       details: { name: sub.billingDetails?.name || '', gstin: sub.billingDetails?.gstin ?? null, address: sub.billingDetails?.address ?? null },
