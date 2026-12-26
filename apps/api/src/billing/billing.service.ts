@@ -53,6 +53,8 @@ export abstract class BillingService {
   /** Owner portal: the same three for the owner signed in with this phone (supervisors are refused). */
   abstract viewFor(phone: string): Promise<Wire<BillingView>>;
   abstract subscribeFor(phone: string): Promise<Wire<BillingView>>;
+  /** The owner stops auto-pay: no more charges; it keeps working till the paid month (or trial) ends. */
+  abstract cancelFor(phone: string): Promise<Wire<BillingView>>;
   abstract redeemFor(phone: string, code: string): Promise<Wire<BillingView>>;
   /** The WhatsApp reminder due today, if any (the scheduler sends it, then calls reminded). */
   abstract reminderDue(companyId: Ref): Promise<Reminder | null>;

@@ -29,6 +29,8 @@ export class PortalBilling implements OnInit {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly note = signal('');
+  readonly confirming = signal(false);
+  readonly cancelNote = signal('');
   readonly status = computed(() => STATUS[this.b()?.status ?? ''] ?? { label: '', tone: '' });
   readonly paid = computed(() => (this.b()?.payments ?? []).filter((p) => p.status === 'captured'));
   readonly savedNote = signal('');
@@ -70,6 +72,15 @@ export class PortalBilling implements OnInit {
   async subscribe() {
     const b = await this.run(() => this.p.post<BillingView>('/billing/subscribe', {}));
     if (b?.payUrl) window.open(b.payUrl, '_blank', 'noopener');
+  }
+
+  /** Stops auto-pay after the owner confirms; the paid month (or trial) still runs out. */
+  async cancel() {
+    const b = await this.run(() => this.p.post<BillingView>('/billing/cancel', {}));
+    if (b) {
+      this.confirming.set(false);
+      this.cancelNote.set(`Auto-pay stopped. OCTO works till ${day(b.currentPeriodEnd)}.`);
+    }
   }
 
   async redeem() {

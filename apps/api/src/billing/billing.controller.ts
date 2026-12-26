@@ -38,6 +38,13 @@ export class BillingController {
     return this.billing.subscribeFor(dashUser(s));
   }
 
+  /** Stops auto-pay: nothing more is charged; OCTO keeps working till the paid month ends. */
+  @Post('cancel')
+  @HttpCode(200)
+  async cancel(@Sess() s: Session): Promise<Wire<BillingView>> {
+    return this.billing.cancelFor(dashUser(s));
+  }
+
   @Post('coupon')
   @HttpCode(200)
   async coupon(@Sess() s: Session, @Body() body: { code?: string }): Promise<Wire<BillingView>> {

@@ -39,7 +39,26 @@
         } @else if (b.canSubscribe) {
           <button class="btn primary" type="button" [disabled]="busy()" (click)="subscribe()">{{ busy() ? 'Opening…' : 'Set up auto-pay' }}</button>
         }
+        @if (b.canCancel && !confirming()) {
+          <button class="btn quiet" type="button" [disabled]="busy()" (click)="confirming.set(true)">Cancel auto-pay</button>
+        }
       </div>
+      @if (b.canCancel && confirming()) {
+        <div class="confirm" role="alertdialog" aria-labelledby="cc-h">
+          <p id="cc-h"><b>Stop auto-pay?</b></p>
+          <p class="small">
+            Nothing more will be charged. OCTO keeps working till <b>{{ day(b.currentPeriodEnd ?? b.trialEndsAt) }}</b>. After that the bot takes no new
+            entries; your data, reports and invoices stay. You can set up auto-pay again any time.
+          </p>
+          <div class="actions">
+            <button class="btn danger" type="button" [disabled]="busy()" (click)="cancel()">{{ busy() ? 'Stopping…' : 'Yes, stop auto-pay' }}</button>
+            <button class="btn" type="button" [disabled]="busy()" (click)="confirming.set(false)">Keep it</button>
+          </div>
+        </div>
+      }
+      @if (cancelNote()) {
+        <p class="small ok">{{ cancelNote() }}</p>
+      }
       @if (!b.paymentsEnabled && b.status !== 'free') {
         <p class="small muted">Online payment is not switched on yet. The OCTO team will contact you.</p>
       }

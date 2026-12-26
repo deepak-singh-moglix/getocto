@@ -93,6 +93,8 @@ export interface BillingView {
   canSubscribe: boolean;
   /** Razorpay keys are set on this server. */
   paymentsEnabled: boolean;
+  /** Auto-pay is on and the owner may stop it. */
+  canCancel: boolean;
   /** Who invoices are made out to. */
   details: InvoicePartyView;
   payments: BillingPaymentRow[];

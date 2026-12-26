@@ -148,6 +148,7 @@ export class BillingServiceImpl implements BillingService {
       // Once auto-pay is on there is nothing left to set up: no link.
       payUrl: !autopay && REUSABLE.includes(sub.razorpayStatus ?? '') ? (sub.shortUrl ?? null) : null,
       canSubscribe: enabled && !freeForGood && !autopay,
+      canCancel: enabled && autopay && sub.status !== 'cancelled',
       paymentsEnabled: enabled,
       details: { name: sub.billingDetails?.name || '', gstin: sub.billingDetails?.gstin ?? null, address: sub.billingDetails?.address ?? null },
       payments: payments.map((p) => ({
@@ -252,13 +253,23 @@ export class BillingServiceImpl implements BillingService {
       const rz = await this.razorpay.cancelSubscription(sub.razorpaySubscriptionId, paid);
       await this.subs.update(companyId, { razorpayStatus: rz.status });
     }
-    const keepsPaidMonth = sub.status === 'active' && sub.currentPeriodEnd;
-    await this.subs.update(companyId, { status: 'cancelled', currentPeriodEnd: keepsPaidMonth ? sub.currentPeriodEnd : new Date() });
+    await this.subs.update(companyId, {
+      status: 'cancelled',
+      currentPeriodEnd: worksTill(sub, new Date()),
+      // Auto-pay is off from now on, even while Razorpay keeps the paid month "active" till it ends.
+      ...(sub.razorpaySubscriptionId ? { razorpayStatus: 'cancelled' } : {}),
+      lastReminder: null,
+    });
+    this.log.log(`cancel: DONE - company: ${companyId} - works till: ${worksTill(sub, new Date()).toISOString()}`);
     return this.view(companyId);
   }
 
   async viewFor(phone: string) {
     return this.view(await this.ownerCompany(phone));
+  }
+
+  async cancelFor(phone: string) {
+    return this.cancel(await this.ownerCompany(phone));
   }
 
   async subscribeFor(phone: string) {
@@ -354,4 +365,15 @@ function sellerOf(x: Partial<{ name: string; gstin: string | null; address: stri
   } catch (e) {
     throw new BadRequestException(e.message);
   }
+}
+
+/**
+ * Until when a cancelled company keeps full access: the month already paid for, or the rest of
+ * its free trial; otherwise (nothing paid, or in grace) it turns read-only now.
+ */
+export function worksTill(s: Pick<Subscription, 'status' | 'currentPeriodEnd' | 'trialEndsAt'>, now: Date): Date {
+  const later = (d?: Date | null) => (d && new Date(d).getTime() > now.getTime() ? new Date(d) : null);
+  if (s.status === 'active') return later(s.currentPeriodEnd) ?? now;
+  if (s.status === 'trialing') return later(s.trialEndsAt) ?? now;
+  return now;
 }

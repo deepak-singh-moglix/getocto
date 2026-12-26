@@ -259,6 +259,37 @@ try {
   const viaAdmin = await fetch(`${API}/admin/customers/${s.companyId}/invoices/${payId}.pdf`, { headers: { authorization: `Bearer ${admin}` } });
   expect(viaAdmin.status === 200, 'admin opens the invoice PDF');
 
+  console.log('Owner cancels auto-pay, then sets it up again');
+  const paidTill = (await subOf()).currentPeriodEnd;
+  expect((await http('GET', '/dash/billing', { token: ownerDash })).json.canCancel === true, 'auto-pay on: the owner may cancel');
+  expect((await http('POST', '/dash/billing/cancel', {})).status === 401, 'not without a login');
+  const cancelled = (await http('POST', '/dash/billing/cancel', { token: ownerDash })).json;
+  const rzCancel = rz.calls.filter((c) => c.url.endsWith('/cancel')).at(-1);
+  expect(rzCancel?.url.includes(rzId) && Number(rzCancel.body.cancel_at_cycle_end) === 1, 'Razorpay stops auto-pay at the end of the paid month');
+  expect(
+    cancelled.status === 'cancelled' && cancelled.access === 'full' && /Cancelled · works till/.test(cancelled.headline),
+    'cancelled, works till the paid month ends',
+  );
+  expect(new Date(cancelled.currentPeriodEnd).getTime() === new Date(paidTill).getTime(), 'the paid month is kept');
+  expect(cancelled.canCancel === false && cancelled.canSubscribe === true && cancelled.payUrl === null, 'no Cancel button; "Set up auto-pay" is back');
+  const stale = {
+    event: 'subscription.activated',
+    payload: { subscription: { entity: { id: rzId, status: 'active', current_start: now, current_end: now + 30 * 86400 } } },
+  };
+  await webhook(stale, 'evt_stale');
+  expect((await subOf()).status === 'cancelled', 'the old auto-pay, still "active" at Razorpay, does not undo the cancel');
+  const resub = (await http('POST', '/dash/billing/subscribe', { token: ownerDash })).json;
+  const created = rz.calls.filter((c) => c.url === '/subscriptions').at(-1);
+  expect(
+    !!resub.payUrl && created.body.start_at === Math.floor(new Date(paidTill).getTime() / 1000),
+    'a new auto-pay starts when the paid month ends (no double charge)',
+  );
+  const newId = (await subOf()).razorpaySubscriptionId;
+  expect(newId !== rzId, 'it is a new Razorpay subscription');
+  await webhook({ event: 'subscription.authenticated', payload: { subscription: { entity: { id: newId, status: 'authenticated' } } } }, 'evt_reauth');
+  const back = (await http('GET', '/dash/billing', { token: ownerDash })).json;
+  expect(back.status === 'active' && back.canCancel === true && /auto-pay is on/.test(back.headline), 'auto-pay on again: active');
+
   console.log('Coupons');
   const forOther = await http('POST', '/admin/billing/coupons', {
     token: admin,

@@ -85,3 +85,25 @@
 .err {
   color: var(--p-bad);
 }
+
+.bl .btn.quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted, #5b6b70);
+  text-decoration: underline;
+}
+.bl .confirm {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid #f1c7c7;
+  background: #fff6f6;
+  border-radius: 10px;
+}
+.bl .confirm p {
+  margin: 0 0 8px;
+}
+.bl .btn.danger {
+  background: #c0392b;
+  border-color: #c0392b;
+  color: #fff;
+}

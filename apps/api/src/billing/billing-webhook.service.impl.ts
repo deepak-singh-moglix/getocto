@@ -99,7 +99,12 @@ export class BillingWebhookServiceImpl implements BillingWebhookService {
   /** The subscription's new state for a Razorpay event (a free company stays free). */
   private patchFor(event: string, sub: Subscription, rz: RazorpaySubscription | null, graceDays: number): SubscriptionPatch | null {
     const patch: SubscriptionPatch = rz?.status ? { razorpayStatus: rz.status } : {};
+    // Cancelled by OCTO: Razorpay may still call the old auto-pay "active" till its paid month ends; ignore it.
+    if (sub.status === 'cancelled' && sub.razorpayStatus === 'cancelled') return {};
     if (sub.status === 'free' || event === 'subscription.completed') return patch;
+    // Auto-pay set up again after cancelling, with paid time left: back to active.
+    if (event === 'subscription.authenticated' && sub.status === 'cancelled' && sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) > new Date())
+      return { ...patch, status: 'active', lastReminder: null };
     const status = event === 'subscription.authenticated' ? null : statusFromRazorpay(rz?.status ?? '');
     if (event === 'subscription.activated' || event === 'subscription.charged' || status === 'active') {
       Object.assign(patch, { status: 'active', graceEndsAt: null, trialEndsAt: null, lastReminder: null });
