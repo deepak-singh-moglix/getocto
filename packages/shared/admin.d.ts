@@ -10,7 +10,7 @@ export interface LeadActivity {
 }
 
 export interface Lead {
-  _id: string;
+  id: string;
   name: string;
   phone: string;
   company?: string | null;
@@ -156,7 +156,7 @@ export interface AiCost {
 }
 
 export interface AiCallRow {
-  _id: string;
+  id: string;
   createdAt: string;
   provider: string;
   model: string;
@@ -219,7 +219,7 @@ export interface TraceStep {
 
 /** GET /admin/traces and /admin/traces/message/:id — what happened to one inbound message. */
 export interface MessageTraceDto {
-  _id: string;
+  id: string;
   messageLogId?: string | null;
   conv: string;
   phone: string;

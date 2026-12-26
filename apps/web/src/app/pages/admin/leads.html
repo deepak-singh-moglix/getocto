@@ -42,8 +42,8 @@
               </tr>
             </thead>
             <tbody>
-              @for (l of filtered(); track l._id) {
-                <tr class="click" [class.sel]="sel()?._id === l._id" (click)="open(l._id)">
+              @for (l of filtered(); track l.id) {
+                <tr class="click" [class.sel]="sel()?.id === l.id" (click)="open(l.id)">
                   <td>
                     <b>{{ l.name }}</b><span class="sub">+{{ l.phone }}</span>
                   </td>

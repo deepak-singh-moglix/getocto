@@ -8,7 +8,7 @@ import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
 import { GuardService } from './guard.service';
 import { SiteResolver } from './site.resolver';
-import { choose, oid, siteList, Turn } from './turn';
+import { choose, siteList, Turn } from './turn';
 import { parseAmount } from './tap';
 import { LedgerEntry } from '../schemas';
 import { FlowHandler, FlowRoutes } from './flow-registry';
@@ -99,7 +99,7 @@ export class ExpenseFlow implements FlowHandler {
   async imprest(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
     const amount = interp.imprest?.amount ?? 0;
     const person = interp.imprest?.personName?.trim() || null;
-    const engineers = await this.dir.companySupervisors(turn.company._id);
+    const engineers = await this.dir.companySupervisors(turn.company.id);
     const engineer = fuzzyPick(person, engineers, (e) => [e.name]);
     const t = EXPENSE(turn);
     // Not one of the engineers ("Shyam ko 1000 bhej diye"): money paid to a worker or shop,
@@ -129,20 +129,20 @@ export class ExpenseFlow implements FlowHandler {
       return;
     }
     // Site must be one the engineer is mapped to.
-    const engSites = turn.sites.filter((s) => engineer.siteIds.some((id) => String(id) === String(s._id)));
+    const engSites = turn.sites.filter((s) => engineer.siteIds.some((id) => String(id) === String(s.id)));
     const scoped: Turn = { ...turn, sites: engSites.length ? engSites : turn.sites };
     const res = await this.sites.resolve(scoped, interp, forcedSiteId);
     if (!res) return;
     const groupId = await this.ledger.creditImprest({
-      companyId: turn.company._id,
-      siteId: res.site._id,
-      holderId: engineer._id,
+      companyId: turn.company.id,
+      siteId: res.site.id,
+      holderId: engineer.id,
       amount,
-      createdBy: turn.user._id,
+      createdBy: turn.user.id,
       sourceMessageId: turn.logId,
     });
     await this.dir.setLastAction(turn.user.phone, 'LEDGER', groupId);
-    const bal = await this.ledger.walletBalance(turn.company._id, engineer._id, res.site._id);
+    const bal = await this.ledger.walletBalance(turn.company.id, engineer.id, res.site.id);
     await turn.reply({
       kind: 'buttons',
       text: t.imprestDone(inr(amount), engineer.name, res.site.name) + (turn.group ? '' : t.siteCashBalance(inr(bal.balance))),
@@ -167,8 +167,8 @@ export class ExpenseFlow implements FlowHandler {
     const items = interp.expense?.items?.filter((i) => i.amount > 0) ?? [];
     const t = EXPENSE(turn);
     if (isImage && ((interp.ocrConfidence ?? 1) < OCR_MIN || !items.length)) {
-      await this.media.setMeta(turn.media!._id, { kind: 'PARCHI' });
-      await this.dir.setAwaiting(turn.user.phone, 'EXPENSE_CLARIFY', { mediaId: String(turn.media!._id) }, 120);
+      await this.media.setMeta(turn.media!.id, { kind: 'PARCHI' });
+      await this.dir.setAwaiting(turn.user.phone, 'EXPENSE_CLARIFY', { mediaId: String(turn.media!.id) }, 120);
       await turn.reply(this.ai.readsImages ? t.parchiBlurry : t.parchiUnread);
       return;
     }
@@ -179,17 +179,17 @@ export class ExpenseFlow implements FlowHandler {
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
     const site = res.site;
-    const mediaIds = turn.media ? [turn.media._id] : [];
-    const extraMedia = turn.state.awaiting?.type === 'EXPENSE_CLARIFY' ? [oid(turn.state.awaiting.data.mediaId)] : [];
+    const mediaIds = turn.media ? [turn.media.id] : [];
+    const extraMedia = turn.state.awaiting?.type === 'EXPENSE_CLARIFY' ? [turn.state.awaiting.data.mediaId] : [];
 
     const isSupervisor = turn.user.role === 'SUPERVISOR';
     const groupId = await this.ledger.recordExpenses({
-      companyId: turn.company._id,
-      siteId: site._id,
+      companyId: turn.company.id,
+      siteId: site.id,
       items,
       mode: 'CASH',
-      holderId: isSupervisor ? turn.user._id : null,
-      createdBy: turn.user._id,
+      holderId: isSupervisor ? turn.user.id : null,
+      createdBy: turn.user.id,
       paidTo: interp.expense?.paidTo ?? null,
       sourceMessageId: turn.logId,
       mediaIds: [...mediaIds, ...extraMedia],
@@ -201,7 +201,7 @@ export class ExpenseFlow implements FlowHandler {
     const breakdown = items.map((i) => `${CATEGORY_LABEL[i.category as ExpenseCategory] ?? i.category}: ${inr(i.amount)}`).join(', ');
     let text = t.saved(inr(total), breakdown, site.name);
     if (isSupervisor && !turn.group) {
-      const bal = await this.ledger.walletBalance(turn.company._id, turn.user._id, site._id);
+      const bal = await this.ledger.walletBalance(turn.company.id, turn.user.id, site.id);
       text += t.remaining(inr(bal.balance));
       if (bal.balance < 0) text += t.overspent;
     }
@@ -214,10 +214,10 @@ export class ExpenseFlow implements FlowHandler {
 
     // Silent owner-only checks.
     if (turn.media && isImage) {
-      await this.media.setMeta(turn.media._id, { kind: 'PARCHI' });
+      await this.media.setMeta(turn.media.id, { kind: 'PARCHI' });
       await this.guard.checkDuplicateImage({ ...turn.media, kind: 'PARCHI' }, turn.user, total, { groupId });
     }
-    await this.guard.checkRateSpike(turn.company._id, groupId, items, site.name);
+    await this.guard.checkRateSpike(turn.company.id, groupId, items, site.name);
   }
 
   /* ───────── Balance ───────── */
@@ -226,17 +226,17 @@ export class ExpenseFlow implements FlowHandler {
     if (turn.user.role === 'SUPERVISOR') {
       const lines = await Promise.all(
         turn.sites.map(async (s) => {
-          const b = await this.ledger.walletBalance(turn.company._id, turn.user._id, s._id);
+          const b = await this.ledger.walletBalance(turn.company.id, turn.user.id, s.id);
           return t.supLine(s.name, inr(b.balance), inr(b.given), inr(b.spent));
         }),
       );
       await turn.reply(t.supHead(lines.join('\n') || t.noSite));
       return;
     }
-    const wallets = await this.ledger.wallets(turn.company._id);
-    const users = await this.dir.companySupervisors(turn.company._id);
-    const name = (id: any) => users.find((u) => String(u._id) === String(id))?.name ?? '—';
-    const site = (id: any) => turn.sites.find((s) => String(s._id) === String(id))?.name ?? '—';
+    const wallets = await this.ledger.wallets(turn.company.id);
+    const users = await this.dir.companySupervisors(turn.company.id);
+    const name = (id: any) => users.find((u) => String(u.id) === String(id))?.name ?? '—';
+    const site = (id: any) => turn.sites.find((s) => String(s.id) === String(id))?.name ?? '—';
     const lines = wallets.map((w: any) => t.walletLine(name(w.holderId), site(w.siteId), inr(w.balance), inr(w.given), inr(w.spent)));
     await turn.reply(t.walletHead(lines.join('\n') || t.noImprest));
   }
@@ -249,12 +249,12 @@ export class ExpenseFlow implements FlowHandler {
       await turn.reply(t.nothingToUndo);
       return;
     }
-    const entries = await this.ledger.group(turn.company._id, target);
-    if (!entries.length || String(entries[0].createdBy) !== String(turn.user._id)) {
+    const entries = await this.ledger.group(turn.company.id, target);
+    if (!entries.length || String(entries[0].createdBy) !== String(turn.user.id)) {
       await turn.reply(t.notYours);
       return;
     }
-    const n = await this.ledger.reverseGroup(turn.company._id, target, 'UNDO');
+    const n = await this.ledger.reverseGroup(turn.company.id, target, 'UNDO');
     if (!n) {
       await turn.reply(t.alreadyRemoved);
       return;
@@ -262,7 +262,7 @@ export class ExpenseFlow implements FlowHandler {
     const total = entries.reduce((a, b) => a + b.amount, 0);
     let text = t.undone(inr(total), entries.map((e) => e.item ?? e.kind).join(', '));
     if (turn.user.role === 'SUPERVISOR' && !turn.group) {
-      const bal = await this.ledger.walletBalance(turn.company._id, turn.user._id, entries[0].siteId);
+      const bal = await this.ledger.walletBalance(turn.company.id, turn.user.id, entries[0].siteId);
       text += t.remaining(inr(bal.balance));
     }
     await turn.reply(text);
@@ -277,7 +277,7 @@ export class ExpenseFlow implements FlowHandler {
       await turn.reply(t.whichFix);
       return;
     }
-    const entries = await this.ledger.group(turn.company._id, last);
+    const entries = await this.ledger.group(turn.company.id, last);
     const active = entries.filter((e) => e.status === 'ACTIVE');
     if (!active.length) {
       await turn.reply(t.lastRemoved);
@@ -297,39 +297,39 @@ export class ExpenseFlow implements FlowHandler {
     const active = await this.ownActive(turn, groupId);
     const t = EXPENSE(turn);
     if (!active.length) return turn.reply(t.entryGone);
-    const target = entryId ? active.find((e) => String(e._id) === entryId) : active.length === 1 ? active[0] : undefined;
+    const target = entryId ? active.find((e) => String(e.id) === entryId) : active.length === 1 ? active[0] : undefined;
     if (!target) {
-      const rows = active.map((e) => ({ id: `fix_amt:${groupId}:${e._id}`, title: `${e.item ?? t.entry} ${inr(e.amount)}` }));
+      const rows = active.map((e) => ({ id: `fix_amt:${groupId}:${e.id}`, title: `${e.item ?? t.entry} ${inr(e.amount)}` }));
       return turn.reply(choose(t.whichAmount, rows, t.pickLine, 'Entry'));
     }
-    await this.dir.setAwaiting(turn.user.phone, 'FIX_AMOUNT', { groupId, entryId: String(target._id) }, 30);
+    await this.dir.setAwaiting(turn.user.phone, 'FIX_AMOUNT', { groupId, entryId: String(target.id) }, 30);
     return turn.reply(t.askAmount(target.item ?? t.entry, inr(target.amount)));
   }
 
   async applyFix(turn: Turn, groupId: string, entryId: string, newAmount: number) {
-    const target = (await this.ownActive(turn, groupId)).find((e) => String(e._id) === entryId);
+    const target = (await this.ownActive(turn, groupId)).find((e) => String(e.id) === entryId);
     if (!target) return turn.reply(EXPENSE(turn).entryGone);
     return this.reissue(turn, groupId, target, newAmount);
   }
 
   /** The entry's live lines, only for the person who made it. */
   private async ownActive(turn: Turn, groupId: string) {
-    const entries = await this.ledger.group(turn.company._id, groupId);
-    if (!entries.length || String(entries[0].createdBy) !== String(turn.user._id)) return [];
+    const entries = await this.ledger.group(turn.company.id, groupId);
+    if (!entries.length || String(entries[0].createdBy) !== String(turn.user.id)) return [];
     return entries.filter((e) => e.status === 'ACTIVE');
   }
 
   /** Re-books the entry with one line's amount changed, and says so with [Undo]. */
   private async reissue(turn: Turn, groupId: string, target: LedgerEntry, newAmount: number) {
-    const newGroup = await this.ledger.reissue(turn.company._id, groupId, 'CORRECTION', (e) =>
-      String(e._id) === String(target._id) ? { amount: newAmount } : {},
+    const newGroup = await this.ledger.reissue(turn.company.id, groupId, 'CORRECTION', (e) =>
+      String(e.id) === String(target.id) ? { amount: newAmount } : {},
     );
     if (!newGroup) return;
     await this.dir.setLastAction(turn.user.phone, 'LEDGER', newGroup);
     const t = EXPENSE(turn);
     let text = t.fixed(target.item ?? t.entry, inr(target.amount), inr(newAmount));
     if (turn.user.role === 'SUPERVISOR' && target.kind === 'EXPENSE' && !turn.group) {
-      const bal = await this.ledger.walletBalance(turn.company._id, turn.user._id, target.siteId);
+      const bal = await this.ledger.walletBalance(turn.company.id, turn.user.id, target.siteId);
       text += t.remaining(inr(bal.balance));
     }
     await turn.reply({ kind: 'buttons', text, buttons: [{ id: `undo:${newGroup}`, title: t.undo }] });
@@ -341,22 +341,22 @@ export class ExpenseFlow implements FlowHandler {
   }
 
   async moveGroup(turn: Turn, groupId: string, siteId: string) {
-    const site = turn.sites.find((s) => String(s._id) === siteId);
+    const site = turn.sites.find((s) => String(s.id) === siteId);
     const t = EXPENSE(turn);
     if (!site) return turn.reply(t.siteNotFound);
-    const entries = await this.ledger.group(turn.company._id, groupId);
-    if (!entries.length || String(entries[0].createdBy) !== String(turn.user._id)) return turn.reply(t.entryNotFound);
+    const entries = await this.ledger.group(turn.company.id, groupId);
+    if (!entries.length || String(entries[0].createdBy) !== String(turn.user.id)) return turn.reply(t.entryNotFound);
     if (String(entries[0].siteId) === siteId) {
-      await this.dir.setActiveSite(turn.user.phone, site._id);
+      await this.dir.setActiveSite(turn.user.phone, site.id);
       return turn.reply(t.alreadyOnSite(site.name));
     }
-    const newGroup = await this.ledger.reissue(turn.company._id, groupId, 'SITE_MOVE', () => ({ siteId: site._id }));
+    const newGroup = await this.ledger.reissue(turn.company.id, groupId, 'SITE_MOVE', () => ({ siteId: site.id }));
     if (!newGroup) return turn.reply(t.notActive);
-    await this.dir.setActiveSite(turn.user.phone, site._id);
+    await this.dir.setActiveSite(turn.user.phone, site.id);
     await this.dir.setLastAction(turn.user.phone, 'LEDGER', newGroup);
     let text = t.moved(site.name);
     if (turn.user.role === 'SUPERVISOR' && !turn.group) {
-      const bal = await this.ledger.walletBalance(turn.company._id, turn.user._id, site._id);
+      const bal = await this.ledger.walletBalance(turn.company.id, turn.user.id, site.id);
       text += t.siteCash(site.name, inr(bal.balance));
     }
     await turn.reply(text);
@@ -365,14 +365,14 @@ export class ExpenseFlow implements FlowHandler {
   async switchActive(turn: Turn, interp: Interpretation) {
     const site = this.dir.matchSite(interp.siteName, turn.sites);
     if (!site) return turn.reply(siteList(EXPENSE(turn).whichActive, turn.sites, 'set_site', turn.lang));
-    await this.dir.setActiveSite(turn.user.phone, site._id);
+    await this.dir.setActiveSite(turn.user.phone, site.id);
     await turn.reply(EXPENSE(turn).activeSite(site.name));
   }
 
   async setActive(turn: Turn, siteId: string) {
-    const site = turn.sites.find((s) => String(s._id) === siteId);
+    const site = turn.sites.find((s) => String(s.id) === siteId);
     if (!site) return turn.reply(EXPENSE(turn).siteNotFound);
-    await this.dir.setActiveSite(turn.user.phone, site._id);
+    await this.dir.setActiveSite(turn.user.phone, site.id);
     await turn.reply(EXPENSE(turn).activeSite(site.name));
   }
 }

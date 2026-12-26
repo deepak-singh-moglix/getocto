@@ -1,6 +1,5 @@
 import { isGroupEntry } from './group-chatter';
 import { Injectable, Logger } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { AiService } from '../ai/ai.service';
 import { bareContact } from '../ai/heuristic.parse';
 import { InboundMessage, OutboundMessage } from '../channels/channel.types';
@@ -120,7 +119,7 @@ export class RouterServiceImpl implements RouterService {
     this.trace.set({ conv, who: traceWho(actor).patch });
     const companyId =
       group?.companyId ??
-      (actor.kind === 'user' ? actor.company._id : actor.kind === 'dealer' ? actor.dealers[0].companyId : actor.kind === 'trade' ? actor.company._id : null);
+      (actor.kind === 'user' ? actor.company.id : actor.kind === 'dealer' ? actor.dealers[0].companyId : actor.kind === 'trade' ? actor.company.id : null);
     const media = msg.media
       ? await this.trace.timed(
           'Media saved',
@@ -138,7 +137,7 @@ export class RouterServiceImpl implements RouterService {
         externalId: msg.externalId,
         type: msg.interactive ? 'interactive' : msg.type,
         text: msg.interactive ? msg.interactive.title : (msg.text ?? null),
-        mediaId: media?._id ?? null,
+        mediaId: media?.id ?? null,
         payload: inboundPayload(msg),
         status: 'received',
         meta: {
@@ -158,17 +157,17 @@ export class RouterServiceImpl implements RouterService {
       throw e;
     }
     await this.dir.setState(conv, { lastInboundAt: msg.timestamp ?? new Date(), channel: msg.channel });
-    this.trace.set({ messageLogId: log._id });
+    this.trace.set({ messageLogId: log.id });
     this.trace.step('Logged, 24h window open', this.queues.has(msg.from) ? 'waiting for the previous message of this chat' : null);
-    this.events.emit({ type: 'message', message: log.toObject() });
+    this.events.emit({ type: 'message', message: log });
 
     const prev = this.queues.get(msg.from) ?? Promise.resolve();
-    const next = prev.then(() => this.process(msg, log.toObject(), media, extras, group)).catch((e) => this.log.error(`process ${msg.from}: ${e.stack ?? e}`));
+    const next = prev.then(() => this.process(msg, log, media, extras, group)).catch((e) => this.log.error(`process ${msg.from}: ${e.stack ?? e}`));
     this.queues.set(msg.from, next);
     next.finally(() => {
       if (this.queues.get(msg.from) === next) this.queues.delete(msg.from);
     });
-    return log.toObject();
+    return log;
   }
 
   private async process(msg: InboundMessage, log: MessageLog, media: Media | null, extras: Extras, group: Group | null) {
@@ -176,7 +175,7 @@ export class RouterServiceImpl implements RouterService {
     this.events.emit({ type: 'typing', phone: conv, on: true });
     this.trace.step('Processing started');
     try {
-      await this.logs.update(log._id, { status: 'read' });
+      await this.logs.update(log.id, { status: 'read' });
       this.events.emit({ type: 'message', message: { ...log, status: 'read' } });
       if (group) await this.dispatchGroup(msg, log, media, extras, group);
       else await this.dispatch(msg, log, media, extras);
@@ -207,7 +206,7 @@ export class RouterServiceImpl implements RouterService {
     msg = { ...msg, text: text || undefined };
 
     const actor = await this.dir.resolve(sender);
-    if (actor.kind !== 'user' || String(actor.company._id) !== String(group.companyId)) {
+    if (actor.kind !== 'user' || String(actor.company.id) !== String(group.companyId)) {
       // Not one of the group's people, so no language of theirs is known: Hinglish.
       if (mentioned) await this.messaging.send(conv, { kind: 'text', text: ROUTER('hinglish').notRegistered(msg.profileName ?? 'Ji') });
       return;
@@ -218,10 +217,10 @@ export class RouterServiceImpl implements RouterService {
       state = { ...state, awaiting: null } as ConversationState;
     }
     // A site group pins entries to its site (when the sender works on it).
-    const groupSite = group.siteId ? actor.sites.find((s) => String(s._id) === String(group.siteId)) : undefined;
+    const groupSite = group.siteId ? actor.sites.find((s) => String(s.id) === String(group.siteId)) : undefined;
     const turn: Turn = {
       msg,
-      logId: log._id,
+      logId: log.id,
       media,
       user: actor.user,
       company: actor.company,
@@ -265,7 +264,7 @@ export class RouterServiceImpl implements RouterService {
     }
 
     const interp = await this.interpret(turn, media, extras);
-    await this.logs.update(log._id, { 'meta.interpretation': interp });
+    await this.logs.update(log.id, { 'meta.interpretation': interp });
     this.events.emit({ type: 'message', message: { ...log, status: 'read', meta: { ...(log.meta ?? {}), interpretation: interp } } });
 
     // Plain chatter: stay quiet unless it is an entry (group-chatter.ts).
@@ -331,7 +330,7 @@ export class RouterServiceImpl implements RouterService {
     if (await this.preRoute(turn)) return;
 
     const interp = await this.interpret(turn, media, extras);
-    await this.logs.update(log._id, { 'meta.interpretation': interp });
+    await this.logs.update(log.id, { 'meta.interpretation': interp });
     this.events.emit({ type: 'message', message: { ...log, status: 'read', meta: { ...(log.meta ?? {}), interpretation: interp } } });
     return this.route(turn, interp);
   }
@@ -347,7 +346,7 @@ export class RouterServiceImpl implements RouterService {
     const reply = (m: OutboundMessage | string) => this.messaging.send(msg.from, typeof m === 'string' ? { kind: 'text', text: m } : m).then(() => undefined);
     const turn: Turn = {
       msg,
-      logId: log._id,
+      logId: log.id,
       media,
       user: actor.user,
       company: actor.company,
@@ -379,11 +378,11 @@ export class RouterServiceImpl implements RouterService {
   }
 
   private async interpret(turn: Turn, media: Media | null, extras: Extras, awaitingHint?: string) {
-    const engineers = (await this.dir.companySupervisors(turn.company._id)).map((u) => u.name);
-    const dealers = (await this.dir.companyDealers(turn.company._id)).map((d) => d.name);
-    const active = turn.sites.find((s) => String(s._id) === String(turn.state.activeSiteId));
-    const mine = new Set(turn.sites.map((s) => String(s._id)));
-    const otherSites = (await this.siteRepo.activeOf(turn.company._id)).filter((s) => !mine.has(String(s._id))).map((s) => s.name);
+    const engineers = (await this.dir.companySupervisors(turn.company.id)).map((u) => u.name);
+    const dealers = (await this.dir.companyDealers(turn.company.id)).map((d) => d.name);
+    const active = turn.sites.find((s) => String(s.id) === String(turn.state.activeSiteId));
+    const mine = new Set(turn.sites.map((s) => String(s.id)));
+    const otherSites = (await this.siteRepo.activeOf(turn.company.id)).filter((s) => !mine.has(String(s.id))).map((s) => s.name);
     const progressAwait = turn.state.awaiting?.type === 'PROGRESS';
     return this.ai.interpret(
       {
@@ -405,13 +404,13 @@ export class RouterServiceImpl implements RouterService {
         today: istDateKey(),
         replyLanguage: turn.lang,
         audit: {
-          companyId: turn.company._id,
-          siteId: active?._id ?? (turn.sites.length === 1 ? turn.sites[0]._id : null),
-          userId: turn.user._id,
+          companyId: turn.company.id,
+          siteId: active?.id ?? (turn.sites.length === 1 ? turn.sites[0].id : null),
+          userId: turn.user.id,
           phone: turn.msg.from,
           channel: turn.msg.channel,
           messageLogId: turn.logId,
-          mediaId: media?._id,
+          mediaId: media?.id,
           purpose: awaitingHint ? 'awaiting' : turn.group ? 'group_message' : 'message',
           hint: awaitingHint ?? null,
         },
@@ -451,7 +450,7 @@ export class RouterServiceImpl implements RouterService {
       const unseen = !this.ai.readsImages && !turn.msg.text?.trim();
       if (!unseen && (interp.imageKind === 'PARCHI' || (interp.ocrConfidence ?? 1) < 0.75))
         return this.runIntent(turn, { ...interp, intent: 'EXPENSE' }, forcedSiteId);
-      return turn.reply(photoKindQuestion(ROUTER(turn), media!._id, this.ai.readsImages));
+      return turn.reply(photoKindQuestion(ROUTER(turn), media!.id, this.ai.readsImages));
     }
 
     // "Raj 8737836035" that the model didn't place: still a contact to add, so ask which kind.
@@ -509,7 +508,7 @@ export class RouterServiceImpl implements RouterService {
           await this.dir.setAwaiting(turn.user.phone, null);
           if (!pending) return this.onInteractive(turn, `set_site:${siteId}`);
           const media = pending.mediaId ? await this.media.get(pending.mediaId) : null;
-          const replay: Turn = { ...turn, media, logId: new Types.ObjectId(pending.logId), state: { ...turn.state, awaiting: null } as ConversationState };
+          const replay: Turn = { ...turn, media, logId: pending.logId, state: { ...turn.state, awaiting: null } as ConversationState };
           return this.route(replay, pending.interp, siteId);
         },
       },
@@ -521,7 +520,7 @@ export class RouterServiceImpl implements RouterService {
             if (text && turn.sites.length) await this.dir.setAwaiting(turn.user.phone, null);
             return false;
           }
-          await this.onInteractive(turn, `pick_site:${site._id}`);
+          await this.onInteractive(turn, `pick_site:${site.id}`);
           return true;
         },
       },

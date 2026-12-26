@@ -1,4 +1,3 @@
-import { Types } from 'mongoose';
 import { InboundMessage, OutboundMessage } from '../channels/channel.types';
 import { Lang } from '../common/i18n';
 import { Interpretation } from '../common/types';
@@ -7,7 +6,7 @@ import { Company, ConversationState, Group, Media, Site, User } from '../schemas
 /** Everything a flow handler needs about the message being processed. */
 export interface Turn {
   msg: InboundMessage;
-  logId: Types.ObjectId;
+  logId: string;
   media: Media | null;
   user: User;
   company: Company;
@@ -57,7 +56,7 @@ export interface PendingIntent {
 }
 
 export function siteList(text: string, sites: Site[], idPrefix: string, lang: Lang = 'hinglish'): OutboundMessage {
-  const choices = sites.map((s) => ({ id: `${idPrefix}:${s._id}`, title: s.name, ...(s.name.length > 24 ? { description: s.name } : {}) }));
+  const choices = sites.map((s) => ({ id: `${idPrefix}:${s.id}`, title: s.name, ...(s.name.length > 24 ? { description: s.name } : {}) }));
   return choose(text, choices, lang === 'en' ? 'Pick a site' : 'Site chunein', 'Sites');
 }
 
@@ -75,8 +74,4 @@ export function shortLabel(name: string, max: number): string {
   let out = words.pop()!;
   while (words.length && out.length + 1 + words[words.length - 1].length <= max) out = `${words.pop()} ${out}`;
   return out.slice(0, max);
-}
-
-export function oid(s: string | Types.ObjectId): Types.ObjectId {
-  return typeof s === 'string' ? new Types.ObjectId(s) : s;
 }

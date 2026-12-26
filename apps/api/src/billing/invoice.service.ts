@@ -1,11 +1,10 @@
 import type { InvoicePartyView, InvoiceShareInput, InvoiceShareRow } from '@octo/shared';
-import { Types } from 'mongoose';
 import { Wire } from '../common/wire';
 import { BillingPayment } from '../schemas';
 
 import { PdfFile } from '../core/sharing.service';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 /**
  * Tax invoices for subscription payments: issuing (numbered once), the PDF, and sending one to a

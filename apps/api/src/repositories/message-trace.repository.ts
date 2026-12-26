@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { MessageTrace } from '../schemas';
 import { BaseRepository } from './base.repository';
 
@@ -12,16 +12,18 @@ export class MessageTraceRepository extends BaseRepository<MessageTrace> {
   }
 
   /** The trace of one inbound message log. */
-  ofMessage(messageLogId: Types.ObjectId) {
-    return this.model.findOne({ messageLogId }).sort({ createdAt: -1 }).lean();
+  ofMessage(messageLogId: string) {
+    return this.one(this.model.findOne({ messageLogId }).sort({ createdAt: -1 }).lean());
   }
 
   /** Newest first; one conversation when `conv` is given. */
   latest(conv: string | null, limit: number) {
-    return this.model
-      .find(conv ? { conv } : {})
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
+    return this.many(
+      this.model
+        .find(conv ? { conv } : {})
+        .sort({ createdAt: -1 })
+        .limit(limit)
+        .lean(),
+    );
   }
 }

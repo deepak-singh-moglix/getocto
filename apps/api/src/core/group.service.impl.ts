@@ -1,9 +1,9 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { normalizePhone } from '../common/util';
 import { Group } from '../schemas';
 import { GroupRepository } from '../repositories';
 import { GroupService, GROUP_PREFIX, groupKey, isGroupKey } from './group.service';
+import { isRecordId } from '../repositories';
 
 /**
  * Group chats. Keeps an in-memory member index so the live stream can decide, synchronously,
@@ -20,7 +20,7 @@ export class GroupServiceImpl implements GroupService, OnModuleInit {
     for (const g of all) this.index(g);
   }
 
-  private index(g: Pick<Group, '_id' | 'members'>) {
+  private index(g: Pick<Group, 'id' | 'members'>) {
     this.members.set(groupKey(g), new Set(g.members));
   }
 
@@ -36,7 +36,7 @@ export class GroupServiceImpl implements GroupService, OnModuleInit {
   async byKey(key: string) {
     if (!isGroupKey(key)) return null;
     const id = key.slice(GROUP_PREFIX.length);
-    if (!Types.ObjectId.isValid(id)) return null;
+    if (!isRecordId(id)) return null;
     return this.groups.activeById(id);
   }
 
@@ -48,43 +48,43 @@ export class GroupServiceImpl implements GroupService, OnModuleInit {
     return this.groups.activeForPhone(phone);
   }
 
-  async forCompany(companyId: Types.ObjectId) {
+  async forCompany(companyId: string) {
     return this.groups.activeOf(companyId);
   }
 
   async create(p: {
-    companyId: Types.ObjectId;
+    companyId: string;
     name: string;
-    siteId?: Types.ObjectId | null;
+    siteId?: string | null;
     channel: string;
     members: string[];
-    createdBy: Types.ObjectId;
+    createdBy: string;
     externalId?: string | null;
     requestId?: string | null;
     inviteLink?: string | null;
   }) {
     const members = [...new Set(p.members.map(normalizePhone).filter(Boolean))];
     const g = await this.groups.create({ ...p, name: p.name.trim().slice(0, 60), members });
-    const doc = g.toObject();
+    const doc = g;
     this.index(doc);
     return doc;
   }
 
   // Group changes by id: callers check the phone is a member first (web.controller).
-  async addMembers(id: Types.ObjectId, phones: string[]) {
+  async addMembers(id: string, phones: string[]) {
     const clean = phones.map(normalizePhone).filter(Boolean);
     const g = await this.groups.addMembers(id, clean);
     if (g) this.index(g);
     return g;
   }
 
-  async removeMember(id: Types.ObjectId, phone: string) {
+  async removeMember(id: string, phone: string) {
     const g = await this.groups.removeMember(id, normalizePhone(phone));
     if (g) this.index(g);
     return g;
   }
 
-  async update(id: Types.ObjectId, patch: Partial<Pick<Group, 'name' | 'siteId' | 'externalId' | 'inviteLink'>>) {
+  async update(id: string, patch: Partial<Pick<Group, 'name' | 'siteId' | 'externalId' | 'inviteLink'>>) {
     const g = await this.groups.update(id, patch);
     if (g) this.index(g);
     return g;

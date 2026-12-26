@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Types } from 'mongoose';
 import type { DevDirectory, DevInfo, Person, Role } from '@octo/shared';
 import { AiService } from '../ai/ai.service';
 import { WhatsAppAdapter } from '../channels/whatsapp/whatsapp.adapter';
@@ -13,6 +12,7 @@ import { LedgerService } from '../core/ledger.service';
 import { ReportService } from '../flows/report.service';
 import { JobName, SchedulerService } from '../flows/scheduler.service';
 import {
+  isRecordId,
   AlertRepository,
   DatabaseRepository,
   LedgerEntryRepository,
@@ -78,8 +78,8 @@ export class DevServiceImpl implements DevService {
       this.stateRepo.all(),
       this.groupRepo.allActive(),
     ]);
-    const cname = (id: any) => companies.find((c) => String(c._id) === String(id))?.name ?? '';
-    const sname = (ids: any[]) => sites.filter((s) => ids.some((i) => String(i) === String(s._id))).map((s) => s.name);
+    const cname = (id: any) => companies.find((c) => String(c.id) === String(id))?.name ?? '';
+    const sname = (ids: any[]) => sites.filter((s) => ids.some((i) => String(i) === String(s.id))).map((s) => s.name);
     const people: Wire<Person>[] = [
       ...users.map((u) => ({
         phone: u.phone,
@@ -124,7 +124,7 @@ export class DevServiceImpl implements DevService {
     for (const s of states)
       if (!seen.has(s.phone)) people.push({ phone: s.phone, name: `+${s.phone}`, role: 'UNKNOWN', company: '', companyId: '', sites: [] });
     const windows = Object.fromEntries(states.map((s) => [s.phone, s.lastInboundAt ?? null]));
-    return { people, windows, companies: companies.map((c) => ({ id: String(c._id), name: c.name })) };
+    return { people, windows, companies: companies.map((c) => ({ id: String(c.id), name: c.name })) };
   }
 
   /**
@@ -132,29 +132,29 @@ export class DevServiceImpl implements DevService {
    * invite link arrive by the group_lifecycle_update webhook; share the link with the team.
    */
   async createWhatsAppGroup(body: WhatsAppGroupInput) {
-    if (!Types.ObjectId.isValid(body.companyId ?? '') || !body.name?.trim()) throw new BadRequestException('companyId and name required');
+    if (!isRecordId(body.companyId ?? '') || !body.name?.trim()) throw new BadRequestException('companyId and name required');
     const company = await this.companyRepo.byId(body.companyId);
     if (!company) throw new BadRequestException('Unknown company');
     const site =
-      body.siteId && Types.ObjectId.isValid(body.siteId)
-        ? await this.siteRepo.inCompany(company._id, body.siteId)
+      body.siteId && isRecordId(body.siteId)
+        ? await this.siteRepo.inCompany(company.id, body.siteId)
         : body.siteName
-          ? await this.siteRepo.byName(company._id, body.siteName)
+          ? await this.siteRepo.byName(company.id, body.siteName)
           : null;
     const { requestId, raw } = await this.wa.createGroup(body.name.trim(), `${company.name}${site ? ` · ${site.name}` : ''} — OCTO site hisaab`);
-    const owner = await this.dir.owner(company._id);
+    const owner = await this.dir.owner(company.id);
     const g = await this.groups.create({
-      companyId: company._id,
+      companyId: company.id,
       name: body.name,
-      siteId: site?._id ?? null,
+      siteId: site?.id ?? null,
       channel: 'whatsapp',
       members: [],
-      createdBy: owner!._id,
+      createdBy: owner!.id,
       requestId: requestId ?? null,
     });
     await this.dir.setState(groupKey(g), { channel: 'whatsapp' });
     this.events.emit({ type: 'data-changed' });
-    return { id: String(g._id), key: groupKey(g), requestId, graph: raw };
+    return { id: String(g.id), key: groupKey(g), requestId, graph: raw };
   }
 
   /** Fetches (and stores) the invite link of a WhatsApp group. */
@@ -162,14 +162,14 @@ export class DevServiceImpl implements DevService {
     const g = await this.groups.byKey(`g:${id}`);
     if (!g?.externalId) throw new BadRequestException('Group not ready on WhatsApp yet (waiting for group_create webhook)');
     const link = await this.wa.inviteLink(g.externalId);
-    await this.groups.update(g._id, { inviteLink: link });
+    await this.groups.update(g.id, { inviteLink: link });
     return { inviteLink: link };
   }
 
   /** Snapshot for the control-room panel. */
   async dashboard(companyId: string) {
-    if (!companyId || !Types.ObjectId.isValid(companyId)) return null;
-    const cid = new Types.ObjectId(companyId);
+    if (!companyId || !isRecordId(companyId)) return null;
+    const cid = companyId;
     const [summary, entries, payments, payees, receipts, alerts, wallets] = await Promise.all([
       this.reports.build(cid),
       this.entries.search(cid, { status: 'ANY' }, { sort: 'created', limit: 60 }),
@@ -181,8 +181,8 @@ export class DevServiceImpl implements DevService {
     ]);
     const users = await this.userRepo.ofCompany(cid);
     const sites = await this.siteRepo.ofCompany(cid);
-    const uname = (id: any) => users.find((u) => String(u._id) === String(id))?.name ?? null;
-    const sname = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? null;
+    const uname = (id: any) => users.find((u) => String(u.id) === String(id))?.name ?? null;
+    const sname = (id: any) => sites.find((s) => String(s.id) === String(id))?.name ?? null;
     return {
       summary,
       wallets: wallets.map((w: any) => ({ ...w, engineer: uname(w.holderId), site: sname(w.siteId) })),
@@ -220,14 +220,14 @@ export class DevServiceImpl implements DevService {
     this.destructiveGuard();
     await this.reset();
     const { company, owner } = await this.dir.createCompany('919999000001', 'Harshit', 'Marbella Infra');
-    const { site: jhatikara } = await this.dir.addSite(company._id, 'Jhatikara');
-    const { site: s57 } = await this.dir.addSite(company._id, 'Sector 57');
-    await this.dir.addSupervisor(company._id, 'Sunil', '919999000002', [jhatikara._id]);
-    await this.dir.addSupervisor(company._id, 'Vikas', '919999000003', [jhatikara._id, s57._id]);
-    await this.dir.upsertDealer(company._id, 'Rakesh Traders', '919999000004');
-    await this.dir.upsertDealer(company._id, 'Shiv Shakti Building Material', '919999000005');
-    await this.dir.setActiveSite('919999000002', jhatikara._id);
+    const { site: jhatikara } = await this.dir.addSite(company.id, 'Jhatikara');
+    const { site: s57 } = await this.dir.addSite(company.id, 'Sector 57');
+    await this.dir.addSupervisor(company.id, 'Sunil', '919999000002', [jhatikara.id]);
+    await this.dir.addSupervisor(company.id, 'Vikas', '919999000003', [jhatikara.id, s57.id]);
+    await this.dir.upsertDealer(company.id, 'Rakesh Traders', '919999000004');
+    await this.dir.upsertDealer(company.id, 'Shiv Shakti Building Material', '919999000005');
+    await this.dir.setActiveSite('919999000002', jhatikara.id);
     this.events.emit({ type: 'data-changed' });
-    return { ok: true, companyId: String(company._id), owner: owner.phone };
+    return { ok: true, companyId: String(company.id), owner: owner.phone };
   }
 }

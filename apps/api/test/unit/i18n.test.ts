@@ -103,7 +103,7 @@ describe('small shared texts', () => {
     assert.match(unsupportedReply('video', 'en'), /Videos aren't saved yet/);
   });
   test('site picker label', () => {
-    const site = { _id: 's1', name: 'Jhatikara' } as any;
+    const site = { id: 's1', name: 'Jhatikara' } as any;
     assert.equal((siteList('?', [site, site, site, site], 'x', 'en') as any).buttonLabel, 'Pick a site');
     assert.equal((siteList('?', [site, site, site, site], 'x') as any).buttonLabel, 'Site chunein');
     assert.equal(pickLabel('en'), 'Choose');

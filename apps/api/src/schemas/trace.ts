@@ -14,7 +14,7 @@ export interface TraceStep {
 
 /** One inbound message from arrival to the last reply (collection `message_traces`). */
 export interface MessageTrace {
-  _id: Id;
+  id: string;
   messageLogId?: Id | null;
   /** Conversation key: the phone, or `g:<groupId>` in a group. */
   conv: string;

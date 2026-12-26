@@ -1,7 +1,5 @@
-import { Schema, Types } from 'mongoose';
-
-type Id = Types.ObjectId;
-const ObjectId = Schema.Types.ObjectId;
+import { Schema } from 'mongoose';
+import { Id, ObjectId } from './common';
 
 export const PDF_SHARE_KINDS = ['invoice', 'report'] as const;
 export type PdfShareKind = (typeof PDF_SHARE_KINDS)[number];
@@ -11,7 +9,7 @@ export type PdfShareKind = (typeof PDF_SHARE_KINDS)[number];
  * own link, so every open is counted for them.
  */
 export interface PdfShare {
-  _id: Id;
+  id: string;
   companyId: Id;
   kind: PdfShareKind;
   /** The stored PDF the link opens. */

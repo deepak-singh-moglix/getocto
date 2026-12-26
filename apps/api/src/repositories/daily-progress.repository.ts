@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { DailyProgress } from '../schemas';
 import { BaseRepository } from './base.repository';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 type Filter = Record<string, any>;
 
 /** Which progress days to read. Day keys are IST "YYYY-MM-DD". */
@@ -37,17 +37,19 @@ export class DailyProgressRepository extends BaseRepository<DailyProgress> {
 
   /** Adds a report to the site's day (creating the day); returns the day after. */
   add(companyId: Ref, siteId: Ref, dateKey: string, a: ProgressAdd) {
-    return this.model
-      .findOneAndUpdate(
-        { companyId, siteId, dateKey },
-        {
-          ...(a.$set ? { $set: a.$set } : {}),
-          $push: { work: { $each: a.work ?? [] }, notes: { $each: a.notes ?? [] }, photoIds: { $each: a.photoIds ?? [] } },
-          $addToSet: { reportedBy: a.reportedBy },
-        },
-        { upsert: true, returnDocument: 'after' },
-      )
-      .lean();
+    return this.one(
+      this.model
+        .findOneAndUpdate(
+          { companyId, siteId, dateKey },
+          {
+            ...(a.$set ? { $set: a.$set } : {}),
+            $push: { work: { $each: a.work ?? [] }, notes: { $each: a.notes ?? [] }, photoIds: { $each: a.photoIds ?? [] } },
+            $addToSet: { reportedBy: a.reportedBy },
+          },
+          { upsert: true, returnDocument: 'after' },
+        )
+        .lean(),
+    );
   }
 
   /** Notes that the evening progress prompt went out for the site's day. */
@@ -69,6 +71,6 @@ export class DailyProgressRepository extends BaseRepository<DailyProgress> {
 
   /** Every site's progress on one day. */
   onDay(companyId: Ref, dateKey: string) {
-    return this.model.find({ companyId, dateKey }).lean();
+    return this.many(this.model.find({ companyId, dateKey }).lean());
   }
 }

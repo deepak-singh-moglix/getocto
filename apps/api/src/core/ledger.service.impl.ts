@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { Types } from 'mongoose';
 import { ExpenseItem } from '../common/types';
 import { round2 } from '../common/util';
 import { LedgerEntry } from '../schemas';
@@ -8,7 +7,7 @@ import { EventsService } from './events.service';
 import { LedgerEntryRepository } from '../repositories';
 import { LedgerService } from './ledger.service';
 
-type Oid = Types.ObjectId;
+type Oid = string;
 
 /**
  * The money ledger. Every user action creates a *group* of entries (one voice note with
@@ -130,8 +129,8 @@ export class LedgerServiceImpl implements LedgerService {
     const newGroup = randomUUID();
     this.log.log(`ledger: REISSUED - group: ${groupId} → ${newGroup} - lines: ${old.length} - reason: ${reason}`);
     await this.entries.insertMany(
-      old.map((e: any) => {
-        const { _id, createdAt, updatedAt, status, reversedAt, reversedReason, ...rest } = e;
+      old.map((e) => {
+        const { id, createdAt, updatedAt, status, reversedAt, reversedReason, ...rest } = e as LedgerEntry & { updatedAt?: Date };
         return { ...rest, ...change(e), groupId: newGroup, replacesGroupId: groupId };
       }),
     );

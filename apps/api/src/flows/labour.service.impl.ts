@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { istDateKey, normName } from '../common/util';
 import { DirectoryService, escapeRe } from '../core/directory.service';
 import { Site, Worker } from '../schemas';
@@ -15,26 +14,26 @@ export class LabourServiceImpl implements LabourService {
     private readonly dir: DirectoryService,
   ) {}
 
-  async workerNames(companyId: Types.ObjectId) {
+  async workerNames(companyId: string) {
     return (await this.workers.names(companyId)).map((w) => w.name);
   }
 
-  siteWorkers(site: Pick<Site, '_id' | 'companyId'>) {
-    return this.workers.onSite(site.companyId, site._id);
+  siteWorkers(site: Pick<Site, 'id' | 'companyId'>) {
+    return this.workers.onSite(site.companyId, site.id);
   }
 
-  async tally(companyId: Types.ObjectId, worker: Pick<Worker, '_id' | 'name' | 'dailyRate'>, from: Date | null, to: Date | null): Promise<WorkerTally> {
+  async tally(companyId: string, worker: Pick<Worker, 'id' | 'name' | 'dailyRate'>, from: Date | null, to: Date | null): Promise<WorkerTally> {
     const keys = (d: Date | null) => (d ? istDateKey(d) : null);
     const fromKey = keys(from);
     const toKey = to ? istDateKey(new Date(to.getTime() - 1)) : istDateKey();
-    const days = await this.attendance.daysPresent(companyId, worker._id, toKey, fromKey);
+    const days = await this.attendance.daysPresent(companyId, worker.id, toKey, fromKey);
     const first = normName(worker.name).split(' ')[0];
     const re = new RegExp(`(^|[^a-z])${escapeRe(first)}`, 'i');
     const all = await this.entries.search(companyId, { kind: 'EXPENSE', naming: { re, inItem: false }, from, to });
     // "Raju Plumber" (a trade) or "Raju Kumar" (another worker) are not this Raju.
     const others = [
       ...(await this.dir.companyTrades(companyId)).map((t) => t.name),
-      ...(await this.workers.othersThan(companyId, worker._id)).map((w) => w.name),
+      ...(await this.workers.othersThan(companyId, worker.id)).map((w) => w.name),
     ]
       .map(normName)
       .filter((n) => n !== normName(worker.name));

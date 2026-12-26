@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { AiService } from '../ai/ai.service';
 import { InboundMessage, OutboundMessage } from '../channels/channel.types';
 import { Lang, langOf } from '../common/i18n';
@@ -9,10 +8,11 @@ import { LedgerService } from '../core/ledger.service';
 import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
 import { Company, Media, Site, Trade, TradeJob } from '../schemas';
-import { oid, Turn } from './turn';
+import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { DailyProgressRepository, LedgerEntryRepository, TradeJobRepository, SiteRepository, TradeRepository } from '../repositories';
 import { TRADE } from './text/trade.text';
+import { isRecordId } from '../repositories';
 
 /** Payouts are booked with this item prefix, so they are not mistaken for advances. */
 const PAYOUT_ITEM = 'Trade payout';
@@ -80,12 +80,12 @@ export class TradeFlow implements FlowHandler {
         dealers: [],
         today: istDateKey(),
         audit: {
-          companyId: company._id,
-          siteId: sites.length === 1 ? sites[0]._id : null,
-          userId: trade._id,
+          companyId: company.id,
+          siteId: sites.length === 1 ? sites[0].id : null,
+          userId: trade.id,
           phone: trade.phone,
           channel: msg.channel,
-          mediaId: media?._id,
+          mediaId: media?.id,
           purpose: 'trade_message',
         },
       },
@@ -97,22 +97,22 @@ export class TradeFlow implements FlowHandler {
     if (!site) return say(T.noSite);
     const isPayout = interp.intent === 'PAYOUT_REQUEST' && !!interp.trade?.amount;
     const work = interp.trade?.work ?? interp.progress?.work?.join('; ') ?? msg.text ?? (media ? 'Kaam ki photo' : null);
-    if (media?.mimeType.startsWith('image/')) await this.media.setMeta(media._id, { kind: 'SITE_PHOTO' });
+    if (media?.mimeType.startsWith('image/')) await this.media.setMeta(media.id, { kind: 'SITE_PHOTO' });
 
     const job = await this.jobs.create({
-      companyId: company._id,
-      siteId: site._id,
-      tradeId: trade._id,
+      companyId: company.id,
+      siteId: site.id,
+      tradeId: trade.id,
       kind: isPayout ? 'PAYOUT' : 'WORK',
       work,
       qty: interp.trade?.qty ?? null,
       unit: interp.trade?.unit ?? null,
       amount: isPayout ? Number(interp.trade!.amount) : null,
-      mediaIds: media ? [media._id] : [],
+      mediaIds: media ? [media.id] : [],
       status: 'PENDING_VERIFY',
     });
     await say(isPayout ? T.payoutReceived(inr(job.amount!), site.name) : T.workReceived(work, qtyOf(job), site.name));
-    await this.askVerify(job.toObject(), trade, site, company);
+    await this.askVerify(job, trade, site, company);
   }
 
   private describe(job: TradeJob, trade: Trade, lang: Lang) {
@@ -123,7 +123,7 @@ export class TradeFlow implements FlowHandler {
 
   /** To the site's supervisors (the owner if the site has none): [Verified on Site] [Galat hai]. */
   private async askVerify(job: TradeJob, trade: Trade, site: Site, company: Company) {
-    const sups = (await this.dir.companySupervisors(job.companyId)).filter((u) => u.siteIds.some((id) => String(id) === String(site._id)));
+    const sups = (await this.dir.companySupervisors(job.companyId)).filter((u) => u.siteIds.some((id) => String(id) === String(site.id)));
     const to = sups.length ? sups : [await this.dir.owner(job.companyId)].filter((u): u is NonNullable<typeof u> => !!u);
     const header = job.mediaIds[0] ? String(job.mediaIds[0]) : undefined;
     for (const u of to) {
@@ -131,8 +131,8 @@ export class TradeFlow implements FlowHandler {
       const t = TRADE(lang);
       const text = t.checkOnSite(this.describe(job, trade, lang), site.name);
       const buttons = [
-        { id: `tj_ok:${job._id}`, title: t.btnVerified },
-        { id: `tj_no:${job._id}`, title: t.btnWrong },
+        { id: `tj_ok:${job.id}`, title: t.btnVerified },
+        { id: `tj_no:${job.id}`, title: t.btnWrong },
       ];
       await this.messaging.sendProactive(
         u.phone,
@@ -147,14 +147,14 @@ export class TradeFlow implements FlowHandler {
           headerMediaId: header,
           headerType: header ? 'image' : undefined,
         },
-        { tradeJobId: String(job._id) },
+        { tradeJobId: String(job.id) },
       );
     }
   }
 
   private async load(turn: Turn, id: string) {
-    if (!Types.ObjectId.isValid(id)) return null;
-    const job = await this.jobs.inCompany(turn.company._id, oid(id));
+    if (!isRecordId(id)) return null;
+    const job = await this.jobs.inCompany(turn.company.id, id);
     if (!job) return null;
     const trade = await this.tradeRepo.inCompany(job.companyId, job.tradeId);
     return trade ? { job, trade } : null;
@@ -167,14 +167,14 @@ export class TradeFlow implements FlowHandler {
     if (!found) return turn.reply(t.notFound);
     const { job, trade } = found;
     if (job.status !== 'PENDING_VERIFY') return turn.reply(job.status === 'REJECTED' ? t.alreadyRejected : t.alreadyVerified);
-    await this.jobs.update(job.companyId, job._id, { status: 'VERIFIED', verifiedBy: turn.user._id, verifiedAt: new Date() });
+    await this.jobs.update(job.companyId, job.id, { status: 'VERIFIED', verifiedBy: turn.user.id, verifiedAt: new Date() });
     const site = await this.siteRepo.inCompany(job.companyId, job.siteId);
     if (job.kind === 'WORK') {
       // Verified work counts as the site's progress (and shows up in the client RA bill).
       await this.progress.add(job.companyId, job.siteId, istDateKey(), {
         work: [`${trade.trade}: ${job.work}${job.qty ? ` (${job.qty} ${job.unit ?? ''})` : ''}`],
         photoIds: job.mediaIds,
-        reportedBy: turn.user._id,
+        reportedBy: turn.user.id,
       });
     }
     await turn.reply(job.kind === 'PAYOUT' ? t.verifiedPayout(trade.name, inr(job.amount ?? 0)) : t.verifiedWork(trade.name, job.work));
@@ -187,7 +187,7 @@ export class TradeFlow implements FlowHandler {
     const found = await this.load(turn, id);
     if (!found) return turn.reply(t.notFound);
     const { job, trade } = found;
-    await this.jobs.update(job.companyId, job._id, { status: 'REJECTED', verifiedBy: turn.user._id, verifiedAt: new Date() });
+    await this.jobs.update(job.companyId, job.id, { status: 'REJECTED', verifiedBy: turn.user.id, verifiedAt: new Date() });
     await turn.reply(t.rejected(trade.name));
     await this.tellTrade(
       trade,
@@ -196,11 +196,11 @@ export class TradeFlow implements FlowHandler {
   }
 
   /** Cash already given to this trade (advances) that no payout has absorbed yet. */
-  async advanceOutstanding(companyId: Types.ObjectId, trade: Trade) {
+  async advanceOutstanding(companyId: string, trade: Trade) {
     // Full name: "Raju Plumber" is not "Raju" the mistri.
     const re = new RegExp(`(^|[^a-z])${normName(trade.name).split(' ').map(escapeRe).join('\\s+')}`, 'i');
     const given = await this.entries.search(companyId, { kind: 'EXPENSE', naming: { re, inItem: false }, itemNot: new RegExp(`^${PAYOUT_ITEM}`) });
-    const deducted = await this.jobs.paidOf(companyId, trade._id);
+    const deducted = await this.jobs.paidOf(companyId, trade.id);
     const a = given.reduce((x, e) => x + e.amount, 0) - deducted.reduce((x, j) => x + (j.advanceDeducted ?? 0), 0);
     return Math.max(0, a);
   }
@@ -218,14 +218,14 @@ export class TradeFlow implements FlowHandler {
       (deduct ? t.ownerAdvance(inr(deduct)) : '') +
       t.ownerNet(inr(net));
     const buttons = [
-      { id: `tj_pay:${job._id}`, title: t.btnPay(inr(net)).slice(0, 20) },
-      { id: `tj_later:${job._id}`, title: t.btnLater },
+      { id: `tj_pay:${job.id}`, title: t.btnPay(inr(net)).slice(0, 20) },
+      { id: `tj_later:${job.id}`, title: t.btnLater },
     ];
     await this.messaging.sendProactive(
       owner.phone,
       { kind: 'buttons', text, buttons },
       { kind: 'template', name: 'octo_trade_payout', language: 'hi', params: [trade.name, siteName, inr(job.amount ?? 0), inr(net)], preview: text, buttons },
-      { tradeJobId: String(job._id) },
+      { tradeJobId: String(job.id) },
     );
   }
 
@@ -238,24 +238,24 @@ export class TradeFlow implements FlowHandler {
     const { job, trade } = found;
     if (job.status === 'PAID') return turn.reply(t.alreadyPaid(inr(job.paidAmount ?? 0)));
     if (job.status !== 'VERIFIED') return turn.reply(t.verifyFirst);
-    const adv = await this.advanceOutstanding(turn.company._id, trade);
+    const adv = await this.advanceOutstanding(turn.company.id, trade);
     const deduct = Math.min(adv, job.amount ?? 0);
     const net = (job.amount ?? 0) - deduct;
     let groupId: string | null = null;
     if (net > 0) {
       groupId = await this.ledger.recordExpenses({
-        companyId: turn.company._id,
+        companyId: turn.company.id,
         siteId: job.siteId,
         items: [{ category: 'LABOUR', item: `${PAYOUT_ITEM} · ${trade.trade}`, amount: net }],
         mode: 'CASH',
         holderId: null,
-        createdBy: turn.user._id,
+        createdBy: turn.user.id,
         paidTo: trade.name,
         sourceMessageId: turn.logId,
         mediaIds: job.mediaIds,
       });
     }
-    await this.jobs.update(job.companyId, job._id, { status: 'PAID', paidAt: new Date(), paidAmount: net, advanceDeducted: deduct, ledgerGroupId: groupId });
+    await this.jobs.update(job.companyId, job.id, { status: 'PAID', paidAt: new Date(), paidAmount: net, advanceDeducted: deduct, ledgerGroupId: groupId });
     await turn.reply(t.paid(trade.name, inr(net), deduct ? inr(deduct) : null));
     await this.tellTrade(trade, T.tradePaid(inr(net), deduct ? T.paidSplit(inr(job.amount ?? 0), inr(deduct)) : ''));
   }
@@ -270,7 +270,7 @@ export class TradeFlow implements FlowHandler {
   /** "Mera hisaab" (trade) or "Raju plumber hisaab" (owner): work, requests, paid, advances. */
   async statement(trade: Trade, say: (m: OutboundMessage | string) => Promise<unknown>, lang: Lang = 'hinglish') {
     const t = TRADE(lang);
-    const jobs = await this.jobs.ofTrade(trade.companyId, trade._id);
+    const jobs = await this.jobs.ofTrade(trade.companyId, trade.id);
     const sum = (f: (j: TradeJob) => boolean, v: (j: TradeJob) => number) => jobs.filter(f).reduce((a, j) => a + v(j), 0);
     const requested = sum(
       (j) => j.kind === 'PAYOUT' && j.status !== 'REJECTED',
@@ -305,7 +305,7 @@ export class TradeFlow implements FlowHandler {
 
   /** Owner asks about a trade by name: "Raju plumber hisaab". */
   async ownerStatement(turn: Turn, name: string) {
-    const trades = await this.dir.companyTrades(turn.company._id);
+    const trades = await this.dir.companyTrades(turn.company.id);
     const t = trades.find((x) => normName(x.name).split(' ')[0] === normName(name).split(' ')[0]);
     if (!t) return false;
     await this.statement(t, (m) => turn.reply(m), turn.lang);

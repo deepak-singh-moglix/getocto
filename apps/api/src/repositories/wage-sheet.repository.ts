@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { WageSheet } from '../schemas';
 import { BaseRepository } from './base.repository';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 /** A week's figures as the owner approved them. */
 export interface SheetApproval {
@@ -23,15 +23,17 @@ export class WageSheetRepository extends BaseRepository<WageSheet> {
 
   /** The saved sheet of a site's week (keyed by the week's last day). */
   forWeek(companyId: Ref, siteId: Ref, weekTo: string) {
-    return this.model.findOne({ companyId, siteId, weekTo }).lean();
+    return this.one(this.model.findOne({ companyId, siteId, weekTo }).lean());
   }
 
   /** The site's last paid week before this one. */
   lastPaidBefore(companyId: Ref, siteId: Ref, weekFrom: string) {
-    return this.model
-      .findOne({ companyId, siteId, status: 'PAID', weekTo: { $lt: weekFrom } })
-      .sort({ weekTo: -1 })
-      .lean();
+    return this.one(
+      this.model
+        .findOne({ companyId, siteId, status: 'PAID', weekTo: { $lt: weekFrom } })
+        .sort({ weekTo: -1 })
+        .lean(),
+    );
   }
 
   /** Saves the owner's approval, unless the week is already paid. */
@@ -50,7 +52,9 @@ export class WageSheetRepository extends BaseRepository<WageSheet> {
 
   /** Claims an approved sheet for paying (so two taps pay once); null if someone else did. */
   claimForPayment(companyId: Ref, id: Ref, paidBy: Ref) {
-    return this.model.findOneAndUpdate({ _id: id, companyId, status: 'APPROVED' }, { $set: { status: 'PAID', paidBy, paidAt: new Date() } }, { new: true });
+    return this.one(
+      this.model.findOneAndUpdate({ _id: id, companyId, status: 'APPROVED' }, { $set: { status: 'PAID', paidBy, paidAt: new Date() } }, { new: true }).lean(),
+    );
   }
 
   /** Gives up a claim when paying failed. */
@@ -64,8 +68,10 @@ export class WageSheetRepository extends BaseRepository<WageSheet> {
 
   /** A paid sheet whose ledger payment was undone goes back to approved; returns it after. */
   reopen(companyId: Ref, id: Ref) {
-    return this.model
-      .findOneAndUpdate({ _id: id, companyId, status: 'PAID' }, { $set: { status: 'APPROVED', groupId: null, paidBy: null, paidAt: null } }, { new: true })
-      .lean();
+    return this.one(
+      this.model
+        .findOneAndUpdate({ _id: id, companyId, status: 'PAID' }, { $set: { status: 'APPROVED', groupId: null, paidBy: null, paidAt: null } }, { new: true })
+        .lean(),
+    );
   }
 }

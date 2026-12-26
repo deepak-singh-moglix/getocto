@@ -1,9 +1,8 @@
-import { Types } from 'mongoose';
 import { Group } from '../schemas';
 
 export const GROUP_PREFIX = 'g:';
 
-export const groupKey = (g: { _id: Types.ObjectId | string }) => `${GROUP_PREFIX}${String(g._id)}`;
+export const groupKey = (g: { id: string }) => `${GROUP_PREFIX}${String(g.id)}`;
 
 export const isGroupKey = (k: string | null | undefined) => !!k && k.startsWith(GROUP_PREFIX);
 
@@ -18,19 +17,19 @@ export abstract class GroupService {
   abstract byKey(key: string): Promise<Group | null>;
   abstract byExternal(channel: string, externalId: string): Promise<Group | null>;
   abstract forPhone(phone: string): Promise<Group[]>;
-  abstract forCompany(companyId: Types.ObjectId): Promise<Group[]>;
+  abstract forCompany(companyId: string): Promise<Group[]>;
   abstract create(p: {
-    companyId: Types.ObjectId;
+    companyId: string;
     name: string;
-    siteId?: Types.ObjectId | null;
+    siteId?: string | null;
     channel: string;
     members: string[];
-    createdBy: Types.ObjectId;
+    createdBy: string;
     externalId?: string | null;
     requestId?: string | null;
     inviteLink?: string | null;
   }): Promise<Group>;
-  abstract addMembers(id: Types.ObjectId, phones: string[]): Promise<Group | null>;
-  abstract removeMember(id: Types.ObjectId, phone: string): Promise<Group | null>;
-  abstract update(id: Types.ObjectId, patch: Partial<Pick<Group, 'name' | 'siteId' | 'externalId' | 'inviteLink'>>): Promise<Group | null>;
+  abstract addMembers(id: string, phones: string[]): Promise<Group | null>;
+  abstract removeMember(id: string, phone: string): Promise<Group | null>;
+  abstract update(id: string, patch: Partial<Pick<Group, 'name' | 'siteId' | 'externalId' | 'inviteLink'>>): Promise<Group | null>;
 }

@@ -1,4 +1,3 @@
-import { Types } from 'mongoose';
 import { Interpretation } from '../common/types';
 import { LlmUsage } from '../schemas';
 
@@ -30,7 +29,7 @@ export interface AiInput {
   images?: { buffer: Buffer; mimeType: string }[];
 }
 
-type IdLike = string | Types.ObjectId | null | undefined;
+type IdLike = string | null | undefined;
 
 export interface AiAudit {
   companyId?: IdLike;

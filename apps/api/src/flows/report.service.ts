@@ -1,4 +1,3 @@
-import { Types } from 'mongoose';
 import { Lang } from '../common/i18n';
 import { Media } from '../schemas';
 
@@ -30,9 +29,9 @@ export interface DailySummary {
 
 /** Flow D: builds the 7 PM "Malik Summary" (WhatsApp text + 1-page PDF). */
 export abstract class ReportService {
-  abstract build(companyId: Types.ObjectId, dateKey?: string): Promise<DailySummary>;
+  abstract build(companyId: string, dateKey?: string): Promise<DailySummary>;
   /** The summary as WhatsApp text, in the owner's language (Hinglish by default). */
   abstract text(s: DailySummary, lang?: Lang): string;
   /** Renders the 1-page branded PDF and stores it as media. Only its title follows `lang`. */
-  abstract pdf(s: DailySummary, ownerPhone: string, companyId: Types.ObjectId, lang?: Lang): Promise<Media>;
+  abstract pdf(s: DailySummary, ownerPhone: string, companyId: string, lang?: Lang): Promise<Media>;
 }

@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { Transfer } from '../schemas';
 import { BaseRepository } from './base.repository';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 /** Material moved from one site to another, confirmed by the receiving site. */
 @Injectable()
@@ -14,7 +14,7 @@ export class TransferRepository extends BaseRepository<Transfer> {
   }
 
   inCompany(companyId: Ref, id: Ref) {
-    return this.model.findOne({ _id: id, companyId }).lean();
+    return this.one(this.model.findOne({ _id: id, companyId }).lean());
   }
 
   update(companyId: Ref, id: Ref, $set: Partial<Transfer>) {
@@ -23,9 +23,11 @@ export class TransferRepository extends BaseRepository<Transfer> {
 
   /** Transfers into or out of a site (raised in [start, end) if given), latest first. */
   ofSite(companyId: Ref, siteId: Ref, start?: Date, end?: Date) {
-    return this.model
-      .find({ companyId, $or: [{ fromSiteId: siteId }, { toSiteId: siteId }], ...(start && end ? { createdAt: { $gte: start, $lt: end } } : {}) })
-      .sort({ createdAt: -1 })
-      .lean();
+    return this.many(
+      this.model
+        .find({ companyId, $or: [{ fromSiteId: siteId }, { toSiteId: siteId }], ...(start && end ? { createdAt: { $gte: start, $lt: end } } : {}) })
+        .sort({ createdAt: -1 })
+        .lean(),
+    );
   }
 }

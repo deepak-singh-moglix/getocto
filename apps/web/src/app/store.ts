@@ -97,9 +97,9 @@ export class Store {
     try {
       const phone = this.activePhone();
       if (phone && this.messages()[phone]) {
-        const known = new Map(this.messages()[phone].map((m) => [m._id, m.status]));
+        const known = new Map(this.messages()[phone].map((m) => [m.id, m.status]));
         const list = await this.get<ChatMessage[]>('/api/web/messages', { limit: '50', ...(phone.startsWith('g:') ? { conv: phone } : { phone }) });
-        for (const m of list) if (!known.has(m._id) || known.get(m._id) !== m.status) this.upsertMessage(m);
+        for (const m of list) if (!known.has(m.id) || known.get(m.id) !== m.status) this.upsertMessage(m);
       }
       if (++this.pollTicks % 5 === 0) await Promise.all([this.loadDirectory(), this.loadDashboard()]);
     } catch {
@@ -140,7 +140,7 @@ export class Store {
     this.messages.update((all) => {
       const list = all[m.phone];
       if (!list) return all; // not loaded yet; fetched on select
-      const i = list.findIndex((x) => x._id === m._id);
+      const i = list.findIndex((x) => x.id === m.id);
       const next = i >= 0 ? list.map((x, k) => (k === i ? { ...x, ...m } : x)) : [...list, m];
       return { ...all, [m.phone]: next };
     });

@@ -1,7 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { InvoiceShareInput, InvoiceShareRow } from '@octo/shared';
 import { randomBytes } from 'crypto';
-import { Types } from 'mongoose';
 import { publicUrl } from '../common/util';
 import { Wire } from '../common/wire';
 import { CompanyRepository, PdfShareRepository } from '../repositories';
@@ -11,14 +10,14 @@ import { MediaService } from './media.service';
 import { MessagingService } from './messaging.service';
 import { cleanRecipient, PdfFile, SharedDoc, SharingService } from './sharing.service';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 /** Link previews (WhatsApp, Telegram, Slack, search engines) fetch the PDF too; those are not opens. */
 export const PREVIEW_BOT_RE =
   /whatsapp|facebookexternalhit|facebot|telegrambot|slackbot|twitterbot|linkedinbot|discordbot|skypeuripreview|googlebot|bingbot|bot\b|crawler|spider|preview/i;
 
 export const shareRow = (s: PdfShare): Wire<InvoiceShareRow> => ({
-  id: s._id,
+  id: s.id,
   kind: s.kind,
   title: s.title,
   name: s.name,
@@ -55,10 +54,10 @@ export class SharingServiceImpl implements SharingService {
       { share: doc.kind },
     );
     const s = await this.shares.create({
-      companyId: new Types.ObjectId(String(companyId)),
+      companyId: String(companyId),
       kind: doc.kind,
-      mediaId: new Types.ObjectId(String(doc.mediaId)),
-      paymentId: doc.paymentId ? new Types.ObjectId(String(doc.paymentId)) : null,
+      mediaId: String(doc.mediaId),
+      paymentId: doc.paymentId ? String(doc.paymentId) : null,
       title: doc.title,
       token,
       name,
@@ -67,7 +66,7 @@ export class SharingServiceImpl implements SharingService {
       opens: 0,
     });
     this.log.log(`share: SENT - company: ${companyId} - ${doc.kind}: ${doc.title} - to: ${name}`);
-    return shareRow(s.toObject());
+    return shareRow(s);
   }
 
   async open(token: string, userAgent: string, method: string): Promise<PdfFile> {
@@ -77,8 +76,8 @@ export class SharingServiceImpl implements SharingService {
     const body = await this.media.read(m);
     if (method === 'GET' && !PREVIEW_BOT_RE.test(userAgent ?? '')) {
       const at = new Date();
-      await this.shares.countOpen(s.companyId, s._id, at);
-      await this.shares.markFirstOpen(s.companyId, s._id, at);
+      await this.shares.countOpen(s.companyId, s.id, at);
+      await this.shares.markFirstOpen(s.companyId, s.id, at);
     }
     return { filename: m.filename || 'OCTO.pdf', body };
   }
@@ -95,7 +94,7 @@ export class SharingServiceImpl implements SharingService {
   async latestFor(phone: string) {
     const actor = await this.dir.resolve(phone);
     if (actor.kind !== 'user' || actor.user.role !== 'OWNER') return [];
-    return this.latest(actor.company._id);
+    return this.latest(actor.company.id);
   }
 
   countsByCompanyAnyCompany() {

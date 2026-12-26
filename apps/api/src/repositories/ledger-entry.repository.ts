@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { ANY_COMPANY } from '../core/tenancy';
 import { ExpenseCategory } from '../common/types';
 import { LedgerEntry } from '../schemas';
 import { BaseRepository } from './base.repository';
+import { groupRows, oid, oids } from './record';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 /** A Mongo filter (built here, so callers never write one). */
 type Filter = Record<string, any>;
 
@@ -43,7 +44,8 @@ export interface EntryOrder {
 
 /** Spend grouped by site and category: all time, since `month`, since `today`, and the latest line. */
 export interface SiteCategorySpend {
-  _id: { siteId: Types.ObjectId; category: ExpenseCategory };
+  siteId: string;
+  category: ExpenseCategory;
   all: number;
   month: number;
   today: number;
@@ -51,8 +53,8 @@ export interface SiteCategorySpend {
 }
 
 export interface Wallet {
-  holderId: Types.ObjectId;
-  siteId: Types.ObjectId;
+  holderId: string;
+  siteId: string;
   given: number;
   spent: number;
   balance: number;
@@ -107,18 +109,18 @@ export class LedgerEntryRepository extends BaseRepository<LedgerEntry> {
 
   /** The earliest line matching the query. */
   first(companyId: Ref, q: EntryQuery) {
-    return this.model.findOne(this.filter(companyId, q), { occurredAt: 1 }).sort({ occurredAt: 1 }).lean();
+    return this.one(this.model.findOne(this.filter(companyId, q), { occurredAt: 1 }).sort({ occurredAt: 1 }).lean());
   }
 
   /* Groups: one user action. */
 
   /** Every line of a group, reversed ones too, in the order written. */
   group(companyId: Ref, groupId: string) {
-    return this.model.find({ companyId, groupId }).sort({ _id: 1 }).lean();
+    return this.many(this.model.find({ companyId, groupId }).sort({ _id: 1 }).lean());
   }
 
   activeInGroup(companyId: Ref, groupId: string) {
-    return this.model.find({ companyId, groupId, status: 'ACTIVE' }).lean();
+    return this.many(this.model.find({ companyId, groupId, status: 'ACTIVE' }).lean());
   }
 
   async isGroupActive(companyId: Ref, groupId: string): Promise<boolean> {
@@ -126,8 +128,8 @@ export class LedgerEntryRepository extends BaseRepository<LedgerEntry> {
   }
 
   /** Sites whose spend a group's active expense lines count toward. */
-  async expenseSitesOfGroup(companyId: Ref, groupId: string): Promise<Types.ObjectId[]> {
-    return (await this.model.distinct('siteId', { companyId, groupId, status: 'ACTIVE', kind: 'EXPENSE' })) as Types.ObjectId[];
+  async expenseSitesOfGroup(companyId: Ref, groupId: string): Promise<string[]> {
+    return (await this.model.distinct('siteId', { companyId, groupId, status: 'ACTIVE', kind: 'EXPENSE' })).map(String);
   }
 
   /** Marks a group's active lines REVERSED; returns how many changed. */
@@ -152,7 +154,7 @@ export class LedgerEntryRepository extends BaseRepository<LedgerEntry> {
   /** Cash given to and spent by one engineer on one site. */
   async walletTotals(companyId: Ref, holderId: Ref, siteId: Ref): Promise<{ given: number; spent: number }> {
     const [r] = await this.model.aggregate<{ given: number; spent: number }>([
-      { $match: { companyId, holderId, siteId, status: 'ACTIVE', mode: 'CASH' } },
+      { $match: { companyId: oid(companyId), holderId: oid(holderId), siteId: oid(siteId), status: 'ACTIVE', mode: 'CASH' } },
       {
         $group: {
           _id: null,
@@ -165,9 +167,9 @@ export class LedgerEntryRepository extends BaseRepository<LedgerEntry> {
   }
 
   /** Cash wallets (engineer × site) of the company, or of one engineer. */
-  wallets(companyId: Ref, holderId?: Ref) {
-    return this.model.aggregate<Wallet>([
-      { $match: { companyId, status: 'ACTIVE', mode: 'CASH', holderId: holderId ?? { $ne: null } } },
+  async wallets(companyId: Ref, holderId?: Ref): Promise<Wallet[]> {
+    const rows = await this.model.aggregate<{ _id: unknown }>([
+      { $match: { companyId: oid(companyId), status: 'ACTIVE', mode: 'CASH', holderId: holderId ? oid(holderId) : { $ne: null } } },
       {
         $group: {
           _id: { holderId: '$holderId', siteId: '$siteId' },
@@ -175,22 +177,32 @@ export class LedgerEntryRepository extends BaseRepository<LedgerEntry> {
           spent: { $sum: { $cond: [{ $eq: ['$kind', 'EXPENSE'] }, '$amount', 0] } },
         },
       },
-      { $project: { _id: 0, holderId: '$_id.holderId', siteId: '$_id.siteId', given: 1, spent: 1, balance: { $subtract: ['$given', '$spent'] } } },
+      { $project: { _id: { holderId: '$_id.holderId', siteId: '$_id.siteId' }, given: 1, spent: 1, balance: { $subtract: ['$given', '$spent'] } } },
     ]);
+    return groupRows<Wallet>(rows);
   }
 
   /** Expense per category on a site (all time, or since a date). */
-  spendByCategory(companyId: Ref, siteId: Ref, since?: Date) {
-    return this.model.aggregate<{ _id: ExpenseCategory; amount: number }>([
-      { $match: { companyId, siteId, kind: 'EXPENSE', status: 'ACTIVE', ...(since ? { occurredAt: { $gte: since } } : {}) } },
+  async spendByCategory(companyId: Ref, siteId: Ref, since?: Date): Promise<{ category: ExpenseCategory; amount: number }[]> {
+    const rows = await this.model.aggregate<{ _id: unknown }>([
+      { $match: { companyId: oid(companyId), siteId: oid(siteId), kind: 'EXPENSE', status: 'ACTIVE', ...(since ? { occurredAt: { $gte: since } } : {}) } },
       { $group: { _id: '$category', amount: { $sum: '$amount' } } },
     ]);
+    return groupRows(rows, 'category');
   }
 
   /** Site spend (PERSONAL left out) per site and category; `siteIds` unset = every site. */
-  spendBySiteCategory(companyId: Ref, month: Date, today: Date, siteIds?: Ref[]) {
-    return this.model.aggregate<SiteCategorySpend>([
-      { $match: { companyId, ...(siteIds ? { siteId: { $in: siteIds } } : {}), kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' } } },
+  async spendBySiteCategory(companyId: Ref, month: Date, today: Date, siteIds?: Ref[]): Promise<SiteCategorySpend[]> {
+    const rows = await this.model.aggregate<{ _id: unknown }>([
+      {
+        $match: {
+          companyId: oid(companyId),
+          ...(siteIds ? { siteId: { $in: oids(siteIds) } } : {}),
+          kind: 'EXPENSE',
+          status: 'ACTIVE',
+          category: { $ne: 'PERSONAL' },
+        },
+      },
       {
         $group: {
           _id: { siteId: '$siteId', category: '$category' },
@@ -201,15 +213,21 @@ export class LedgerEntryRepository extends BaseRepository<LedgerEntry> {
         },
       },
     ]);
+    return groupRows<SiteCategorySpend>(rows);
   }
 
   /** Site spend in [start, end) per site, category and mode (portal overview). */
-  spendBreakdown(companyId: Ref, siteIds: Ref[], start: Date, end: Date) {
-    return this.model.aggregate<{ _id: { siteId: Types.ObjectId; category: ExpenseCategory; mode: 'CASH' | 'UPI' }; amount: number; n: number }>([
+  async spendBreakdown(
+    companyId: Ref,
+    siteIds: Ref[],
+    start: Date,
+    end: Date,
+  ): Promise<{ siteId: string; category: ExpenseCategory; mode: 'CASH' | 'UPI'; amount: number; n: number }[]> {
+    const rows = await this.model.aggregate<{ _id: unknown }>([
       {
         $match: {
-          companyId,
-          siteId: { $in: siteIds },
+          companyId: oid(companyId),
+          siteId: { $in: oids(siteIds) },
           kind: 'EXPENSE',
           status: 'ACTIVE',
           category: { $ne: 'PERSONAL' },
@@ -218,15 +236,16 @@ export class LedgerEntryRepository extends BaseRepository<LedgerEntry> {
       },
       { $group: { _id: { siteId: '$siteId', category: '$category', mode: '$mode' }, amount: { $sum: '$amount' }, n: { $sum: 1 } } },
     ]);
+    return groupRows(rows);
   }
 
   /** Site spend in [start, end) per IST day and site. */
-  dailySpend(companyId: Ref, siteIds: Ref[], start: Date, end: Date) {
-    return this.model.aggregate<{ _id: { day: string; siteId: Types.ObjectId }; amount: number }>([
+  async dailySpend(companyId: Ref, siteIds: Ref[], start: Date, end: Date): Promise<{ day: string; siteId: string; amount: number }[]> {
+    const rows = await this.model.aggregate<{ _id: unknown }>([
       {
         $match: {
-          companyId,
-          siteId: { $in: siteIds },
+          companyId: oid(companyId),
+          siteId: { $in: oids(siteIds) },
           kind: 'EXPENSE',
           status: 'ACTIVE',
           category: { $ne: 'PERSONAL' },
@@ -240,31 +259,35 @@ export class LedgerEntryRepository extends BaseRepository<LedgerEntry> {
         },
       },
     ]);
+    return groupRows(rows);
   }
 
   /** Cash handed to engineers in [start, end) per site. */
-  imprestBySite(companyId: Ref, siteIds: Ref[], start: Date, end: Date) {
-    return this.model.aggregate<{ _id: Types.ObjectId; amount: number }>([
-      { $match: { companyId, siteId: { $in: siteIds }, kind: 'IMPREST', status: 'ACTIVE', occurredAt: { $gte: start, $lt: end } } },
+  async imprestBySite(companyId: Ref, siteIds: Ref[], start: Date, end: Date): Promise<{ siteId: string; amount: number }[]> {
+    const rows = await this.model.aggregate<{ _id: unknown }>([
+      { $match: { companyId: oid(companyId), siteId: { $in: oids(siteIds) }, kind: 'IMPREST', status: 'ACTIVE', occurredAt: { $gte: start, $lt: end } } },
       { $group: { _id: '$siteId', amount: { $sum: '$amount' } } },
     ]);
+    return groupRows(rows, 'siteId');
   }
 
   /** The last few lines of an item with a quantity, outside one group (for the rate-spike check). */
   recentRated(companyId: Ref, category: string, item: RegExp, excludeGroup: string, limit = 10) {
-    return this.model
-      .find({ companyId, kind: 'EXPENSE', status: 'ACTIVE', category, item, qty: { $gt: 0 }, groupId: { $ne: excludeGroup } })
-      .sort({ occurredAt: -1 })
-      .limit(limit)
-      .lean();
+    return this.many(
+      this.model
+        .find({ companyId, kind: 'EXPENSE', status: 'ACTIVE', category, item, qty: { $gt: 0 }, groupId: { $ne: excludeGroup } })
+        .sort({ occurredAt: -1 })
+        .limit(limit)
+        .lean(),
+    );
   }
 
   /* Platform admin (every company). */
 
   /** Site spend per company: all time and since `from`. */
-  spendByCompany(from: Date) {
-    return this.model
-      .aggregate<{ _id: Types.ObjectId; all: number; period: number; entries: number }>([
+  async spendByCompany(from: Date): Promise<{ companyId: string; all: number; period: number; entries: number }[]> {
+    const rows = await this.model
+      .aggregate<{ _id: unknown }>([
         { $match: { kind: 'EXPENSE', status: 'ACTIVE', category: { $ne: 'PERSONAL' } } },
         {
           $group: {
@@ -276,5 +299,6 @@ export class LedgerEntryRepository extends BaseRepository<LedgerEntry> {
         },
       ])
       .option(ANY_COMPANY);
+    return groupRows(rows, 'companyId');
   }
 }

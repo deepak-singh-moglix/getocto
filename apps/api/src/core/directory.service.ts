@@ -1,4 +1,3 @@
-import { Types } from 'mongoose';
 import { Lang } from '../common/i18n';
 import { AwaitingType, Company, ConversationState, Dealer, Site, Trade, User } from '../schemas';
 
@@ -20,7 +19,7 @@ export abstract class DirectoryService {
   abstract state(phone: string): Promise<ConversationState>;
   abstract setState(phone: string, patch: Partial<ConversationState>): Promise<void>;
   abstract setAwaiting(phone: string, type: AwaitingType | null, data?: any, ttlMinutes?: number): Promise<void>;
-  abstract setActiveSite(phone: string, siteId: Types.ObjectId): Promise<void>;
+  abstract setActiveSite(phone: string, siteId: string): Promise<void>;
   abstract setLastAction(phone: string, kind: string, id: string): Promise<void>;
   abstract createCompany(
     ownerPhone: string,
@@ -31,23 +30,23 @@ export abstract class DirectoryService {
     owner: User;
   }>;
   abstract addSite(
-    companyId: Types.ObjectId,
+    companyId: string,
     name: string,
   ): Promise<{
     site: Site;
     created: boolean;
   }>;
   abstract addSupervisor(
-    companyId: Types.ObjectId,
+    companyId: string,
     name: string,
     phone: string,
-    siteIds: Types.ObjectId[],
+    siteIds: string[],
   ): Promise<{
     user: User;
     created: boolean;
   }>;
   abstract upsertDealer(
-    companyId: Types.ObjectId,
+    companyId: string,
     name: string,
     phone?: string | null,
   ): Promise<{
@@ -55,21 +54,21 @@ export abstract class DirectoryService {
     created: boolean;
   }>;
   abstract addTrade(
-    companyId: Types.ObjectId,
+    companyId: string,
     name: string,
     phone: string,
     trade: string,
-    siteIds: Types.ObjectId[],
+    siteIds: string[],
   ): Promise<{
     trade: Trade;
     created: boolean;
   }>;
-  abstract companyTrades(companyId: Types.ObjectId): Promise<Trade[]>;
-  abstract companyDealers(companyId: Types.ObjectId): Promise<Dealer[]>;
-  abstract companySupervisors(companyId: Types.ObjectId): Promise<User[]>;
-  abstract owner(companyId: Types.ObjectId): Promise<User | null>;
+  abstract companyTrades(companyId: string): Promise<Trade[]>;
+  abstract companyDealers(companyId: string): Promise<Dealer[]>;
+  abstract companySupervisors(companyId: string): Promise<User[]>;
+  abstract owner(companyId: string): Promise<User | null>;
   /** One person's reply language; null = follow the company's default. */
-  abstract setUserLanguage(companyId: Types.ObjectId, userId: Types.ObjectId | string, language: Lang | null): Promise<void>;
+  abstract setUserLanguage(companyId: string, userId: string, language: Lang | null): Promise<void>;
   /** The company's default reply language. */
-  abstract setCompanyLanguage(companyId: Types.ObjectId, language: Lang): Promise<void>;
+  abstract setCompanyLanguage(companyId: string, language: Lang): Promise<void>;
 }

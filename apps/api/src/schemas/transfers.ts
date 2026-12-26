@@ -4,7 +4,7 @@ import { Id, ObjectId, ts } from './common';
 /* Material moved between sites and equipment on hire. */
 
 export interface Transfer {
-  _id: Id;
+  id: string;
   companyId: Id;
   fromSiteId: Id;
   toSiteId: Id;
@@ -38,7 +38,7 @@ export const TransferSchema = new Schema<Transfer>(
 
 /** Shuttering / equipment on hire: the rent clock runs until it is returned. */
 export interface Rental {
-  _id: Id;
+  id: string;
   companyId: Id;
   siteId: Id;
   item: string;

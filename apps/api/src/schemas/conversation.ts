@@ -36,7 +36,7 @@ export interface Awaiting {
   conv?: string | null;
 }
 export interface ConversationState {
-  _id: Id;
+  id: string;
   phone: string;
   channel: string;
   lastInboundAt?: Date | null;
@@ -62,7 +62,7 @@ export const ConversationStateSchema = new Schema<ConversationState>(
  * On WhatsApp the group is created by the business (Groups API) and `externalId` is its id.
  */
 export interface Group {
-  _id: Id;
+  id: string;
   companyId: Id;
   name: string;
   siteId?: Id | null;
@@ -95,7 +95,7 @@ GroupSchema.index({ channel: 1, externalId: 1 }, { unique: true, partialFilterEx
 
 /** Every message in or out, on any channel. The web simulator renders straight from this. */
 export interface MessageLog {
-  _id: Id;
+  id: string;
   /** Conversation key: the user's phone for a 1:1 chat, `g:<groupId>` for a group. */
   phone: string;
   direction: 'in' | 'out';
@@ -127,7 +127,7 @@ export const MessageLogSchema = new Schema<MessageLog>(
 MessageLogSchema.index({ channel: 1, externalId: 1 }, { unique: true, partialFilterExpression: { direction: 'in', externalId: { $type: 'string' } } });
 
 export interface Media {
-  _id: Id;
+  id: string;
   companyId?: Id | null;
   phone: string;
   mimeType: string;

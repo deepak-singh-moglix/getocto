@@ -958,7 +958,7 @@ async function website() {
     !!mine && mine.phone === '919876500001' && mine.status === 'NEW' && mine.utm?.utm_source === 'e2e' && !leads.some((l) => l.name === 'Bot'),
     'admin sees the lead (normalised phone, utm), not the bot',
   );
-  const upd = await j(`/admin/leads/${mine._id}`, {
+  const upd = await j(`/admin/leads/${mine.id}`, {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ status: 'CONTACTED' }),
@@ -976,25 +976,25 @@ async function platform() {
   // A lead the team adds by hand, from the owner's own number.
   const lead = await j('/admin/leads', json({ name: 'Harshit', phone: '9999000001', company: 'Marbella Infra', source: 'Referral' }));
   expect(lead.status === 'NEW' && lead.activity?.[0]?.kind === 'CREATED' && lead.source === 'Referral', 'team can add a lead (timeline starts)');
-  let l = await j(`/admin/leads/${lead._id}/activity`, json({ kind: 'CALL', text: 'Called, demo Monday' }));
+  let l = await j(`/admin/leads/${lead.id}/activity`, json({ kind: 'CALL', text: 'Called, demo Monday' }));
   expect(
     l.status === 'CONTACTED' && l.activity.some((a) => a.kind === 'CALL') && l.activity.some((a) => a.kind === 'STATUS'),
     'logging a call moves a new lead to Contacted',
   );
   expect(
     (
-      await fetch(`${API}/admin/leads/${lead._id}/activity`, {
+      await fetch(`${API}/admin/leads/${lead.id}/activity`, {
         ...json({ kind: 'NOTE', text: '  ' }),
         headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken}` },
       })
     ).status === 400,
     'empty note rejected',
   );
-  l = await patch(`/admin/leads/${lead._id}`, { followUpAt: new Date(Date.now() - 3600_000).toISOString(), status: 'DEMO' });
+  l = await patch(`/admin/leads/${lead.id}`, { followUpAt: new Date(Date.now() - 3600_000).toISOString(), status: 'DEMO' });
   expect(l.status === 'DEMO' && !!l.followUpAt && l.activity.some((a) => a.kind === 'FOLLOW_UP'), 'status + follow-up saved on the timeline');
   let stats = await j('/admin/platform/stats');
-  expect(stats.leads.due.some((d) => d.id === lead._id) && stats.leads.dueToday >= 1 && stats.leads.byStatus.DEMO >= 1, 'home: follow-up due shows up');
-  l = await j(`/admin/leads/${lead._id}/convert`, json({}));
+  expect(stats.leads.due.some((d) => d.id === lead.id) && stats.leads.dueToday >= 1 && stats.leads.byStatus.DEMO >= 1, 'home: follow-up due shows up');
+  l = await j(`/admin/leads/${lead.id}/convert`, json({}));
   expect(
     l.status === 'WON' && !!l.companyId && !l.followUpAt && l.activity.some((a) => a.kind === 'CONVERTED'),
     'convert matches the owner by phone and links the customer',
@@ -1002,7 +1002,7 @@ async function platform() {
   const nobody = await j('/admin/leads', json({ name: 'Nobody', phone: '9811100000' }));
   expect(
     (
-      await fetch(`${API}/admin/leads/${nobody._id}/convert`, {
+      await fetch(`${API}/admin/leads/${nobody.id}/convert`, {
         ...json({}),
         headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken}` },
       })
@@ -1029,7 +1029,7 @@ async function platform() {
   const c = await j(`/admin/customers/${me.id}`);
   const jh = c.sites.find((s) => s.name === 'Jhatikara');
   expect(
-    c.lead?.id === lead._id && c.people.some((p) => p.role === 'Owner' && p.messages > 0) && c.people.some((p) => p.role === 'Dealer'),
+    c.lead?.id === lead.id && c.people.some((p) => p.role === 'Owner' && p.messages > 0) && c.people.some((p) => p.role === 'Dealer'),
     'customer: lead link and team with activity',
   );
   expect(

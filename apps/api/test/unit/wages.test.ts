@@ -1,13 +1,13 @@
 // Weekly hafta sheets: the wage week, each worker's line, what is payable, and reading sheet requests.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { Types } from 'mongoose';
+import { newId } from '../../src/repositories';
 import { HeuristicEngine } from '../../src/ai/heuristic.engine';
 import { lineText, payable, previousWeek, sheetText, total, wageLine, wageWeek, weekLabel } from '../../src/flows/wages';
 
 const SAT = 6,
   SUN = 0;
-const w = (name: string, rate: number) => ({ workerId: new Types.ObjectId(), name, kind: 'Beldar', rate });
+const w = (name: string, rate: number) => ({ workerId: newId(), name, kind: 'Beldar', rate });
 
 describe('wage week', () => {
   test('pay day Saturday: a Sunday starts a new week', () => assert.deepEqual(wageWeek(SAT, '2026-12-13'), { from: '2026-12-13', to: '2026-12-19' }));

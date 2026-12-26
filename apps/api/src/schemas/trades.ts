@@ -6,7 +6,7 @@ import { Id, ObjectId, ts } from './common';
 /** A subcontractor's work update or payout request, verified on site, then paid. */
 export type TradeJobStatus = 'PENDING_VERIFY' | 'VERIFIED' | 'REJECTED' | 'PAID';
 export interface TradeJob {
-  _id: Id;
+  id: string;
   companyId: Id;
   siteId: Id;
   tradeId: Id;

@@ -1,6 +1,5 @@
 import { BadRequestException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomInt } from 'crypto';
-import { Types } from 'mongoose';
 import { AuthService } from '../auth/auth.service';
 import type { LanguageSettings } from '@octo/shared';
 import { isLang, langOf } from '../common/i18n';
@@ -126,33 +125,33 @@ export class DashboardServiceImpl implements DashboardService {
 
   async summary(phone: string) {
     const { user, company, sites } = await this.user(phone);
-    const siteIds = sites.map((s) => s._id);
-    const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '—';
+    const siteIds = sites.map((s) => s.id);
+    const siteName = (id: any) => sites.find((s) => String(s.id) === String(id))?.name ?? '—';
     const month = periodRange('MONTH').from!;
     const today = periodRange('TODAY').from!;
-    const spend = await this.entries.spendBySiteCategory(company._id, month, today, siteIds);
+    const spend = await this.entries.spendBySiteCategory(company.id, month, today, siteIds);
     const label = (c: string) => CATEGORY_LABEL[c as ExpenseCategory] ?? c ?? 'Other';
     const siteRows = sites.map((s) => {
-      const rows = spend.filter((r: any) => String(r._id.siteId) === String(s._id));
+      const rows = spend.filter((r: any) => String(r.siteId) === String(s.id));
       return {
-        id: String(s._id),
+        id: String(s.id),
         name: s.name,
         spendAll: sum(rows, 'all'),
         spendMonth: sum(rows, 'month'),
         spendToday: sum(rows, 'today'),
-        byCategory: rows.map((r: any) => ({ category: r._id.category, label: label(r._id.category), amount: r.all })).sort((a, b) => b.amount - a.amount),
+        byCategory: rows.map((r: any) => ({ category: r.category, label: label(r.category), amount: r.all })).sort((a, b) => b.amount - a.amount),
       };
     });
     const catMap = new Map<string, number>();
-    for (const r of spend as any[]) catMap.set(r._id.category, (catMap.get(r._id.category) ?? 0) + r.all);
+    for (const r of spend as any[]) catMap.set(r.category, (catMap.get(r.category) ?? 0) + r.all);
     const categories = [...catMap.entries()].map(([category, amount]) => ({ category, label: label(category), amount })).sort((a, b) => b.amount - a.amount);
 
-    const wallets = (await this.ledger.wallets(company._id)).filter((w: any) => siteIds.some((id) => String(id) === String(w.siteId)));
-    const engineers = await this.dir.companySupervisors(company._id);
+    const wallets = (await this.ledger.wallets(company.id)).filter((w: any) => siteIds.some((id) => String(id) === String(w.siteId)));
+    const engineers = await this.dir.companySupervisors(company.id);
     const walletRows = wallets
-      .filter((w: any) => user.role === 'OWNER' || String(w.holderId) === String(user._id))
+      .filter((w: any) => user.role === 'OWNER' || String(w.holderId) === String(user.id))
       .map((w: any) => ({
-        engineer: engineers.find((e) => String(e._id) === String(w.holderId))?.name ?? '—',
+        engineer: engineers.find((e) => String(e.id) === String(w.holderId))?.name ?? '—',
         site: siteName(w.siteId),
         given: w.given,
         spent: w.spent,
@@ -173,16 +172,16 @@ export class DashboardServiceImpl implements DashboardService {
       sites: siteRows,
       categories,
       wallets: walletRows,
-      gallery: await this.gallery(company._id, siteIds, user),
+      gallery: await this.gallery(company.id, siteIds, user),
     };
     if (user.role !== 'OWNER') return { ...base, passbook: await this.passbook(user, sites), bills: await this.bills(user, sites) };
 
-    const dealers = await this.dir.companyDealers(company._id);
+    const dealers = await this.dir.companyDealers(company.id);
     const dealerRows = (await Promise.all(dealers.map((d) => this.khata.build(d))))
       .map((k) => ({ name: k.dealer.name, billed: k.billed, paid: k.paid, due: k.due, unpriced: k.unpriced, pending: k.pending }))
       .filter((d) => d.billed || d.paid || d.pending)
       .sort((a, b) => b.due - a.due);
-    const rentals = (await this.rentalRepo.out(company._id)).map((r) => ({
+    const rentals = (await this.rentalRepo.out(company.id)).map((r) => ({
       item: r.item,
       qty: r.qty,
       site: siteName(r.siteId),
@@ -191,17 +190,17 @@ export class DashboardServiceImpl implements DashboardService {
       accrued: rentAccrued(r),
       perDay: r.qty * r.ratePerDay,
     }));
-    const indents = (await this.indents.open(company._id)).map((i) => ({
+    const indents = (await this.indents.open(company.id)).map((i) => ({
       number: i.number,
       site: siteName(i.siteId),
       items: itemsText(i),
       dealer: i.dealerName,
       status: i.status,
     }));
-    const trades = await this.dir.companyTrades(company._id);
-    const jobs = await this.tradeJobs.open(company._id);
+    const trades = await this.dir.companyTrades(company.id);
+    const jobs = await this.tradeJobs.open(company.id);
     const tradeRows = trades.map((t) => {
-      const mine = jobs.filter((j) => String(j.tradeId) === String(t._id));
+      const mine = jobs.filter((j) => String(j.tradeId) === String(t.id));
       return {
         name: t.name,
         trade: t.trade,
@@ -220,15 +219,15 @@ export class DashboardServiceImpl implements DashboardService {
   }
 
   /** Recent photos: site progress, challans, bills (supervisor: only what they sent). */
-  private async gallery(companyId: Types.ObjectId, siteIds: Types.ObjectId[], user: User) {
+  private async gallery(companyId: string, siteIds: string[], user: User) {
     const out: { mediaId: string; kind: string; site: string; date: string; caption: string }[] = [];
     const sites = await this.siteRepo.byIds(companyId, siteIds);
-    const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '';
+    const siteName = (id: any) => sites.find((s) => String(s.id) === String(id))?.name ?? '';
     const mine = user.role !== 'OWNER';
     const [prog, recs, bills] = await Promise.all([
-      this.progress.search(companyId, { siteIds, ...(mine ? { reportedBy: user._id } : {}) }, { limit: 20 }),
-      this.receipts.withPhotos(companyId, siteIds, mine ? user._id : undefined),
-      this.entries.search(companyId, { siteIds, withMedia: true, ...(mine ? { createdBy: user._id } : {}) }, { limit: 30 }),
+      this.progress.search(companyId, { siteIds, ...(mine ? { reportedBy: user.id } : {}) }, { limit: 20 }),
+      this.receipts.withPhotos(companyId, siteIds, mine ? user.id : undefined),
+      this.entries.search(companyId, { siteIds, withMedia: true, ...(mine ? { createdBy: user.id } : {}) }, { limit: 30 }),
     ]);
     for (const p of prog)
       for (const id of p.photoIds) out.push({ mediaId: String(id), kind: 'Site', site: siteName(p.siteId), date: p.dateKey, caption: p.work.join('; ') });
@@ -260,8 +259,8 @@ export class DashboardServiceImpl implements DashboardService {
 
   /** Supervisor's cash wallet: imprest in, cash spent out, running balance. */
   private async passbook(user: User, sites: Site[]) {
-    const rows = await this.entries.search(user.companyId, { holderId: user._id, mode: 'CASH' }, { sort: 'oldest' });
-    const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '—';
+    const rows = await this.entries.search(user.companyId, { holderId: user.id, mode: 'CASH' }, { sort: 'oldest' });
+    const siteName = (id: any) => sites.find((s) => String(s.id) === String(id))?.name ?? '—';
     let bal = 0;
     return rows
       .map((e) => {
@@ -281,8 +280,8 @@ export class DashboardServiceImpl implements DashboardService {
   }
 
   private async bills(user: User, sites: Site[]) {
-    const rows = await this.entries.search(user.companyId, { createdBy: user._id, kind: 'EXPENSE' }, { limit: 100 });
-    const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '—';
+    const rows = await this.entries.search(user.companyId, { createdBy: user.id, kind: 'EXPENSE' }, { limit: 100 });
+    const siteName = (id: any) => sites.find((s) => String(s.id) === String(id))?.name ?? '—';
     return rows.map((e) => ({
       at: e.occurredAt,
       site: siteName(e.siteId),
@@ -299,13 +298,13 @@ export class DashboardServiceImpl implements DashboardService {
   async csv(phone: string) {
     const { user, company, sites } = await this.user(phone);
     const rows = await this.entries.search(
-      company._id,
-      { siteIds: sites.map((s) => s._id), status: 'ANY', ...(user.role !== 'OWNER' ? { madeOrHeldBy: user._id } : {}) },
+      company.id,
+      { siteIds: sites.map((s) => s.id), status: 'ANY', ...(user.role !== 'OWNER' ? { madeOrHeldBy: user.id } : {}) },
       { sort: 'oldest' },
     );
-    const people = await this.userRepo.ofCompany(company._id);
-    const who = (id: any) => people.find((p) => String(p._id) === String(id))?.name ?? '';
-    const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name ?? '';
+    const people = await this.userRepo.ofCompany(company.id);
+    const who = (id: any) => people.find((p) => String(p.id) === String(id))?.name ?? '';
+    const siteName = (id: any) => sites.find((s) => String(s.id) === String(id))?.name ?? '';
     const head = ['Date', 'Site', 'Type', 'Mode', 'Category', 'Item', 'Qty', 'Unit', 'Amount', 'Paid to', 'Cash holder', 'Entered by', 'Status'];
     const lines = rows.map((e) =>
       [
@@ -339,12 +338,12 @@ export class DashboardServiceImpl implements DashboardService {
     const { user, company } = await this.user(phone);
     if (body?.mine !== undefined) {
       if (body.mine !== null && !isLang(body.mine)) throw new BadRequestException('language must be en, hinglish or null');
-      await this.dir.setUserLanguage(company._id, user._id, body.mine);
+      await this.dir.setUserLanguage(company.id, user.id, body.mine);
     }
     if (body?.team !== undefined) {
       if (user.role !== 'OWNER') throw new BadRequestException('Only the owner sets the team language');
       if (!isLang(body.team)) throw new BadRequestException('language must be en or hinglish');
-      await this.dir.setCompanyLanguage(company._id, body.team);
+      await this.dir.setCompanyLanguage(company.id, body.team);
     }
     return this.language(phone);
   }

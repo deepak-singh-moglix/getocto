@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { Lang } from '../common/i18n';
 import { Company } from '../schemas';
 import { BaseRepository } from './base.repository';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 /** Customers (one per contractor firm). A company is its own scope: no companyId filter. */
 @Injectable()
@@ -15,17 +15,17 @@ export class CompanyRepository extends BaseRepository<Company> {
   }
 
   byId(id: Ref) {
-    return this.model.findById(id).lean();
+    return this.one(this.model.findById(id).lean());
   }
 
   /** Every company, newest first (platform admin, scheduler). */
   all() {
-    return this.model.find().sort({ createdAt: -1 }).lean();
+    return this.many(this.model.find().sort({ createdAt: -1 }).lean());
   }
 
   /** Names of these companies. */
   names(ids: Ref[]) {
-    return this.model.find({ _id: { $in: ids } }, { name: 1 }).lean();
+    return this.many<Pick<Company, 'id' | 'name'>>(this.model.find({ _id: { $in: ids } }, { name: 1 }).lean());
   }
 
   setWageDay(id: Ref, day: number) {

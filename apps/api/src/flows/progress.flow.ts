@@ -38,11 +38,11 @@ export class ProgressFlow implements FlowHandler {
    */
   async promptSupervisor(sup: User, site: Site, lang: Lang = langOf(sup)) {
     const dateKey = istDateKey();
-    await this.progress.markPrompted(site.companyId, site._id, dateKey);
+    await this.progress.markPrompted(site.companyId, site.id, dateKey);
     const t = PROGRESS(lang);
     const h = PROGRESS('hinglish');
     const text = t.prompt(site.name);
-    const id = `prog_start:${site._id}`;
+    const id = `prog_start:${site.id}`;
     // Free inside the 24h window; otherwise the ~14 paise utility template (approved in Hindi, sent as it is).
     await this.messaging.sendProactive(
       sup.phone,
@@ -57,16 +57,16 @@ export class ProgressFlow implements FlowHandler {
       },
       { job: 'progress_prompt' },
     );
-    await this.dir.setActiveSite(sup.phone, site._id);
+    await this.dir.setActiveSite(sup.phone, site.id);
     const { end } = istDayRange(dateKey);
-    await this.dir.setState(sup.phone, { awaiting: { type: 'PROGRESS', data: { siteId: String(site._id), dateKey }, expiresAt: end } });
+    await this.dir.setState(sup.phone, { awaiting: { type: 'PROGRESS', data: { siteId: String(site.id), dateKey }, expiresAt: end } });
   }
 
   async start(turn: Turn, siteId: string) {
-    const site = turn.sites.find((s) => String(s._id) === siteId);
+    const site = turn.sites.find((s) => String(s.id) === siteId);
     const t = PROGRESS(turn);
     if (!site) return turn.reply(t.siteNotFound);
-    await this.dir.setActiveSite(turn.user.phone, site._id);
+    await this.dir.setActiveSite(turn.user.phone, site.id);
     await turn.reply(t.start(site.name));
   }
 
@@ -92,13 +92,13 @@ export class ProgressFlow implements FlowHandler {
     const isPhoto = !!turn.media && turn.media.mimeType.startsWith('image/');
     // "aaj ka progress batao": nothing to add, so it's a question about the day, not a report.
     if (!isPhoto && !work.length && !Object.keys(set).length && !p.notes) return this.today(turn, res.site, dateKey);
-    if (isPhoto) await this.media.setMeta(turn.media!._id, { kind: 'SITE_PHOTO' });
-    const doc = await this.progress.add(turn.company._id, res.site._id, dateKey, {
+    if (isPhoto) await this.media.setMeta(turn.media!.id, { kind: 'SITE_PHOTO' });
+    const doc = await this.progress.add(turn.company.id, res.site.id, dateKey, {
       $set: set,
       work,
       notes: p.notes ? [p.notes] : [],
-      photoIds: isPhoto ? [turn.media!._id] : [],
-      reportedBy: turn.user._id,
+      photoIds: isPhoto ? [turn.media!.id] : [],
+      reportedBy: turn.user.id,
     });
 
     const t = PROGRESS(turn);
@@ -110,7 +110,7 @@ export class ProgressFlow implements FlowHandler {
     const need = doc!.photoIds.length < 2 ? t.needPhotos(2 - doc!.photoIds.length) : '';
     // Photos asked for: the next ones without a caption belong to this report, not "ye kya hai?".
     if (need && (!turn.state.awaiting || turn.state.awaiting.type === 'PROGRESS') && !turn.group) {
-      await this.dir.setAwaiting(turn.user.phone, 'PROGRESS', { siteId: String(res.site._id), dateKey }, PHOTO_WAIT_MINUTES);
+      await this.dir.setAwaiting(turn.user.phone, 'PROGRESS', { siteId: String(res.site.id), dateKey }, PHOTO_WAIT_MINUTES);
     }
     await turn.reply(`${t.saved(res.site.name)}${parts.length ? '\n' + parts.join('\n') : ''}${need}`);
   }
@@ -118,7 +118,7 @@ export class ProgressFlow implements FlowHandler {
   /** The site's progress so far today, read-only. */
   private async today(turn: Turn, site: Site, dateKey: string) {
     const t = PROGRESS(turn);
-    const doc = (await this.progress.onDay(turn.company._id, dateKey)).find((d) => String(d.siteId) === String(site._id));
+    const doc = (await this.progress.onDay(turn.company.id, dateKey)).find((d) => String(d.siteId) === String(site.id));
     const work = realWork(doc?.work);
     const labour = doc ? labourText(doc) : '';
     const photos = doc?.photoIds?.length ?? 0;
@@ -135,13 +135,13 @@ export class ProgressFlow implements FlowHandler {
     const scope = named ? [named] : turn.sites;
     const t = PROGRESS(turn);
     if (!scope.length) return turn.reply(t.noSites);
-    const rows = await this.progress.search(turn.company._id, {
-      siteIds: scope.map((s) => s._id),
+    const rows = await this.progress.search(turn.company.id, {
+      siteIds: scope.map((s) => s.id),
       fromKey: from ? istDateKey(from) : null,
       beforeKey: to ? istDateKey(to) : null,
     });
     const who = interp.query?.name?.trim() || null;
-    const siteName = (id: any) => scope.find((s) => String(s._id) === String(id))?.name ?? '';
+    const siteName = (id: any) => scope.find((s) => String(s.id) === String(id))?.name ?? '';
     const when$ = QUERY(turn).period[period];
     const days = rows
       .map((r) => {

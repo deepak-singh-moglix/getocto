@@ -1,5 +1,4 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { DEFAULT_LANG, Lang, langOf } from '../common/i18n';
 import { inr, istDateKey, istDayRange } from '../common/util';
 import type { Wire } from '../common/wire';
@@ -16,7 +15,7 @@ import { WAGES } from './text/wages.text';
 
 type Week = { from: string; to: string };
 
-type SiteRef = Pick<Site, '_id' | 'companyId' | 'name'>;
+type SiteRef = Pick<Site, 'id' | 'companyId' | 'name'>;
 
 /**
  * Weekly hafta sheets: every worker on a site, days × rate − advances, approved by the owner and
@@ -48,10 +47,10 @@ export class WagesServiceImpl implements WagesService {
 
   /** The sheet for one site and week: the saved one if approved/paid, else worked out now. */
   async load(site: SiteRef, week: Week): Promise<Sheet> {
-    let saved = await this.sheets.forWeek(site.companyId, site._id, week.to);
+    let saved = await this.sheets.forWeek(site.companyId, site.id, week.to);
     // A paid sheet whose payment was undone goes back to approved.
     if (saved?.status === 'PAID' && saved.groupId && !(await this.entries.isGroupActive(site.companyId, saved.groupId))) {
-      saved = await this.sheets.reopen(site.companyId, saved._id);
+      saved = await this.sheets.reopen(site.companyId, saved.id);
     }
     const running = istDateKey() < week.to;
     if (saved) return { site, week, lines: saved.lines, status: saved.status, running, saved };
@@ -62,16 +61,16 @@ export class WagesServiceImpl implements WagesService {
   private async compute(site: SiteRef, week: Week): Promise<WageLine[]> {
     const workers = await this.labour.siteWorkers(site);
     // An advance bigger than last paid week's wages is taken off this week.
-    const last = await this.sheets.lastPaidBefore(site.companyId, site._id, week.from);
-    const carry = (id: Types.ObjectId) => Math.min(0, last?.lines.find((l) => String(l.workerId) === String(id))?.net ?? 0);
+    const last = await this.sheets.lastPaidBefore(site.companyId, site.id, week.from);
+    const carry = (id: string) => Math.min(0, last?.lines.find((l) => String(l.workerId) === String(id))?.net ?? 0);
     const from = istDayRange(week.from).start;
     const to = istDayRange(week.to).end;
     const lines = await Promise.all(
       workers.map(async (w) => {
         const t = await this.labour.tally(site.companyId, w, from, to);
         return wageLine(
-          { workerId: w._id, name: w.name, kind: w.kind, rate: w.dailyRate },
-          { days: t.days, advance: t.kharchi, paid: t.settled, carry: carry(w._id) },
+          { workerId: w.id, name: w.name, kind: w.kind, rate: w.dailyRate },
+          { days: t.days, advance: t.kharchi, paid: t.settled, carry: carry(w.id) },
         );
       }),
     );
@@ -84,9 +83,9 @@ export class WagesServiceImpl implements WagesService {
     const cur = await this.load(site, week);
     if (cur.status === 'PAID') return cur;
     const lines = cur.saved ? await this.compute(site, week) : cur.lines;
-    await this.sheets.approve(site.companyId, site._id, week.to, { weekFrom: week.from, lines, total: total(lines), approvedBy: user._id });
+    await this.sheets.approve(site.companyId, site.id, week.to, { weekFrom: week.from, lines, total: total(lines), approvedBy: user.id });
     const sheet = await this.load(site, week);
-    const sups = (await this.dir.companySupervisors(site.companyId)).filter((u) => u.siteIds.some((id) => String(id) === String(site._id)));
+    const sups = (await this.dir.companySupervisors(site.companyId)).filter((u) => u.siteIds.some((id) => String(id) === String(site.id)));
     if (total(sheet.lines) > 0) for (const s of sups) await this.send(s, sheet, (lang) => WAGES(lang).ownerApproved(inr(total(sheet.lines))));
     return { ...sheet, told: sups.map((s) => s.name) };
   }
@@ -100,18 +99,18 @@ export class WagesServiceImpl implements WagesService {
     if (cur.status === 'PAID') return { sheet: cur, groupId: null, amount: 0 };
     if (user.role !== 'OWNER' && cur.status !== 'APPROVED') throw new ForbiddenException(WAGES(lang).approveFirst);
     if (!cur.saved) {
-      await this.sheets.approveIfUnsaved(site.companyId, site._id, week.to, {
+      await this.sheets.approveIfUnsaved(site.companyId, site.id, week.to, {
         weekFrom: week.from,
         lines: cur.lines,
         total: total(cur.lines),
-        approvedBy: user._id,
+        approvedBy: user.id,
       });
       cur = await this.load(site, week);
     }
     const lines = payable(cur.lines);
     if (!lines.length) throw new BadRequestException(WAGES(lang).nobodyDue);
     // Claim it, so two taps (or owner and supervisor together) pay once.
-    const claimed = await this.sheets.claimForPayment(site.companyId, cur.saved!._id, user._id);
+    const claimed = await this.sheets.claimForPayment(site.companyId, cur.saved!.id, user.id);
     if (!claimed) return { sheet: await this.load(site, week), groupId: null, amount: 0 };
     // Booked inside its own week, so next week's sheet does not count it as paid again.
     const weekEnd = istDayRange(week.to).end.getTime() - 1;
@@ -119,18 +118,18 @@ export class WagesServiceImpl implements WagesService {
     try {
       groupId = await this.ledger.recordExpenses({
         companyId: site.companyId,
-        siteId: site._id as Types.ObjectId,
+        siteId: site.id as string,
         items: lines.map((l) => ({ category: 'LABOUR' as const, item: HAFTA_ITEM, amount: l.net, paidTo: l.name })),
         mode: 'CASH',
-        holderId: user.role === 'SUPERVISOR' ? user._id : null,
-        createdBy: user._id,
+        holderId: user.role === 'SUPERVISOR' ? user.id : null,
+        createdBy: user.id,
         occurredAt: new Date(Math.min(Date.now(), weekEnd)),
       });
     } catch (e) {
-      await this.sheets.releaseClaim(site.companyId, claimed._id);
+      await this.sheets.releaseClaim(site.companyId, claimed.id);
       throw e;
     }
-    await this.sheets.setGroup(site.companyId, claimed._id, groupId);
+    await this.sheets.setGroup(site.companyId, claimed.id, groupId);
     const amount = total(lines);
     if (user.role !== 'OWNER') {
       const owner = await this.dir.owner(site.companyId);
@@ -159,12 +158,12 @@ export class WagesServiceImpl implements WagesService {
         preview: 'text' in msg ? msg.text : noteIn(lang),
         ...(buttons ? { buttons } : {}),
       },
-      { job: 'wage-sheet', siteId: String(sheet.site._id) },
+      { job: 'wage-sheet', siteId: String(sheet.site.id) },
     );
   }
 
   /** Pay day: each site's sheet to the owner, for approval. */
-  async sendDue(companyId: Types.ObjectId, anyDay = false) {
+  async sendDue(companyId: string, anyDay = false) {
     const company = await this.companyRepo.byId(companyId);
     if (!company) return 0;
     const today = istDateKey();
@@ -193,7 +192,7 @@ export class WagesServiceImpl implements WagesService {
   view(sheet: Sheet, wageDay: number): Wire<WageSheetView> {
     const current = wageWeek(wageDay, istDateKey());
     return {
-      site: { id: String(sheet.site._id), name: sheet.site.name },
+      site: { id: String(sheet.site.id), name: sheet.site.name },
       week: { ...sheet.week, label: weekLabel(sheet.week) },
       prevWeek: previousWeek(sheet.week).to,
       nextWeek: sheet.week.to < current.to ? addDays(sheet.week.to, 7) : null,
@@ -219,7 +218,7 @@ export class WagesServiceImpl implements WagesService {
 
   /** A site the user can see, or 404. */
   site(sites: Site[], siteId: string) {
-    const s = sites.find((x) => String(x._id) === siteId);
+    const s = sites.find((x) => String(x.id) === siteId);
     if (!s) throw new NotFoundException('Site not found');
     return s;
   }
@@ -228,7 +227,7 @@ export class WagesServiceImpl implements WagesService {
 /** The sheet as a WhatsApp message, with buttons for what this person can do next. */
 export function sheetMessage(sheet: Sheet, role: User['role'] | 'NONE', text: string, lang: Lang = DEFAULT_LANG) {
   const t = WAGES(lang);
-  const id = `${sheet.site._id}:${sheet.week.to}`;
+  const id = `${sheet.site.id}:${sheet.week.to}`;
   const due = total(sheet.lines);
   const buttons: { id: string; title: string }[] = [];
   if (due > 0 && sheet.status !== 'PAID') {

@@ -263,8 +263,8 @@
             </tr>
           </thead>
           <tbody>
-            @for (c of s.top; track c._id) {
-              <tr class="click" (click)="open(c._id)">
+            @for (c of s.top; track c.id) {
+              <tr class="click" (click)="open(c.id)">
                 <td class="nowrap">{{ when(c.createdAt) }}</td>
                 <td>
                   {{ c.company ?? '–' }}<span class="sub">{{ c.who.phone ? '+' + c.who.phone : '' }}</span>
@@ -332,8 +332,8 @@
           </tr>
         </thead>
         <tbody>
-          @for (c of calls()?.items ?? []; track c._id) {
-            <tr class="click" (click)="open(c._id)">
+          @for (c of calls()?.items ?? []; track c.id) {
+            <tr class="click" (click)="open(c.id)">
               <td class="nowrap">{{ when(c.createdAt) }}</td>
               <td>
                 {{ c.company ?? '–' }}<span class="sub">{{ purpose(c.purpose) }}</span>

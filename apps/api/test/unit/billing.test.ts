@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { describe, test } from 'node:test';
-import { Types } from 'mongoose';
+import { newId } from '../../src/repositories';
 import {
   accessOf,
   addDays,
@@ -48,13 +48,13 @@ describe('coupon maths', () => {
 });
 
 describe('who may use a coupon', () => {
-  const companyId = new Types.ObjectId();
-  const c = { active: true, expiresAt: null, maxRedemptions: null, redeemed: 0, companyIds: [] as Types.ObjectId[] };
+  const companyId = newId();
+  const c = { active: true, expiresAt: null, maxRedemptions: null, redeemed: 0, companyIds: [] as string[] };
   test('open coupon', () => assert.equal(couponProblem(c, companyId, NOW), null));
   test('disabled', () => assert.match(couponProblem({ ...c, active: false }, companyId, NOW)!, /no longer active/));
   test('expired', () => assert.match(couponProblem({ ...c, expiresAt: days(-1) }, companyId, NOW)!, /expired/));
   test('used up', () => assert.match(couponProblem({ ...c, maxRedemptions: 5, redeemed: 5 }, companyId, NOW)!, /used up/));
-  test('for other companies only', () => assert.match(couponProblem({ ...c, companyIds: [new Types.ObjectId()] }, companyId, NOW)!, /not for your company/));
+  test('for other companies only', () => assert.match(couponProblem({ ...c, companyIds: [newId()] }, companyId, NOW)!, /not for your company/));
   test('for this company', () => assert.equal(couponProblem({ ...c, companyIds: [companyId] }, String(companyId), NOW), null));
   test('creating: bad values are refused', () => {
     const ok = { code: 'FREE100', kind: 'percent' as const, value: 100, duration: 'forever' as const, durationMonths: null };
@@ -123,7 +123,7 @@ describe('invoices', () => {
 });
 
 describe('trial, grace and read-only', () => {
-  const plan = { _id: new Types.ObjectId(), amount: 999, trialDays: 14, launchedAt: days(-30) };
+  const plan = { id: newId(), amount: 999, trialDays: 14, launchedAt: days(-30) };
   test('a company from before the launch is free', () => assert.equal(firstSubscription(days(-40), plan).status, 'free'));
   test('a new company gets 14 days of trial', () => {
     const s = firstSubscription(days(-1), plan);
@@ -222,7 +222,7 @@ describe('subscription command', () => {
 
 describe('webhook service', () => {
   const secret = 'whsec_unit';
-  const companyId = new Types.ObjectId();
+  const companyId = newId();
   function setup(sub: any) {
     const claimed = new Set<string>();
     const updates: any[] = [];
@@ -235,7 +235,7 @@ describe('webhook service', () => {
         update: async (_c: unknown, p: any) => updates.push(p),
         useDiscountMonth: async () => updates.push('month'),
       } as any,
-      { record: async (_c: unknown, p: any) => (payments.push(p), { _id: 'p1', ...p }) } as any,
+      { record: async (_c: unknown, p: any) => (payments.push(p), { id: 'p1', ...p }) } as any,
       { standard: async () => ({ gstPercent: 18, graceDays: 7 }) } as any,
       { subscribe: async () => null } as any,
       { notifyPaid: async () => undefined } as any,
@@ -283,7 +283,7 @@ describe('webhook service', () => {
     assert.equal(updates[0].status, undefined);
   });
   test('a coupon month is counted on each charge', async () => {
-    const { send, updates } = setup({ companyId, status: 'active', couponId: new Types.ObjectId(), discountMonthsLeft: 2 });
+    const { send, updates } = setup({ companyId, status: 'active', couponId: newId(), discountMonthsLeft: 2 });
     await send(charged, 'evt_coupon');
     assert.ok(updates.includes('month'));
   });

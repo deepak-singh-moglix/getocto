@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { ExpenseCategory, Interpretation } from '../common/types';
 import { inr, istDateKey, istDateLabel, istTime, looksLikeName, maskUtr, normName, OPTIONAL_PROMPT_MINUTES } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
@@ -9,7 +8,7 @@ import { MessagingService } from '../core/messaging.service';
 import { MaterialReceipt, Payee, Site, UpiPayment, User } from '../schemas';
 import { itemsText } from '../common/util';
 import { GuardService } from './guard.service';
-import { oid, siteList, Turn } from './turn';
+import { siteList, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { MaterialReceiptRepository, PayeeRepository, UpiPaymentRepository, SiteRepository } from '../repositories';
 import { DEFAULT_LANG, Lang, langOf } from '../common/i18n';
@@ -100,7 +99,7 @@ export class UpiFlow implements FlowHandler {
 
   async capture(turn: Turn, interp: Interpretation, mediaIdOverride?: string) {
     const upi = interp.upi;
-    const mediaId = mediaIdOverride ? oid(mediaIdOverride) : (turn.media?._id ?? null);
+    const mediaId = mediaIdOverride ? mediaIdOverride : (turn.media?.id ?? null);
     const t = UPI(turn);
     if (!upi?.amount || (turn.media && (interp.ocrConfidence ?? 1) < 0.75)) {
       if (mediaId) {
@@ -111,7 +110,7 @@ export class UpiFlow implements FlowHandler {
       return;
     }
     if (mediaId) await this.media.setMeta(mediaId, { kind: 'UPI_SCREENSHOT' });
-    const companyId = turn.company._id;
+    const companyId = turn.company.id;
     const paidAt = upi.paidAt && !isNaN(Date.parse(upi.paidAt)) ? new Date(upi.paidAt) : new Date();
 
     // UTR dedupe — the same payment forwarded twice (or recycled) is never counted twice.
@@ -120,7 +119,7 @@ export class UpiFlow implements FlowHandler {
     const payee = await this.findPayee(companyId, upi.upiId, upi.payeeName);
     const base = {
       companyId,
-      submittedBy: turn.user._id,
+      submittedBy: turn.user.id,
       amount: upi.amount,
       payeeName: upi.payeeName ?? payee?.name ?? null,
       upiId: upi.upiId?.toLowerCase() ?? null,
@@ -128,7 +127,7 @@ export class UpiFlow implements FlowHandler {
       app: upi.app ?? null,
       paidAt,
       mediaId,
-      payeeId: payee?._id ?? null,
+      payeeId: payee?.id ?? null,
     };
     const who = `${base.payeeName ?? t.unknownPayee}${payee?.label ? ` (${payee.label})` : ''}`;
 
@@ -141,11 +140,10 @@ export class UpiFlow implements FlowHandler {
     const fresh = await this.freshMaterial(turn);
     if (payee?.siteId && payee.category) {
       const p = await this.payments.create({ ...base, status: 'AUTO_TAGGED', siteId: payee.siteId, category: payee.category });
-      const groupId = await this.postToLedger(p.toObject(), payee, turn.user._id, turn.logId);
+      const groupId = await this.postToLedger(p, payee, turn.user.id, turn.logId);
       await this.dir.setLastAction(turn.user.phone, 'LEDGER', groupId);
       const site = await this.siteRepo.inCompany(payee.companyId, payee.siteId);
-      const linked =
-        fresh && payee.category === 'MATERIAL' && String(fresh.siteId) === String(payee.siteId) ? await this.attachToReceipt(fresh, p.toObject()) : null;
+      const linked = fresh && payee.category === 'MATERIAL' && String(fresh.siteId) === String(payee.siteId) ? await this.attachToReceipt(fresh, p) : null;
       await turn.reply({
         kind: 'buttons',
         text:
@@ -157,43 +155,43 @@ export class UpiFlow implements FlowHandler {
     }
 
     // Unknown payee: park quietly, ask the owner once at 7 PM.
-    const siteHint = turn.user.role === 'SUPERVISOR' && turn.state.activeSiteId ? turn.state.activeSiteId : turn.sites.length === 1 ? turn.sites[0]._id : null;
+    const siteHint = turn.user.role === 'SUPERVISOR' && turn.state.activeSiteId ? turn.state.activeSiteId : turn.sites.length === 1 ? turn.sites[0].id : null;
     const p = await this.payments.create({ ...base, status: 'PENDING_TAG', siteId: fresh?.siteId ?? siteHint });
-    await this.dir.setLastAction(turn.user.phone, 'UPI', String(p._id));
+    await this.dir.setLastAction(turn.user.phone, 'UPI', String(p.id));
     const saved = t.saved(inr(upi.amount), who, upi.utr ? t.utr(maskUtr(upi.utr)) : '');
     if (fresh) {
-      const site = turn.sites.find((s) => String(s._id) === String(fresh.siteId));
+      const site = turn.sites.find((s) => String(s.id) === String(fresh.siteId));
       await turn.reply({
         kind: 'buttons',
         text: saved + t.forMaterial(inr(upi.amount), itemsText(fresh), site ? ` (${site.name})` : ''),
         buttons: [
-          { id: `upi_mat:${p._id}:${fresh._id}`, title: t.yesThisOne },
-          { id: `upi_mat_no:${p._id}`, title: t.no },
+          { id: `upi_mat:${p.id}:${fresh.id}`, title: t.yesThisOne },
+          { id: `upi_mat_no:${p.id}`, title: t.no },
         ],
       });
       return;
     }
     const msg = saved + t.newPayee;
-    if (turn.user.role === 'OWNER') await turn.reply({ kind: 'buttons', text: msg, buttons: [{ id: `upi_ask:${p._id}`, title: t.tagNow }] });
+    if (turn.user.role === 'OWNER') await turn.reply({ kind: 'buttons', text: msg, buttons: [{ id: `upi_ask:${p.id}`, title: t.tagNow }] });
     else await turn.reply(msg);
   }
 
   /** A UTR already on record: saves this copy as DUPLICATE, says so, and tells the owner if someone else sent it. */
-  private async rejectDuplicate(turn: Turn, upi: Upi, paidAt: Date, mediaId: Types.ObjectId | null) {
+  private async rejectDuplicate(turn: Turn, upi: Upi, paidAt: Date, mediaId: string | null) {
     if (!upi.utr) return false;
-    const companyId = turn.company._id;
+    const companyId = turn.company.id;
     const dup = await this.payments.byUtr(companyId, upi.utr);
     if (!dup) return false;
     const { amount, payeeName, upiId, utr, app } = upi;
-    await this.payments.create({ companyId, submittedBy: turn.user._id, amount, payeeName, upiId, utr, app, paidAt, mediaId, status: 'DUPLICATE' });
+    await this.payments.create({ companyId, submittedBy: turn.user.id, amount, payeeName, upiId, utr, app, paidAt, mediaId, status: 'DUPLICATE' });
     const day = istDateLabel(istDateKey(dup.createdAt));
     await turn.reply(UPI(turn).duplicate(maskUtr(utr), day));
-    if (String(dup.submittedBy) !== String(turn.user._id) || turn.user.role !== 'OWNER') {
+    if (String(dup.submittedBy) !== String(turn.user.id) || turn.user.role !== 'OWNER') {
       const ownerLang = turn.user.role === 'OWNER' ? own(turn) : langOf(await this.dir.owner(companyId), turn.company);
       await this.guard.alertOwner(companyId, 'DUPLICATE_UTR', UPI(ownerLang).duplicateAlert(turn.user.name, inr(amount), maskUtr(utr), day), {
         utr,
         mediaIds: [dup.mediaId, mediaId].filter(Boolean),
-        paymentId: String(dup._id),
+        paymentId: String(dup.id),
       });
     }
     return true;
@@ -202,8 +200,8 @@ export class UpiFlow implements FlowHandler {
   /** The sender's latest delivery, logged in the last few minutes and still without an amount. */
   private async freshMaterial(turn: Turn) {
     const since = new Date(Date.now() - MATERIAL_LINK_MINUTES * 60_000);
-    const r = await this.receipts.latestUnpricedBy(turn.company._id, turn.user._id, since);
-    return r && turn.sites.some((s) => String(s._id) === String(r.siteId)) ? r : null;
+    const r = await this.receipts.latestUnpricedBy(turn.company.id, turn.user.id, since);
+    return r && turn.sites.some((s) => String(s.id) === String(r.siteId)) ? r : null;
   }
 
   /** Puts the payment's amount on the delivery and names the dealer if it had none. Returns the items text. */
@@ -211,25 +209,25 @@ export class UpiFlow implements FlowHandler {
     const set: any = { amount: p.amount };
     if (!r.dealerId && p.payeeName) {
       const { dealer } = await this.dir.upsertDealer(r.companyId, p.payeeName);
-      Object.assign(set, { dealerId: dealer._id, dealerName: dealer.name });
+      Object.assign(set, { dealerId: dealer.id, dealerName: dealer.name });
     }
-    await this.receipts.fillAmount(r.companyId, r._id, set);
+    await this.receipts.fillAmount(r.companyId, r.id, set);
     return itemsText(r);
   }
 
   /** "Haan, isi ka": the payment is for the material just logged → Material at that site. */
   async linkToMaterial(turn: Turn, paymentId: string, receiptId: string) {
-    const p = await this.payments.inCompany(turn.company._id, paymentId);
+    const p = await this.payments.inCompany(turn.company.id, paymentId);
     const t = UPI(turn);
     if (!p || p.status !== 'PENDING_TAG') return turn.reply(t.alreadyTagged);
-    const r = await this.receipts.inCompany(turn.company._id, receiptId);
-    const site = r ? turn.sites.find((s) => String(s._id) === String(r.siteId)) : undefined;
+    const r = await this.receipts.inCompany(turn.company.id, receiptId);
+    const site = r ? turn.sites.find((s) => String(s.id) === String(r.siteId)) : undefined;
     if (!r || !site) return turn.reply(t.deliveryGone);
     // Only the owner's choice teaches OCTO to auto-tag this payee from now on.
-    const payee = turn.user.role === 'OWNER' ? await this.upsertPayee(p, { siteId: site._id, category: 'MATERIAL', ignore: false }) : null;
-    const tagged = { ...p, siteId: site._id, category: 'MATERIAL' as ExpenseCategory, payeeId: payee?._id ?? p.payeeId ?? null };
-    await this.payments.update(p.companyId, p._id, { status: 'TAGGED', siteId: site._id, category: 'MATERIAL', ...(payee ? { payeeId: payee._id } : {}) });
-    const groupId = await this.postToLedger(tagged as UpiPayment, payee, turn.user._id, turn.logId);
+    const payee = turn.user.role === 'OWNER' ? await this.upsertPayee(p, { siteId: site.id, category: 'MATERIAL', ignore: false }) : null;
+    const tagged = { ...p, siteId: site.id, category: 'MATERIAL' as ExpenseCategory, payeeId: payee?.id ?? p.payeeId ?? null };
+    await this.payments.update(p.companyId, p.id, { status: 'TAGGED', siteId: site.id, category: 'MATERIAL', ...(payee ? { payeeId: payee.id } : {}) });
+    const groupId = await this.postToLedger(tagged as UpiPayment, payee, turn.user.id, turn.logId);
     await this.dir.setLastAction(turn.user.phone, 'LEDGER', groupId);
     const items = await this.attachToReceipt(r, p);
     await turn.reply({
@@ -240,15 +238,15 @@ export class UpiFlow implements FlowHandler {
   }
 
   async notForMaterial(turn: Turn, paymentId: string) {
-    const p = await this.payments.inCompany(turn.company._id, paymentId);
+    const p = await this.payments.inCompany(turn.company.id, paymentId);
     const t = UPI(turn);
     if (!p || p.status !== 'PENDING_TAG') return turn.reply(t.okay);
     const msg = t.keptApart(inr(p.amount), p.payeeName ?? t.payeeLower);
-    if (turn.user.role === 'OWNER') return turn.reply({ kind: 'buttons', text: msg, buttons: [{ id: `upi_ask:${p._id}`, title: t.tagNow }] });
+    if (turn.user.role === 'OWNER') return turn.reply({ kind: 'buttons', text: msg, buttons: [{ id: `upi_ask:${p.id}`, title: t.tagNow }] });
     return turn.reply(msg);
   }
 
-  private async findPayee(companyId: Types.ObjectId, upiId?: string | null, name?: string | null) {
+  private async findPayee(companyId: string, upiId?: string | null, name?: string | null) {
     if (upiId) {
       const byId = await this.payees.byUpiId(companyId, upiId);
       if (byId) return byId;
@@ -258,7 +256,7 @@ export class UpiFlow implements FlowHandler {
     return null;
   }
 
-  private async postToLedger(p: UpiPayment, payee: Payee | null, createdBy: Types.ObjectId, sourceMessageId?: Types.ObjectId | null) {
+  private async postToLedger(p: UpiPayment, payee: Payee | null, createdBy: string, sourceMessageId?: string | null) {
     const groupId = await this.ledger.recordExpenses({
       companyId: p.companyId,
       siteId: p.siteId!,
@@ -268,18 +266,18 @@ export class UpiFlow implements FlowHandler {
       paidTo: p.payeeName ?? null,
       sourceMessageId: sourceMessageId ?? null,
       mediaIds: p.mediaId ? [p.mediaId] : [],
-      upiPaymentId: p._id,
+      upiPaymentId: p.id,
       occurredAt: p.paidAt,
     });
-    await this.payments.update(p.companyId, p._id, { ledgerGroupId: groupId });
+    await this.payments.update(p.companyId, p.id, { ledgerGroupId: groupId });
     return groupId;
   }
 
-  pendingCount(companyId: Types.ObjectId) {
+  pendingCount(companyId: string) {
     return this.payments.pendingCount(companyId);
   }
 
-  pending(companyId: Types.ObjectId) {
+  pending(companyId: string) {
     return this.payments.pending(companyId);
   }
 
@@ -292,7 +290,7 @@ export class UpiFlow implements FlowHandler {
       kind: 'list' as const,
       text: t.question(day, istTime(p.paidAt), inr(p.amount), p.payeeName ?? t.unknown, ids) + (remaining > 1 ? t.pendingCount(remaining) : ''),
       buttonLabel: t.pickHead,
-      sections: [{ title: 'Head', rows: TAG_OPTIONS.map((o) => ({ id: `upi_cat:${p._id}:${o.cat}`, title: o.title })) }],
+      sections: [{ title: 'Head', rows: TAG_OPTIONS.map((o) => ({ id: `upi_cat:${p.id}:${o.cat}`, title: o.title })) }],
     };
   }
 
@@ -304,7 +302,7 @@ export class UpiFlow implements FlowHandler {
       return 0;
     }
     const first = list[0];
-    await this.payments.update(first.companyId, first._id, { promptedAt: new Date() });
+    await this.payments.update(first.companyId, first.id, { promptedAt: new Date() });
     const q = await this.question(first, list.length, lang);
     if (opts.proactive) {
       const total = list.reduce((a, b) => a + b.amount, 0);
@@ -323,62 +321,62 @@ export class UpiFlow implements FlowHandler {
   }
 
   async askOne(turn: Turn, paymentId: string) {
-    const p = await this.payments.inCompany(turn.company._id, paymentId);
+    const p = await this.payments.inCompany(turn.company.id, paymentId);
     if (!p || p.status !== 'PENDING_TAG') return turn.reply(UPI(turn).alreadyTagged);
-    await turn.reply(await this.question(p, await this.pendingCount(turn.company._id), turn.lang));
+    await turn.reply(await this.question(p, await this.pendingCount(turn.company.id), turn.lang));
   }
 
   /** Owner picked a head. */
   async onCategory(turn: Turn, paymentId: string, cat: ExpenseCategory) {
     const t = UPI(turn);
     if (turn.user.role !== 'OWNER') return turn.reply(t.tagOwnerOnly);
-    const p = await this.payments.inCompany(turn.company._id, paymentId);
+    const p = await this.payments.inCompany(turn.company.id, paymentId);
     if (!p || p.status !== 'PENDING_TAG') {
       await turn.reply(t.alreadyTagged);
       return this.promptNext(turn.user, { proactive: false }, own(turn));
     }
     if (cat === 'PERSONAL') {
       const payee = await this.upsertPayee(p, { ignore: true, category: 'PERSONAL', siteId: null });
-      await this.payments.update(p.companyId, p._id, { status: 'IGNORED', category: 'PERSONAL', payeeId: payee._id });
-      await this.payments.updatePendingToSamePayee(p, { status: 'IGNORED', category: 'PERSONAL', payeeId: payee._id });
+      await this.payments.update(p.companyId, p.id, { status: 'IGNORED', category: 'PERSONAL', payeeId: payee.id });
+      await this.payments.updatePendingToSamePayee(p, { status: 'IGNORED', category: 'PERSONAL', payeeId: payee.id });
       await turn.reply(t.markedPersonal(p.payeeName ?? t.payee));
       return this.promptNext(turn.user, {}, own(turn));
     }
     const sites = turn.sites;
-    if (sites.length === 1) return this.onSite(turn, paymentId, cat, String(sites[0]._id));
-    const hinted = p.siteId ? sites.find((s) => String(s._id) === String(p.siteId)) : undefined;
+    if (sites.length === 1) return this.onSite(turn, paymentId, cat, String(sites[0].id));
+    const hinted = p.siteId ? sites.find((s) => String(s.id) === String(p.siteId)) : undefined;
     const ordered: Site[] = hinted ? [hinted, ...sites.filter((s) => s !== hinted)] : sites;
     await turn.reply(siteList(t.whichSite(p.payeeName ?? t.payee, cat), ordered, `upi_site:${paymentId}:${cat}`, turn.lang));
   }
 
   /** Owner picked the site: post to ledger, remember the payee, auto-tag its other pending payments. */
   async onSite(turn: Turn, paymentId: string, cat: ExpenseCategory, siteId: string) {
-    const p = await this.payments.inCompany(turn.company._id, paymentId);
+    const p = await this.payments.inCompany(turn.company.id, paymentId);
     const t = UPI(turn);
     if (!p || p.status !== 'PENDING_TAG') return turn.reply(t.alreadyTagged);
-    const site = turn.sites.find((s) => String(s._id) === siteId);
+    const site = turn.sites.find((s) => String(s.id) === siteId);
     if (!site) return turn.reply(t.siteNotFound);
-    const payee = await this.upsertPayee(p, { siteId: site._id, category: cat, ignore: false });
-    const tagged = { ...p, siteId: site._id, category: cat, payeeId: payee._id };
-    await this.payments.update(p.companyId, p._id, { status: 'TAGGED', siteId: site._id, category: cat, payeeId: payee._id });
-    await this.postToLedger(tagged as UpiPayment, payee, turn.user._id, turn.logId);
+    const payee = await this.upsertPayee(p, { siteId: site.id, category: cat, ignore: false });
+    const tagged = { ...p, siteId: site.id, category: cat, payeeId: payee.id };
+    await this.payments.update(p.companyId, p.id, { status: 'TAGGED', siteId: site.id, category: cat, payeeId: payee.id });
+    await this.postToLedger(tagged as UpiPayment, payee, turn.user.id, turn.logId);
 
     // Same payee, still pending → tag them too.
     const others = await this.payments.pendingToSamePayee(p);
     for (const o of others) {
-      const tg = { ...o, siteId: site._id, category: cat, payeeId: payee._id };
-      await this.payments.update(o.companyId, o._id, { status: 'AUTO_TAGGED', siteId: site._id, category: cat, payeeId: payee._id });
-      await this.postToLedger(tg as UpiPayment, payee, turn.user._id);
+      const tg = { ...o, siteId: site.id, category: cat, payeeId: payee.id };
+      await this.payments.update(o.companyId, o.id, { status: 'AUTO_TAGGED', siteId: site.id, category: cat, payeeId: payee.id });
+      await this.postToLedger(tg as UpiPayment, payee, turn.user.id);
     }
 
-    await this.dir.setAwaiting(turn.user.phone, 'PAYEE_LABEL', { payeeId: String(payee._id) }, OPTIONAL_PROMPT_MINUTES);
+    await this.dir.setAwaiting(turn.user.phone, 'PAYEE_LABEL', { payeeId: String(payee.id) }, OPTIONAL_PROMPT_MINUTES);
     await turn.reply({
       kind: 'buttons',
       text:
         t.tagged(inr(p.amount), p.payeeName ?? t.payee, site.name, cat) +
         (others.length ? t.othersTagged(others.length) : '') +
         t.askLabel(p.payeeName ?? t.thisPayee),
-      buttons: [{ id: `payee_skip:${payee._id}`, title: t.skip }],
+      buttons: [{ id: `payee_skip:${payee.id}`, title: t.skip }],
     });
   }
 
@@ -386,7 +384,7 @@ export class UpiFlow implements FlowHandler {
     await this.dir.setAwaiting(turn.user.phone, null);
     if (label) {
       const clean = label.trim().slice(0, 40);
-      await this.payees.setLabel(turn.company._id, payeeId, clean);
+      await this.payees.setLabel(turn.company.id, payeeId, clean);
       await turn.reply(UPI(turn).labelSaved(clean));
     }
     await this.promptNext(turn.user, {}, own(turn));

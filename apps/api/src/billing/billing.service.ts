@@ -1,10 +1,9 @@
 import type { BillingAccess, BillingView, PlanInput } from '@octo/shared';
-import { Types } from 'mongoose';
 import { Wire } from '../common/wire';
 import { Plan, Subscription } from '../schemas';
 import { Reminder } from './billing.rules';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 /** Chat intents a company may still use when its access is read-only: questions, reports, settings. */
 export const READ_ONLY_INTENTS = [

@@ -105,7 +105,7 @@ type KindFilter = 'all' | 'IMPREST' | 'CASH' | 'UPI';
                 </tr>
               </thead>
               <tbody>
-                @for (e of filtered(); track e._id) {
+                @for (e of filtered(); track e.id) {
                   <tr [class.struck]="e.status === 'REVERSED'">
                     <td class="muted nowrap">{{ dt(e.createdAt) }}</td>
                     <td>

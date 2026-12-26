@@ -47,7 +47,7 @@
 
   <div class="scroll" #scroller>
     <div class="day">Monitoring {{ p.name }} ↔ OCTO. Same bot logic WhatsApp will use.</div>
-    @for (m of store.activeMessages(); track m._id) {
+    @for (m of store.activeMessages(); track m.id) {
       <octo-bubble
         [msg]="m"
         [brain]="store.showBrain()"

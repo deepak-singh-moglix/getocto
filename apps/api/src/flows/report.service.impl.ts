@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { DEFAULT_LANG, Lang } from '../common/i18n';
 import { PDF_AMBER, PDF_MUTED, PDF_RED, PdfReport, pdfText } from '../common/pdf';
 import { CATEGORY_LABEL, ExpenseCategory } from '../common/types';
@@ -40,13 +39,13 @@ export class ReportServiceImpl implements ReportService {
     private readonly media: MediaService,
   ) {}
 
-  async build(companyId: Types.ObjectId, dateKey = istDateKey()): Promise<DailySummary> {
+  async build(companyId: string, dateKey = istDateKey()): Promise<DailySummary> {
     const { start, end } = istDayRange(dateKey);
     const company = await this.companyRepo.byId(companyId);
     const owner = await this.dir.owner(companyId);
     const sites = await this.siteRepo.activeOf(companyId);
     const users = await this.userRepo.ofCompany(companyId);
-    const uname = (id: any) => users.find((u) => String(u._id) === String(id))?.name ?? '—';
+    const uname = (id: any) => users.find((u) => String(u.id) === String(id))?.name ?? '—';
 
     const entries: LedgerEntry[] = await this.entries.search(companyId, { from: start, to: end });
     const wallets = await this.ledger.wallets(companyId);
@@ -56,7 +55,7 @@ export class ReportServiceImpl implements ReportService {
     const alerts = await this.alerts.between(companyId, start, end);
 
     const siteSummaries: SiteSummary[] = sites.map((s) => {
-      const sid = String(s._id);
+      const sid = String(s.id);
       const ex = entries.filter((e) => String(e.siteId) === sid && e.kind === 'EXPENSE' && e.category !== 'PERSONAL');
       const cats = new Map<string, number>();
       ex.forEach((e) => cats.set(e.category ?? 'OTHER', (cats.get(e.category ?? 'OTHER') ?? 0) + e.amount));
@@ -132,7 +131,7 @@ export class ReportServiceImpl implements ReportService {
   }
 
   /** Renders the 1-page branded PDF and stores it as media. */
-  async pdf(s: DailySummary, ownerPhone: string, companyId: Types.ObjectId, lang: Lang = DEFAULT_LANG) {
+  async pdf(s: DailySummary, ownerPhone: string, companyId: string, lang: Lang = DEFAULT_LANG) {
     const buf = await renderPdf(s, REPORT(lang).title);
     return this.media.save({
       buffer: buf,

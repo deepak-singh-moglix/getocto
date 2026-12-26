@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { escapeRe } from '../common/util';
 import { ANY_COMPANY } from '../core/tenancy';
 import { Site } from '../schemas';
 import { BaseRepository } from './base.repository';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 /** Construction sites of a company. Every lookup names the company. */
 @Injectable()
@@ -17,30 +17,32 @@ export class SiteRepository extends BaseRepository<Site> {
 
   /** One site of this company, or null. */
   inCompany(companyId: Ref, id: Ref) {
-    return this.model.findOne({ _id: id, companyId }).lean();
+    return this.one(this.model.findOne({ _id: id, companyId }).lean());
   }
 
   /** Every site of the company, oldest first (closed ones too). */
   ofCompany(companyId: Ref) {
-    return this.model.find({ companyId }).sort({ createdAt: 1 }).lean();
+    return this.many(this.model.find({ companyId }).sort({ createdAt: 1 }).lean());
   }
 
   /** Open sites of the company, oldest first. */
   activeOf(companyId: Ref) {
-    return this.model.find({ companyId, active: true }).sort({ createdAt: 1 }).lean();
+    return this.many(this.model.find({ companyId, active: true }).sort({ createdAt: 1 }).lean());
   }
 
   /** These sites of the company (any order); `activeOnly` drops closed ones. */
-  byIds(companyId: Ref | { $in: Ref[] }, ids: Ref[], activeOnly = false) {
-    return this.model
-      .find({ companyId, _id: { $in: ids }, ...(activeOnly ? { active: true } : {}) })
-      .sort({ createdAt: 1 })
-      .lean();
+  byIds(companyId: Ref | Ref[], ids: Ref[], activeOnly = false) {
+    return this.many(
+      this.model
+        .find({ companyId: Array.isArray(companyId) ? { $in: companyId } : companyId, _id: { $in: ids }, ...(activeOnly ? { active: true } : {}) })
+        .sort({ createdAt: 1 })
+        .lean(),
+    );
   }
 
   /** A site by its exact name, ignoring case. */
   byName(companyId: Ref, name: string) {
-    return this.model.findOne({ companyId, name: new RegExp(`^${escapeRe(name)}$`, 'i') }).lean();
+    return this.one(this.model.findOne({ companyId, name: new RegExp(`^${escapeRe(name)}$`, 'i') }).lean());
   }
 
   setBudget(companyId: Ref, id: Ref, budget: Site['budget']) {
@@ -64,7 +66,7 @@ export class SiteRepository extends BaseRepository<Site> {
   /* Platform admin (every company). */
 
   all() {
-    return this.model.find().setOptions(ANY_COMPANY).lean();
+    return this.many(this.model.find().setOptions(ANY_COMPANY).lean());
   }
 
   countActiveAll() {
@@ -73,6 +75,6 @@ export class SiteRepository extends BaseRepository<Site> {
 
   /** A site's name, whatever company it belongs to (AI usage screen). */
   nameAnyCompany(id: Ref) {
-    return this.model.findById(id, { name: 1 }).setOptions(ANY_COMPANY).lean();
+    return this.one(this.model.findById(id, { name: 1 }).setOptions(ANY_COMPANY).lean());
   }
 }

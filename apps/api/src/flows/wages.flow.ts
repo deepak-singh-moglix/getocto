@@ -54,7 +54,7 @@ export class WagesFlow implements FlowHandler {
       : [];
     const isSite = !!asked && turn.sites.some((s) => normName(s.name) === normName(asked));
     if (words.length && !isSite) {
-      const workers = await this.workers.activeOf(turn.company._id);
+      const workers = await this.workers.activeOf(turn.company.id);
       if (fuzzyPick(words.join(' '), workers, (w) => [w.name])) return this.labour.hafta(turn, interp);
     }
     const res = await this.sites.resolve(turn, isSite ? { ...interp, siteName: asked } : interp, forcedSiteId);
@@ -72,7 +72,7 @@ export class WagesFlow implements FlowHandler {
 
   private async act(turn: Turn, siteId: string, weekTo: string, what: 'approve' | 'pay' | 'ask') {
     const t = WAGES(turn);
-    const site = turn.sites.find((s) => String(s._id) === siteId);
+    const site = turn.sites.find((s) => String(s.id) === siteId);
     if (!site || !/^\d{4}-\d{2}-\d{2}$/.test(weekTo ?? '')) return turn.reply(t.sheetGone);
     const week = this.wages.week(turn.company, weekTo);
     try {
@@ -87,7 +87,7 @@ export class WagesFlow implements FlowHandler {
         if (sheet.status !== 'OPEN') {
           return turn.reply(sheetMessage(sheet, turn.user.role, sheetText(site.name, week, sheet.lines, sheet.status, { lang: turn.lang }), turn.lang));
         }
-        const owner = await this.dir.owner(turn.company._id);
+        const owner = await this.dir.owner(turn.company.id);
         if (!owner) return turn.reply(t.noOwner);
         await this.wages.send(owner, sheet, (lang) => WAGES(lang).sentForApproval(turn.user.name, inr(total(sheet.lines))));
         return turn.reply(t.sentToOwner);

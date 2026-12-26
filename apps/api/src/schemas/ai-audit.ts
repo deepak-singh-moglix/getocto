@@ -38,7 +38,7 @@ export interface LlmCost {
 
 /** One call to a language model (collection `llm_calls`): for auditing spend. */
 export interface LlmCall {
-  _id: Id;
+  id: string;
   provider: string;
   model: string;
   engine: string;
@@ -103,7 +103,7 @@ LlmCallSchema.index({ 'cost.total': -1 });
 
 /** Each distinct system prompt, stored once (collection `llm_prompts`); calls point at it by version. */
 export interface LlmPrompt {
-  _id: Id;
+  id: string;
   version: string;
   text: string;
   chars: number;

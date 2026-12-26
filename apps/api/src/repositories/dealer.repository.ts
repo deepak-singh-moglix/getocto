@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { ANY_COMPANY } from '../core/tenancy';
 import { Dealer } from '../schemas';
 import { BaseRepository } from './base.repository';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 /** Material dealers of a company. The same phone can be a dealer for several companies. */
 @Injectable()
@@ -15,31 +15,31 @@ export class DealerRepository extends BaseRepository<Dealer> {
   }
 
   inCompany(companyId: Ref, id: Ref) {
-    return this.model.findOne({ _id: id, companyId }).lean();
+    return this.one(this.model.findOne({ _id: id, companyId }).lean());
   }
 
   ofCompany(companyId: Ref) {
-    return this.model.find({ companyId }).lean();
+    return this.many(this.model.find({ companyId }).lean());
   }
 
   /** Dealers of the company with these phones. */
-  byPhones(companyId: Ref | { $in: Ref[] }, phones: string[]) {
-    return this.model.find({ companyId, phone: { $in: phones } }).lean();
+  byPhones(companyId: Ref | Ref[], phones: string[]) {
+    return this.many(this.model.find({ companyId: Array.isArray(companyId) ? { $in: companyId } : companyId, phone: { $in: phones } }).lean());
   }
 
   /** Every company's dealer entry for this phone (a dealer's own chat). */
   byPhoneAnyCompany(phone: string) {
-    return this.model.find({ phone }).setOptions(ANY_COMPANY).lean();
+    return this.many(this.model.find({ phone }).setOptions(ANY_COMPANY).lean());
   }
 
   /** A dealer from a signed link: the link names the dealer, the dealer names the company. */
   byIdAnyCompany(id: Ref) {
-    return this.model.findById(id).setOptions(ANY_COMPANY).lean();
+    return this.one(this.model.findById(id).setOptions(ANY_COMPANY).lean());
   }
 
   /** This dealer of the company, only if it has this phone. */
   withPhone(companyId: Ref, id: Ref, phone: string) {
-    return this.model.findOne({ _id: id, companyId, phone }).lean();
+    return this.one(this.model.findOne({ _id: id, companyId, phone }).lean());
   }
 
   setPhone(companyId: Ref, id: Ref, phone: string) {
@@ -50,14 +50,16 @@ export class DealerRepository extends BaseRepository<Dealer> {
 
   /** Every dealer with a phone (the simulator can be them). */
   allWithPhone() {
-    return this.model
-      .find({ phone: { $ne: null } })
-      .setOptions(ANY_COMPANY)
-      .lean();
+    return this.many(
+      this.model
+        .find({ phone: { $ne: null } })
+        .setOptions(ANY_COMPANY)
+        .lean(),
+    );
   }
 
   allCompanyIds() {
-    return this.model.find({}, { companyId: 1 }).setOptions(ANY_COMPANY).lean();
+    return this.many<Pick<Dealer, 'id' | 'companyId'>>(this.model.find({}, { companyId: 1 }).setOptions(ANY_COMPANY).lean());
   }
 
   countAll() {

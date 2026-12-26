@@ -42,7 +42,7 @@ export class LanguageFlow implements FlowHandler {
   /** Saves the person's choice and answers in the new language, with the menu. */
   async set(turn: Turn, lang: Lang) {
     // In a group the choice is still the sender's own: their 1:1 replies follow it.
-    await this.dir.setUserLanguage(turn.company._id, turn.user._id, lang);
+    await this.dir.setUserLanguage(turn.company.id, turn.user.id, lang);
     const t = LANGUAGE(lang);
     if (turn.group) return turn.reply(t.setInGroup(turn.user.name));
     return turn.reply(menuMessage(turn.user.role, t.done, lang));

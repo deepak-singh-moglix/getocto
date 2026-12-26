@@ -1,6 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { createHash } from 'crypto';
-import { Types } from 'mongoose';
 import { Response } from 'express';
 import { resolve } from 'path';
 import sharp from 'sharp';
@@ -10,6 +9,7 @@ import { MediaMissingError, MediaStorage, storageFromConfig } from './media-stor
 import { config } from '../config';
 import { MediaRepository } from '../repositories';
 import { MediaService } from './media.service';
+import { newId } from '../repositories';
 
 const EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -39,17 +39,17 @@ export class MediaServiceImpl implements MediaService {
     this.log.log(`Media storage: ${this.store.where}`);
   }
 
-  async save(input: { buffer: Buffer; mimeType: string; filename?: string; phone: string; companyId?: Types.ObjectId | null; kind?: string }) {
+  async save(input: { buffer: Buffer; mimeType: string; filename?: string; phone: string; companyId?: string | null; kind?: string }) {
     const mime = input.mimeType.split(';')[0].trim().toLowerCase();
-    const id = new Types.ObjectId();
+    const id = newId();
     const ext = EXT[mime] || (input.filename?.split('.').pop() ?? 'bin');
-    const key = `${id.toHexString()}.${ext}`;
+    const key = `${id}.${ext}`;
     await this.store.put(key, input.buffer, mime);
     this.remember(key, input.buffer);
     const sha256 = createHash('sha256').update(input.buffer).digest('hex');
     const dhash = mime.startsWith('image/') ? await this.dHash(input.buffer) : null;
-    const doc = await this.media.create({
-      _id: id,
+    return this.media.create({
+      id,
       companyId: input.companyId ?? null,
       phone: input.phone,
       mimeType: mime,
@@ -61,14 +61,13 @@ export class MediaServiceImpl implements MediaService {
       dhash,
       kind: input.kind ?? null,
     });
-    return doc.toObject();
   }
 
   /**
    * By id across companies: media from an unknown number has no company yet. Callers that
    * show a file check access themselves (web.controller GET media/:id).
    */
-  async get(id: string | Types.ObjectId) {
+  async get(id: string) {
     return this.media.byId(id);
   }
 
@@ -103,7 +102,7 @@ export class MediaServiceImpl implements MediaService {
     while (this.recent.size > 20) this.recent.delete(this.recent.keys().next().value!);
   }
 
-  async setMeta(id: Types.ObjectId, patch: Partial<Pick<Media, 'kind' | 'companyId'>>) {
+  async setMeta(id: string, patch: Partial<Pick<Media, 'kind' | 'companyId'>>) {
     await this.media.update(id, patch);
   }
 

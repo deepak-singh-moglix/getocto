@@ -1,11 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import type { InvoiceShareInput, InvoiceShareRow } from '@octo/shared';
 import { normalizePhone } from '../common/util';
-import { Types } from 'mongoose';
 import { Wire } from '../common/wire';
 import { PdfShareKind } from '../schemas';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 export interface PdfFile {
   filename: string;
@@ -34,7 +33,7 @@ export abstract class SharingService {
   abstract latest(companyId: Ref, limit?: number): Promise<Wire<InvoiceShareRow>[]>;
   /** Owner portal: the same, for the owner signed in with this phone. */
   abstract latestFor(phone: string): Promise<Wire<InvoiceShareRow>[]>;
-  abstract countsByCompanyAnyCompany(): Promise<{ _id: Types.ObjectId; sent: number; opened: number }[]>;
+  abstract countsByCompanyAnyCompany(): Promise<{ companyId: string; sent: number; opened: number }[]>;
 }
 
 /** A recipient as typed: a name (60 characters at most) and an Indian mobile in 91XXXXXXXXXX form. */

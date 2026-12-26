@@ -33,7 +33,7 @@ import { ALERT_LABEL, EmptyCompany } from './shared';
             </div>
           </div>
           <div class="o-list">
-            @for (a of filtered(); track a._id) {
+            @for (a of filtered(); track a.id) {
               <div class="row">
                 <span class="ic" [class.warn]="a.kind === 'RATE_SPIKE'"><octo-icon [name]="icon(a.kind)" [size]="18" /></span>
                 <div class="body">

@@ -92,12 +92,12 @@ export class SchedulerServiceImpl implements SchedulerService {
     for (const company of companies) {
       try {
         if (job === 'progress-prompt' || job === 'haazri-prompt') {
-          const sites = await this.siteRepo.activeOf(company._id);
-          const sups = await this.dir.companySupervisors(company._id);
-          const owner = company.ownerOnSite ? await this.dir.owner(company._id) : null;
+          const sites = await this.siteRepo.activeOf(company.id);
+          const sups = await this.dir.companySupervisors(company.id);
+          const owner = company.ownerOnSite ? await this.dir.owner(company.id) : null;
           for (const site of sites) {
             // An owner who is their own supervisor is asked about every site.
-            const onSite = sups.filter((u) => u.siteIds.some((id) => String(id) === String(site._id)));
+            const onSite = sups.filter((u) => u.siteIds.some((id) => String(id) === String(site.id)));
             for (const sup of owner ? [...onSite, owner] : onSite) {
               if (job === 'progress-prompt') await this.progress.promptSupervisor(sup, site, langOf(sup, company));
               else await this.labour.promptSupervisor(sup, site, langOf(sup, company));
@@ -105,13 +105,13 @@ export class SchedulerServiceImpl implements SchedulerService {
             }
           }
         } else if (job === 'wage-sheet') {
-          sent += await this.wages.sendDue(company._id, anyDay);
+          sent += await this.wages.sendDue(company.id, anyDay);
         } else if (job === 'billing') {
-          sent += await this.billing.nudge(company._id);
+          sent += await this.billing.nudge(company.id);
         } else if (job === 'rental-nudge') {
-          sent += await this.siteOps.nudge(company._id);
+          sent += await this.siteOps.nudge(company.id);
         } else {
-          const owner = await this.dir.owner(company._id);
+          const owner = await this.dir.owner(company.id);
           if (!owner) continue;
           if (job === 'pending-upi') sent += (await this.upi.promptNext(owner, { proactive: true }, langOf(owner, company))) ? 1 : 0;
           if (job === 'daily-summary') {

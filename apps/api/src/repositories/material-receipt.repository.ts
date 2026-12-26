@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { ANY_COMPANY } from '../core/tenancy';
 import { MaterialReceipt } from '../schemas';
 import { BaseRepository } from './base.repository';
+import { groupRows, oid } from './record';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 type Filter = Record<string, any>;
 
 /** Which deliveries to read. Unset fields don't filter. Dates are when the delivery was logged. */
@@ -26,17 +27,12 @@ export class MaterialReceiptRepository extends BaseRepository<MaterialReceipt> {
   }
 
   inCompany(companyId: Ref, id: Ref) {
-    return this.model.findOne({ _id: id, companyId }).lean();
-  }
-
-  /** The delivery as an editable document. */
-  docInCompany(companyId: Ref, id: Ref) {
-    return this.model.findOne({ _id: id, companyId });
+    return this.one(this.model.findOne({ _id: id, companyId }).lean());
   }
 
   /** A delivery from a dealer's signed link: the link names the delivery, the delivery names the company. */
   byIdAnyCompany(id: Ref) {
-    return this.model.findById(id).setOptions(ANY_COMPANY).lean();
+    return this.one(this.model.findById(id).setOptions(ANY_COMPANY).lean());
   }
 
   update(companyId: Ref, id: Ref, $set: Partial<MaterialReceipt>) {
@@ -45,7 +41,7 @@ export class MaterialReceiptRepository extends BaseRepository<MaterialReceipt> {
 
   /** Puts an amount on a delivery; returns the updated delivery. */
   setAmount(companyId: Ref, id: Ref, amount: number) {
-    return this.model.findOneAndUpdate({ _id: id, companyId }, { $set: { amount } }, { new: true }).lean();
+    return this.one(this.model.findOneAndUpdate({ _id: id, companyId }, { $set: { amount } }, { new: true }).lean());
   }
 
   /** Fills in a delivery's amount (and dealer) only if it still has none. */
@@ -61,45 +57,57 @@ export class MaterialReceiptRepository extends BaseRepository<MaterialReceipt> {
     if (q.status) f.status = q.status;
     if (q.dealer?.id) f.$or = [{ dealerId: q.dealer.id }, ...(q.dealer.name ? [{ dealerName: q.dealer.name }] : [])];
     else if (q.dealer?.name) f.dealerName = q.dealer.name;
-    return this.model
-      .find(f)
-      .sort({ createdAt: o.oldest ? 1 : -1 })
-      .lean();
+    return this.many(
+      this.model
+        .find(f)
+        .sort({ createdAt: o.oldest ? 1 : -1 })
+        .lean(),
+    );
   }
 
   /** A dealer's deliveries: linked to them, or unlinked with a matching typed name. */
   ofDealer(companyId: Ref, dealerId: Ref, name: RegExp) {
-    return this.model.find({ companyId, $or: [{ dealerId }, { dealerId: null, dealerName: name }] }).lean();
+    return this.many(this.model.find({ companyId, $or: [{ dealerId }, { dealerId: null, dealerName: name }] }).lean());
   }
 
   /** The dealer's latest delivery still without an amount (editable). */
   latestUnpricedOfDealer(companyId: Ref, dealerId: Ref) {
-    return this.model.findOne({ companyId, dealerId, amount: null, status: { $in: ['VERIFIED', 'PENDING_DEALER'] } }).sort({ createdAt: -1 });
+    return this.one(
+      this.model
+        .findOne({ companyId, dealerId, amount: null, status: { $in: ['VERIFIED', 'PENDING_DEALER'] } })
+        .sort({ createdAt: -1 })
+        .lean(),
+    );
   }
 
   /** This person's latest delivery since a time, still without an amount (a UPI payment can price it). */
   latestUnpricedBy(companyId: Ref, loggedBy: Ref, since: Date) {
-    return this.model
-      .findOne({ companyId, loggedBy, createdAt: { $gte: since }, amount: null })
-      .sort({ createdAt: -1 })
-      .lean();
+    return this.one(
+      this.model
+        .findOne({ companyId, loggedBy, createdAt: { $gte: since }, amount: null })
+        .sort({ createdAt: -1 })
+        .lean(),
+    );
   }
 
   /** Deliveries with a challan photo on these sites (latest first), optionally only one person's. */
   withPhotos(companyId: Ref, siteIds: Ref[], loggedBy?: Ref, limit = 20) {
-    return this.model
-      .find({ companyId, siteId: { $in: siteIds }, 'mediaIds.0': { $exists: true }, ...(loggedBy ? { loggedBy } : {}) })
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
+    return this.many(
+      this.model
+        .find({ companyId, siteId: { $in: siteIds }, 'mediaIds.0': { $exists: true }, ...(loggedBy ? { loggedBy } : {}) })
+        .sort({ createdAt: -1 })
+        .limit(limit)
+        .lean(),
+    );
   }
 
   /** How many deliveries each site has in each status. */
-  statusCountsBySite(companyId: Ref) {
-    return this.model.aggregate<{ _id: { siteId: Types.ObjectId; status: MaterialReceipt['status'] }; n: number }>([
-      { $match: { companyId } },
+  async statusCountsBySite(companyId: Ref): Promise<{ siteId: string; status: MaterialReceipt['status']; n: number }[]> {
+    const rows = await this.model.aggregate<{ _id: unknown }>([
+      { $match: { companyId: oid(companyId) } },
       { $group: { _id: { siteId: '$siteId', status: '$status' }, n: { $sum: 1 } } },
     ]);
+    return groupRows(rows);
   }
 
   /** Takes back deliveries a register page created, unless their dealer already confirmed them. */
@@ -109,6 +117,6 @@ export class MaterialReceiptRepository extends BaseRepository<MaterialReceipt> {
 
   /** Latest deliveries of a company (simulator). */
   recent(companyId: Ref, limit: number) {
-    return this.model.find({ companyId }).sort({ createdAt: -1 }).limit(limit).lean();
+    return this.many(this.model.find({ companyId }).sort({ createdAt: -1 }).limit(limit).lean());
   }
 }

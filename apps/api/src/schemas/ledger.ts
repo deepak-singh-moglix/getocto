@@ -10,7 +10,7 @@ import { Id, ObjectId, ts } from './common';
  * Corrections never edit amounts: the original is marked REVERSED and a new entry is written.
  */
 export interface LedgerEntry {
-  _id: Id;
+  id: string;
   companyId: Id;
   siteId: Id;
   groupId: string;
@@ -64,7 +64,7 @@ export const LedgerEntrySchema = new Schema<LedgerEntry>(
 );
 
 export interface Payee {
-  _id: Id;
+  id: string;
   companyId: Id;
   upiId?: string | null;
   nameKey: string;
@@ -91,7 +91,7 @@ export const PayeeSchema = new Schema<Payee>(
 
 export type UpiStatus = 'AUTO_TAGGED' | 'PENDING_TAG' | 'TAGGED' | 'IGNORED' | 'DUPLICATE';
 export interface UpiPayment {
-  _id: Id;
+  id: string;
   companyId: Id;
   submittedBy: Id;
   amount: number;

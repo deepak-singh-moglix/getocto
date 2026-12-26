@@ -17,25 +17,25 @@ export class PlanRepository extends BaseRepository<Plan> {
   }
 
   /** The plan everyone is on; made with the defaults the first time (that moment is the billing launch). */
-  standard() {
+  async standard(): Promise<Plan> {
     const { code, ...rest } = PLAN_DEFAULTS;
-    return this.model
-      .findOneAndUpdate({ code }, { $setOnInsert: { code, ...rest, launchedAt: new Date(), razorpayPlans: [] } }, { upsert: true, new: true })
-      .lean() as Promise<Plan>;
+    return (await this.one(
+      this.model.findOneAndUpdate({ code }, { $setOnInsert: { code, ...rest, launchedAt: new Date(), razorpayPlans: [] } }, { upsert: true, new: true }).lean(),
+    ))!;
   }
 
-  update(id: Plan['_id'], patch: PlanPatch) {
-    return this.model.findOneAndUpdate({ _id: id }, { $set: patch }, { new: true }).lean();
+  update(id: string, patch: PlanPatch) {
+    return this.one(this.model.findOneAndUpdate({ _id: id }, { $set: patch }, { new: true }).lean());
   }
 
   /** The next invoice number of a financial year ("2026-27" → 1, 2, 3…), taken atomically. */
-  async nextInvoiceSeq(id: Plan['_id'], fy: string): Promise<number> {
+  async nextInvoiceSeq(id: string, fy: string): Promise<number> {
     const p = await this.model.findOneAndUpdate({ _id: id }, { $inc: { [`invoiceSeq.${fy}`]: 1 } }, { new: true }).lean();
     return Number(p?.invoiceSeq?.[fy] ?? 0);
   }
 
   /** Remembers the Razorpay plan made for one amount. */
-  addRazorpayPlan(id: Plan['_id'], amount: number, planId: string) {
+  addRazorpayPlan(id: string, amount: number, planId: string) {
     return this.model.updateOne({ _id: id, 'razorpayPlans.amount': { $ne: amount } }, { $push: { razorpayPlans: { amount, planId } } });
   }
 }

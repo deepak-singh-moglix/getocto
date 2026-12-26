@@ -4,7 +4,7 @@ import { Id, ObjectId, ts } from './common';
 /* Running-account bills sent to the client. */
 
 export interface RaBill {
-  _id: Id;
+  id: string;
   companyId: Id;
   siteId: Id;
   number: number;

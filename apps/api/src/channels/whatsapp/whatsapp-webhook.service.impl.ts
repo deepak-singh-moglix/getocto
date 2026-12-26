@@ -68,7 +68,7 @@ export class WhatsAppWebhookServiceImpl implements WhatsAppWebhookService {
     const g = await this.groupRepo.byRequest('whatsapp', ev.requestId);
     if (!g) return this.log.warn(`group_create for unknown request ${ev.requestId}`);
     if (ev.error || !ev.groupId) return this.log.error(`WhatsApp group "${g.name}" not created: ${ev.error ?? 'no group id'}`);
-    await this.groups.update(g._id, { externalId: ev.groupId, inviteLink: ev.inviteLink ?? null });
+    await this.groups.update(g.id, { externalId: ev.groupId, inviteLink: ev.inviteLink ?? null });
     this.log.log(`WhatsApp group "${g.name}" ready: ${ev.groupId}`);
   }
 }

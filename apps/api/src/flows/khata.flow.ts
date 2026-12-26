@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { Lang } from '../common/i18n';
 import { Interpretation } from '../common/types';
 import { inr, itemsText } from '../common/util';
@@ -29,7 +28,7 @@ export class KhataFlow implements FlowHandler {
   ) {}
 
   /** The company's dealer whose name is closest to `name` (cross-flow routes use it too). */
-  findDealer(companyId: Types.ObjectId, name: string | null | undefined) {
+  findDealer(companyId: string, name: string | null | undefined) {
     return this.khata.findDealer(companyId, name);
   }
 
@@ -90,73 +89,73 @@ export class KhataFlow implements FlowHandler {
 
   /** Owner/supervisor: "Rakesh Traders hisaab". */
   async show(turn: Turn, interp: Interpretation, dealerOverride?: Dealer) {
-    const dealer = dealerOverride ?? (await this.findDealer(turn.company._id, interp.query?.name ?? interp.material?.dealerName ?? interp.person?.name));
+    const dealer = dealerOverride ?? (await this.findDealer(turn.company.id, interp.query?.name ?? interp.material?.dealerName ?? interp.person?.name));
     const t = KHATA(turn);
     if (!dealer) {
-      const all = await this.dir.companyDealers(turn.company._id);
+      const all = await this.dir.companyDealers(turn.company.id);
       if (!all.length) return turn.reply(t.noDealers);
-      const rows = all.map((d) => ({ id: `khata:${d._id}`, title: d.name }));
+      const rows = all.map((d) => ({ id: `khata:${d.id}`, title: d.name }));
       return turn.reply(choose(t.whichDealer, rows, t.pickDealer, 'Dealers'));
     }
     const k = await this.khata.build(dealer);
-    const buttons = [{ id: `khata_link:${dealer._id}`, title: t.linkButton }];
-    if (k.due > 0) buttons.unshift({ id: `khata_pay:${dealer._id}`, title: t.payButton });
+    const buttons = [{ id: `khata_link:${dealer.id}`, title: t.linkButton }];
+    if (k.due > 0) buttons.unshift({ id: `khata_pay:${dealer.id}`, title: t.payButton });
     return turn.reply({ kind: 'buttons', text: this.text(k, false, turn.lang), buttons });
   }
 
   async showById(turn: Turn, dealerId: string) {
-    const dealer = await this.dealerRepo.inCompany(turn.company._id, dealerId);
+    const dealer = await this.dealerRepo.inCompany(turn.company.id, dealerId);
     if (!dealer) return turn.reply(KHATA(turn).noDealer);
     return this.show(turn, { intent: 'DEALER_KHATA', confidence: 1 }, dealer);
   }
 
   /** [Payment likho]: the whole due in one tap, or any other amount typed / spoken. */
   async askPayment(turn: Turn, dealerId: string) {
-    const dealer = await this.dealerRepo.inCompany(turn.company._id, dealerId);
+    const dealer = await this.dealerRepo.inCompany(turn.company.id, dealerId);
     const t = KHATA(turn);
     if (!dealer) return turn.reply(t.noDealer);
     const k = await this.khata.build(dealer);
     if (k.due <= 0) return turn.reply(t.nothingDue(dealer.name));
     await this.dir.setAwaiting(turn.user.phone, 'DEALER_PAY', { dealerId }, 30);
-    const buttons = [{ id: `khata_paid:${dealer._id}:${Math.round(k.due)}`, title: t.payFull(inr(Math.round(k.due))) }];
+    const buttons = [{ id: `khata_paid:${dealer.id}:${Math.round(k.due)}`, title: t.payFull(inr(Math.round(k.due))) }];
     return turn.reply({ kind: 'buttons', text: t.howMuch(dealer.name, inr(k.due)), buttons });
   }
 
   /** Books the payment as an expense naming the dealer (how the khata counts payments). */
   async pay(turn: Turn, dealerId: string, amount: number) {
     await this.dir.setAwaiting(turn.user.phone, null);
-    const dealer = await this.dealerRepo.inCompany(turn.company._id, dealerId);
+    const dealer = await this.dealerRepo.inCompany(turn.company.id, dealerId);
     if (!dealer || !(amount > 0)) return turn.reply(KHATA(turn).noDealer);
     const items = [{ category: 'MATERIAL' as const, item: `Payment · ${dealer.name}`, amount }];
     return turn.run({ intent: 'EXPENSE', confidence: 1, engine: 'tap', expense: { items, total: amount, paidTo: dealer.name } });
   }
 
   async shareLink(turn: Turn, dealerId: string) {
-    const dealer = await this.dealerRepo.inCompany(turn.company._id, dealerId);
+    const dealer = await this.dealerRepo.inCompany(turn.company.id, dealerId);
     if (!dealer) return turn.reply(KHATA(turn).noDealer);
     const k = await this.khata.build(dealer);
-    await turn.reply(dealerLink(dealer.name, this.khata.link(String(dealer._id)), inr(k.due)));
+    await turn.reply(dealerLink(dealer.name, this.khata.link(String(dealer.id)), inr(k.due)));
   }
 
   /** Dealer in their own chat: "hisaab" → their khata with each company they supply. */
   async dealerSelf(phone: string, dealers: Dealer[]) {
     for (const dealer of dealers) {
       const k = await this.khata.build(dealer);
-      await this.messaging.send(phone, { kind: 'text', text: `${this.text(k, true)}\n\n🔗 ${this.khata.link(String(dealer._id))}` });
+      await this.messaging.send(phone, { kind: 'text', text: `${this.text(k, true)}\n\n🔗 ${this.khata.link(String(dealer.id))}` });
     }
   }
 
   /** "Rakesh Traders bill 76000": price the latest verified challan that has no bill amount. */
   async setBill(turn: Turn, dealerName: string, amount: number) {
-    const dealer = await this.findDealer(turn.company._id, dealerName);
+    const dealer = await this.findDealer(turn.company.id, dealerName);
     if (!dealer) return false;
-    const r = await this.receipts.latestUnpricedOfDealer(turn.company._id, dealer._id);
+    const r = await this.receipts.latestUnpricedOfDealer(turn.company.id, dealer.id);
     if (!r) {
       await turn.reply(KHATA(turn).noUnpriced(dealer.name));
       return true;
     }
     r.amount = amount;
-    await r.save();
+    await this.receipts.update(r.companyId, r.id, { amount });
     const k = await this.khata.build(dealer);
     await turn.reply(KHATA(turn).billSet(itemsText(r), inr(amount), dealer.name, inr(k.due)));
     return true;
@@ -165,7 +164,7 @@ export class KhataFlow implements FlowHandler {
   /** Answer to "bill amount kitna hai?" after a dealer confirmed. */
   async onReceiptAmount(turn: Turn, receiptId: string, amount: number) {
     await this.dir.setAwaiting(turn.user.phone, null);
-    const r = await this.receipts.setAmount(turn.company._id, receiptId, amount);
+    const r = await this.receipts.setAmount(turn.company.id, receiptId, amount);
     if (!r) return;
     const dealer = r.dealerId ? await this.dealerRepo.inCompany(r.companyId, r.dealerId) : null;
     const k = dealer ? await this.khata.build(dealer) : null;

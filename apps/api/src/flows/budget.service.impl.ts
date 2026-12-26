@@ -1,5 +1,4 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { Subscription } from 'rxjs';
 import type { BudgetView } from '@octo/shared';
 import { DEFAULT_LANG, Lang, langOf } from '../common/i18n';
@@ -15,7 +14,7 @@ import { AlertRepository, CompanyRepository, LedgerEntryRepository, SiteReposito
 import { BUDGET } from './text/budget.text';
 import { BudgetService } from './budget.service';
 
-type Oid = Types.ObjectId;
+type Oid = string;
 
 const DAY = 86_400_000;
 
@@ -70,8 +69,8 @@ export class BudgetServiceImpl implements BudgetService, OnModuleDestroy {
       this.entries.spendByCategory(companyId, siteId, since),
       this.entries.first(companyId, { siteIds: [siteId], kind: 'EXPENSE' }),
     ]);
-    const byCat = (rows: { _id: ExpenseCategory; amount: number }[]) =>
-      Object.fromEntries(rows.map((r) => [r._id, r.amount])) as Partial<Record<ExpenseCategory, number>>;
+    const byCat = (rows: { category: ExpenseCategory; amount: number }[]) =>
+      Object.fromEntries(rows.map((r) => [r.category, r.amount])) as Partial<Record<ExpenseCategory, number>>;
     const age = first ? Math.ceil((now.getTime() - new Date(first.occurredAt).getTime()) / DAY) : WINDOW_DAYS;
     return { spent: byCat(all), recent: byCat(recent), recentDays: Math.min(WINDOW_DAYS, Math.max(1, age)) };
   }
@@ -82,9 +81,9 @@ export class BudgetServiceImpl implements BudgetService, OnModuleDestroy {
   }
 
   /** Budget vs spend for a site, with when each line runs out at the current speed. Null if no budget. */
-  async view(site: Pick<Site, '_id' | 'companyId' | 'budget'>, now = new Date()): Promise<Wire<BudgetView> | null> {
+  async view(site: Pick<Site, 'id' | 'companyId' | 'budget'>, now = new Date()): Promise<Wire<BudgetView> | null> {
     if (isEmpty(site.budget)) return null;
-    const s = await this.spend(site.companyId, site._id, now);
+    const s = await this.spend(site.companyId, site.id, now);
     const lines = budgetLines(site.budget, s.spent);
     return {
       lines: lines.map((l) => ({ ...l, projection: project(l.left, this.recentFor(l.key, s.recent), s.recentDays, now) })),
@@ -116,10 +115,10 @@ export class BudgetServiceImpl implements BudgetService, OnModuleDestroy {
   }
 
   private async save(site: Site, b: SiteBudget) {
-    const s = await this.spend(site.companyId, site._id, new Date());
+    const s = await this.spend(site.companyId, site.id, new Date());
     b.alerted = [...new Set([...b.alerted, ...crossings(budgetLines(b, s.spent), []).crossed])];
     const budget = isEmpty(b) ? null : b;
-    await this.sites.setBudget(site.companyId, site._id, budget);
+    await this.sites.setBudget(site.companyId, site.id, budget);
     return this.view({ ...site, budget });
   }
 
@@ -145,13 +144,13 @@ export class BudgetServiceImpl implements BudgetService, OnModuleDestroy {
   private async alert(site: Site, line: BudgetLine, level: Level, p: ReturnType<typeof project>) {
     // The stored alert keeps the Hinglish text; the owner gets theirs.
     const stored = alertText(site.name, line, level, p);
-    await this.alerts.create({ companyId: site.companyId, kind: 'BUDGET', message: stored, refs: { siteId: site._id, line: line.key, level }, status: 'INFO' });
+    await this.alerts.create({ companyId: site.companyId, kind: 'BUDGET', message: stored, refs: { siteId: site.id, line: line.key, level }, status: 'INFO' });
     const owner = await this.dir.owner(site.companyId);
     if (!owner) return;
     const lang = langOf(owner, await this.companyRepo.byId(site.companyId));
     const text = alertText(site.name, line, level, p, lang);
     // The approved template's button stays Hinglish.
-    const button = { id: `budget_view:${site._id}`, title: BUDGET('hinglish').viewBtn };
+    const button = { id: `budget_view:${site.id}`, title: BUDGET('hinglish').viewBtn };
     await this.messaging.sendProactive(
       owner.phone,
       { kind: 'buttons', text, buttons: [{ ...button, title: BUDGET(lang).viewBtn }] },
@@ -163,7 +162,7 @@ export class BudgetServiceImpl implements BudgetService, OnModuleDestroy {
         preview: text,
         buttons: [button],
       },
-      { alert: 'BUDGET', siteId: String(site._id) },
+      { alert: 'BUDGET', siteId: String(site.id) },
     );
   }
 }

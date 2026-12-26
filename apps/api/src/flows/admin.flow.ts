@@ -4,9 +4,8 @@ import { Interpretation, Role } from '../common/types';
 import { extractName, isGreeting, titleCase } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { MessagingService } from '../core/messaging.service';
-import { oid, siteList, Turn } from './turn';
+import { siteList, Turn } from './turn';
 import { MENU_BUTTON } from './menu';
-import { Types } from 'mongoose';
 import { FlowHandler, FlowRoutes, IntentRoute } from './flow-registry';
 import { CompanyRepository } from '../repositories';
 import { ADMIN } from './text/admin.text';
@@ -110,7 +109,7 @@ export class AdminFlow implements FlowHandler {
       case 'ONBOARD_NAME': {
         if (clean.length < 2 || isGreeting(clean)) return say(t.askOwnName);
         const { company, owner } = await this.dir.createCompany(phone, extractName(clean), awaiting.data.company);
-        await this.dir.setAwaiting(phone, 'ONBOARD_SITE', { companyId: String(company._id) }, 60);
+        await this.dir.setAwaiting(phone, 'ONBOARD_SITE', { companyId: String(company.id) }, 60);
         return say(t.accountCreated(owner.name));
       }
       default:
@@ -121,8 +120,8 @@ export class AdminFlow implements FlowHandler {
 
   async onboardSite(turn: Turn, text: string) {
     await this.dir.setAwaiting(turn.user.phone, null);
-    const { site } = await this.dir.addSite(turn.company._id, extractName(text));
-    await this.dir.setActiveSite(turn.user.phone, site._id);
+    const { site } = await this.dir.addSite(turn.company.id, extractName(text));
+    await this.dir.setActiveSite(turn.user.phone, site.id);
     const t = ADMIN(turn);
     await turn.reply({
       kind: 'buttons',
@@ -132,7 +131,7 @@ export class AdminFlow implements FlowHandler {
   }
 
   groupHelp(turn: Turn) {
-    const site = turn.group?.siteId ? turn.sites.find((s) => String(s._id) === String(turn.group!.siteId)) : null;
+    const site = turn.group?.siteId ? turn.sites.find((s) => String(s.id) === String(turn.group!.siteId)) : null;
     const t = ADMIN(turn);
     return turn.reply(site ? `${t.groupHelp}\n${t.groupSite(site.name)}` : t.groupHelp);
   }
@@ -141,7 +140,7 @@ export class AdminFlow implements FlowHandler {
     const t = ADMIN(turn);
     if (!turn.sites.length) return turn.reply(t.noSites);
     const active = String(turn.state.activeSiteId ?? '');
-    await turn.reply(`${t.sitesHead}\n${turn.sites.map((s) => `• ${s.name}${String(s._id) === active ? t.activeTag : ''}`).join('\n')}`);
+    await turn.reply(`${t.sitesHead}\n${turn.sites.map((s) => `• ${s.name}${String(s.id) === active ? t.activeTag : ''}`).join('\n')}`);
   }
 
   async addSite(turn: Turn, interp: Interpretation) {
@@ -152,14 +151,14 @@ export class AdminFlow implements FlowHandler {
       await this.dir.setAwaiting(turn.user.phone, 'SITE_NAME', {}, 15);
       return turn.reply(t.askSiteName);
     }
-    const { site, created } = await this.dir.addSite(turn.company._id, name);
+    const { site, created } = await this.dir.addSite(turn.company.id, name);
     await turn.reply(created ? t.siteAdded(site.name) : t.siteExists(site.name));
   }
 
   /** Small contractors watch the site themselves: the owner becomes their own supervisor. */
   async ownerIsSupervisor(turn: Turn) {
-    await this.companyRepo.setOwnerOnSite(turn.company._id);
-    if (turn.sites.length === 1) await this.dir.setActiveSite(turn.user.phone, turn.sites[0]._id);
+    await this.companyRepo.setOwnerOnSite(turn.company.id);
+    if (turn.sites.length === 1) await this.dir.setActiveSite(turn.user.phone, turn.sites[0].id);
     await turn.reply(ADMIN(turn).ownerIsSupervisor(turn.user.name));
   }
 
@@ -183,14 +182,14 @@ export class AdminFlow implements FlowHandler {
     }
     try {
       const { user, created } = await this.dir.addSupervisor(
-        turn.company._id,
+        turn.company.id,
         p.name,
         p.phone,
-        sites.map((s) => s._id),
+        sites.map((s) => s.id),
       );
       const siteNames = sites.map((s) => s.name).join(', ');
       await turn.reply(t.supervisorAdded(user.name, user.phone, created ? t.added : t.updated, siteNames));
-      if (sites.length === 1) await this.dir.setActiveSite(user.phone, sites[0]._id);
+      if (sites.length === 1) await this.dir.setActiveSite(user.phone, sites[0].id);
       // A new supervisor has no language of their own yet: the company's default.
       const lang = langOf(null, turn.company);
       const welcome = ADMIN(lang).supervisorWelcome(user.name, turn.user.name, turn.company.name, siteNames, helpText('SUPERVISOR', lang));
@@ -216,7 +215,7 @@ export class AdminFlow implements FlowHandler {
     if (turn.user.role !== 'OWNER') return turn.reply(t.ownerAddsDealer);
     const p = interp.person;
     if (!p?.name || !p.phone) return turn.reply(t.shareContact);
-    const { dealer, created } = await this.dir.upsertDealer(turn.company._id, titleCase(p.name), p.phone);
+    const { dealer, created } = await this.dir.upsertDealer(turn.company.id, titleCase(p.name), p.phone);
     await turn.reply(t.dealerAdded(dealer.name, dealer.phone, created ? t.added : t.updated));
     if (created && dealer.phone) {
       const welcome = ADMIN('hinglish').dealerWelcome(dealer.name, turn.company.name, turn.user.name);
@@ -281,7 +280,7 @@ export class AdminFlow implements FlowHandler {
       return this.finishPerson(
         turn,
         a,
-        turn.sites.map((s) => s._id),
+        turn.sites.map((s) => s.id),
       );
     await this.dir.setAwaiting(turn.user.phone, 'ADD_PERSON', a, 30);
     const t = ADMIN(turn);
@@ -294,19 +293,19 @@ export class AdminFlow implements FlowHandler {
   async onPersonSite(turn: Turn, siteId: string) {
     const a = turn.state.awaiting?.type === 'ADD_PERSON' ? turn.state.awaiting.data : null;
     if (!a) return turn.reply(ADMIN(turn).optionStale);
-    const ids = siteId === 'ALL' ? turn.sites.map((s) => s._id) : [oid(siteId)];
+    const ids = siteId === 'ALL' ? turn.sites.map((s) => s.id) : [siteId];
     return this.finishPerson(turn, a, ids);
   }
 
-  private async finishPerson(turn: Turn, a: { role: string; name: string; phone: string; trade?: string }, siteIds: Types.ObjectId[]): Promise<unknown> {
+  private async finishPerson(turn: Turn, a: { role: string; name: string; phone: string; trade?: string }, siteIds: string[]): Promise<unknown> {
     await this.dir.setAwaiting(turn.user.phone, null);
-    const siteNames = turn.sites.filter((s) => siteIds.some((id) => String(id) === String(s._id))).map((s) => s.name);
+    const siteNames = turn.sites.filter((s) => siteIds.some((id) => String(id) === String(s.id))).map((s) => s.name);
     if (a.role === 'SUPERVISOR') {
       if (!siteIds.length) return turn.reply(ADMIN(turn).addSiteFirst);
       return this.addSupervisor(turn, { intent: 'ADD_SUPERVISOR', confidence: 1, person: { name: a.name, phone: a.phone }, siteName: siteNames.join(', ') });
     }
     try {
-      const { trade, created } = await this.dir.addTrade(turn.company._id, a.name, a.phone, a.trade ?? 'Subcon', siteIds);
+      const { trade, created } = await this.dir.addTrade(turn.company.id, a.name, a.phone, a.trade ?? 'Subcon', siteIds);
       const t = ADMIN(turn);
       await turn.reply(t.tradeAdded(trade.name, trade.trade, created ? t.added : t.updated, siteNames.join(', ')));
       // Trades are outside the customer's firm: their welcome is in Hinglish.

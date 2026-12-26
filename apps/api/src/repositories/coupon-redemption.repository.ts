@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { CouponRedemption } from '../schemas';
 import { BaseRepository } from './base.repository';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 /** Which company used which coupon. */
 @Injectable()
@@ -13,11 +13,11 @@ export class CouponRedemptionRepository extends BaseRepository<CouponRedemption>
     super(model);
   }
 
-  used(companyId: Ref, couponId: Ref) {
-    return this.model.exists({ companyId, couponId });
+  async used(companyId: Ref, couponId: Ref): Promise<boolean> {
+    return !!(await this.model.exists({ companyId, couponId }));
   }
 
   ofCompany(companyId: Ref) {
-    return this.model.find({ companyId }).sort({ createdAt: -1 }).lean();
+    return this.many(this.model.find({ companyId }).sort({ createdAt: -1 }).lean());
   }
 }

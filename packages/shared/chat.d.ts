@@ -13,7 +13,7 @@ export interface Button {
 
 /** One message in a chat, as stored (MessageLog). */
 export interface ChatMessage {
-  _id: string;
+  id: string;
   phone: string;
   direction: 'in' | 'out';
   channel: string;

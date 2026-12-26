@@ -101,7 +101,7 @@
       @if (!store.messages().length && !store.isGroup()) {
         <div class="hello">Say <b>Hi</b> to get started 👋</div>
       }
-      @for (m of store.messages(); track m._id) {
+      @for (m of store.messages(); track m.id) {
         <octo-bubble [msg]="m" [token]="store.token" [sender]="senderOf(m)" [theirs]="theirs(m)" (tap)="tap($event)" (openList)="sheet.set($event)" />
       }
       @if (store.typing()) {

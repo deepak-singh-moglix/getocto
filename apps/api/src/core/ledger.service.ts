@@ -1,9 +1,8 @@
 import { Wallet } from '../repositories';
-import { Types } from 'mongoose';
 import { ExpenseItem } from '../common/types';
 import { LedgerEntry } from '../schemas';
 
-type Oid = Types.ObjectId;
+type Oid = string;
 
 /**
  * The money ledger. Every user action creates a *group* of entries (one voice note with

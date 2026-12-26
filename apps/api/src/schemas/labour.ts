@@ -5,7 +5,7 @@ import { Id, ObjectId, ts } from './common';
 
 /** A daily-wage worker (mistri, beldar …) with a rate, at a site. */
 export interface Worker {
-  _id: Id;
+  id: string;
   companyId: Id;
   siteId?: Id | null;
   name: string;
@@ -28,7 +28,7 @@ export const WorkerSchema = new Schema<Worker>(
 
 /** Morning haazri for one site and day: labour photo, live location, head count, who came. */
 export interface Attendance {
-  _id: Id;
+  id: string;
   companyId: Id;
   siteId: Id;
   dateKey: string;
@@ -76,7 +76,7 @@ export interface WageLine {
  * paid is what was approved. Weeks with no saved sheet are worked out live from haazri.
  */
 export interface WageSheet {
-  _id: Id;
+  id: string;
   companyId: Id;
   siteId: Id;
   /** Wage week, IST date keys, both days included. */

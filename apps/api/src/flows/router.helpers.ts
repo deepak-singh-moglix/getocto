@@ -103,7 +103,7 @@ export function traceWho(actor: Actor): { patch: TracePatch['who']; label: strin
   switch (actor.kind) {
     case 'user':
       return {
-        patch: { companyId: actor.company._id, userId: actor.user._id, role: actor.user.role, name: actor.user.name },
+        patch: { companyId: actor.company.id, userId: actor.user.id, role: actor.user.role, name: actor.user.name },
         label: `${ROLE_NAME[actor.user.role] ?? actor.user.role} ${actor.user.name} · ${actor.company.name}`,
       };
     case 'dealer':
@@ -113,7 +113,7 @@ export function traceWho(actor: Actor): { patch: TracePatch['who']; label: strin
       };
     case 'trade':
       return {
-        patch: { companyId: actor.company._id, role: 'TRADE', name: actor.trade.name },
+        patch: { companyId: actor.company.id, role: 'TRADE', name: actor.trade.name },
         label: `Subcontractor ${actor.trade.name} · ${actor.company.name}`,
       };
     default:

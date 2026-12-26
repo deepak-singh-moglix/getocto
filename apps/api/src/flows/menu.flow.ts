@@ -36,9 +36,9 @@ export class MenuFlow implements FlowHandler {
     const t = MENU(turn);
     if (!SITE_ACTIONS.has(action)) return turn.reply(t.invalidOption);
     if (!turn.sites.length) return turn.reply(t.noSite);
-    const active = turn.sites.find((s) => String(s._id) === String(turn.state.activeSiteId ?? ''));
+    const active = turn.sites.find((s) => String(s.id) === String(turn.state.activeSiteId ?? ''));
     const site = active ?? (turn.sites.length === 1 ? turn.sites[0] : null);
-    if (site) return turn.press(`${action}:${site._id}`);
+    if (site) return turn.press(`${action}:${site.id}`);
     return turn.reply(siteList(t.whichSite, turn.sites, action, turn.lang));
   }
 }

@@ -129,3 +129,5 @@ export const REPOSITORIES = [
   BillingEventRepository,
   PdfShareRepository,
 ];
+export type { NewRecord } from './base.repository';
+export { isRecordId, newId } from './record';

@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { Button } from '../channels/channel.types';
 import { HasLang, langOf } from '../common/i18n';
 import { Interpretation } from '../common/types';
@@ -9,10 +8,11 @@ import { DirectoryService } from '../core/directory.service';
 import { MessagingService } from '../core/messaging.service';
 import { Company, Dealer, Indent } from '../schemas';
 import { SiteResolver } from './site.resolver';
-import { oid, Turn } from './turn';
+import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { IndentRepository, DealerRepository, SiteRepository, UserRepository } from '../repositories';
 import { INDENT } from './text/indent.text';
+import { isRecordId } from '../repositories';
 
 type IndentText = ReturnType<typeof INDENT>;
 
@@ -63,25 +63,23 @@ export class IndentFlow implements FlowHandler {
     // The model sometimes drops the dealer; a known dealer named in full in the message still counts.
     const said = normName(turn.msg.text ?? interp.transcript ?? '');
     const dealerName =
-      m.dealerName ??
-      (said ? (await this.dir.companyDealers(turn.company._id)).find((d) => ` ${said} `.includes(` ${normName(d.name)} `))?.name : null) ??
-      null;
-    const dealer = dealerName ? (await this.dir.upsertDealer(turn.company._id, dealerName)).dealer : null;
-    const number = (await this.indents.countOf(turn.company._id)) + 1;
+      m.dealerName ?? (said ? (await this.dir.companyDealers(turn.company.id)).find((d) => ` ${said} `.includes(` ${normName(d.name)} `))?.name : null) ?? null;
+    const dealer = dealerName ? (await this.dir.upsertDealer(turn.company.id, dealerName)).dealer : null;
+    const number = (await this.indents.countOf(turn.company.id)) + 1;
     const indent = await this.indents.create({
-      companyId: turn.company._id,
-      siteId: res.site._id,
+      companyId: turn.company.id,
+      siteId: res.site.id,
       number,
       items: m.items,
-      dealerId: dealer?._id ?? null,
+      dealerId: dealer?.id ?? null,
       dealerName: dealer?.name ?? null,
-      requestedBy: turn.user._id,
+      requestedBy: turn.user.id,
       status: 'PENDING_APPROVAL',
     });
     if (turn.user.role !== 'OWNER') {
       await turn.reply(INDENT(turn).sentForApproval(number, itemsText(indent), dealer ? ` · ${dealer.name}` : '', res.site.name));
     }
-    await this.askOwner(indent.toObject(), turn.user.name, res.site.name, turn.company);
+    await this.askOwner(indent, turn.user.name, res.site.name, turn.company);
   }
 
   private buttons(id: string, lang: HasLang): Button[] {
@@ -98,7 +96,7 @@ export class IndentFlow implements FlowHandler {
     if (!owner) return;
     const lang = langOf(owner, company);
     const text = INDENT(lang).askOwner(i.number, siteName, byName, itemsText(i), i.dealerName ?? null);
-    const buttons = this.buttons(String(i._id), lang);
+    const buttons = this.buttons(String(i.id), lang);
     await this.messaging.sendProactive(
       owner.phone,
       { kind: 'buttons', text, buttons },
@@ -110,13 +108,13 @@ export class IndentFlow implements FlowHandler {
         preview: text,
         buttons,
       },
-      { indentId: String(i._id) },
+      { indentId: String(i.id) },
     );
   }
 
   private async load(turn: Turn, id: string) {
-    if (!Types.ObjectId.isValid(id)) return null;
-    return this.indents.inCompany(turn.company._id, oid(id));
+    if (!isRecordId(id)) return null;
+    return this.indents.inCompany(turn.company.id, id);
   }
 
   async approve(turn: Turn, id: string, dealerId?: string) {
@@ -127,26 +125,26 @@ export class IndentFlow implements FlowHandler {
     if (i.status === 'ORDERED' || i.status === 'DELIVERED')
       return turn.reply(i.status === 'ORDERED' ? t.alreadyOrdered(i.number) : t.alreadyDelivered(i.number));
     let dealer: Dealer | null = dealerId
-      ? await this.dealerRepo.inCompany(turn.company._id, oid(dealerId))
+      ? await this.dealerRepo.inCompany(turn.company.id, dealerId)
       : i.dealerId
         ? await this.dealerRepo.inCompany(i.companyId, i.dealerId)
         : null;
     if (!dealer?.phone) {
       // Pick a dealer who can receive the order.
-      const dealers = (await this.dir.companyDealers(turn.company._id)).filter((d) => d.phone);
+      const dealers = (await this.dir.companyDealers(turn.company.id)).filter((d) => d.phone);
       if (!dealers.length) return turn.reply(t.addDealerFirst(dealer ? t.noDealerNumber(dealer.name) : t.noDealers));
       return turn.reply({
         kind: 'list',
         text: t.whichDealer(i.number, dealer?.name ?? null),
         buttonLabel: t.pickDealer,
-        sections: [{ title: t.dealers, rows: dealers.slice(0, 10).map((d) => ({ id: `indent_dealer:${i._id}:${d._id}`, title: d.name.slice(0, 24) })) }],
+        sections: [{ title: t.dealers, rows: dealers.slice(0, 10).map((d) => ({ id: `indent_dealer:${i.id}:${d.id}`, title: d.name.slice(0, 24) })) }],
       });
     }
-    await this.indents.update(i.companyId, i._id, {
+    await this.indents.update(i.companyId, i.id, {
       status: 'ORDERED',
       approvedAt: new Date(),
       orderedAt: new Date(),
-      dealerId: dealer._id,
+      dealerId: dealer.id,
       dealerName: dealer.name,
     });
     const site = await this.siteRepo.inCompany(i.companyId, i.siteId);
@@ -162,7 +160,7 @@ export class IndentFlow implements FlowHandler {
         params: [turn.company.name, site?.name ?? '', itemsText(i), String(i.number)],
         preview: order,
       },
-      { indentId: String(i._id) },
+      { indentId: String(i.id) },
     );
     await turn.reply(t.approved(i.number, dealer.name));
     const dealerName = dealer.name;
@@ -173,14 +171,14 @@ export class IndentFlow implements FlowHandler {
     const t = INDENT(turn);
     const i = await this.load(turn, id);
     if (!i) return turn.reply(t.notFound);
-    await this.dir.setAwaiting(turn.user.phone, 'INDENT_QTY', { indentId: String(i._id) }, 30);
+    await this.dir.setAwaiting(turn.user.phone, 'INDENT_QTY', { indentId: String(i.id) }, 30);
     const multi = i.items.length > 1 ? `${i.items[0].material} 40, ${i.items[1].material} 2` : null;
     return turn.reply(t.askQty(i.number, itemsText(i), multi));
   }
 
   /** Answer to Edit Qty: "40" or "cement 40, sariya 2". Returns false if it is not a quantity. */
   async onQty(turn: Turn, id: string, text: string) {
-    const i = await this.indents.docInCompany(turn.company._id, oid(id));
+    const i = await this.indents.inCompany(turn.company.id, id);
     if (!i) return false;
     const pairs = [...text.matchAll(/([a-z][a-z ]*?)\s*[:=-]?\s*(\d+(?:\.\d+)?)/gi)];
     const single = text.trim().match(/^(\d+(?:\.\d+)?)\s*[a-z]*$/i);
@@ -191,11 +189,10 @@ export class IndentFlow implements FlowHandler {
         if (it) it.qty = Number(qty);
       }
     } else return false;
-    i.markModified('items');
-    await i.save();
+    await this.indents.update(i.companyId, i.id, { items: i.items });
     await this.dir.setAwaiting(turn.user.phone, null);
     const site = await this.siteRepo.inCompany(i.companyId, i.siteId);
-    await turn.reply({ kind: 'buttons', text: INDENT(turn).updated(i.number, itemsText(i), site?.name), buttons: this.buttons(String(i._id), turn) });
+    await turn.reply({ kind: 'buttons', text: INDENT(turn).updated(i.number, itemsText(i), site?.name), buttons: this.buttons(String(i.id), turn) });
     return true;
   }
 
@@ -204,7 +201,7 @@ export class IndentFlow implements FlowHandler {
     if (turn.user.role !== 'OWNER') return turn.reply(t.ownerOnly);
     const i = await this.load(turn, id);
     if (!i) return turn.reply(t.notFound);
-    await this.indents.update(i.companyId, i._id, { status: 'HOLD' });
+    await this.indents.update(i.companyId, i.id, { status: 'HOLD' });
     await turn.reply(t.held(i.number));
     await this.tellRequester(i, turn.company, (r) => r.heldTell(i.number, itemsText(i)));
   }

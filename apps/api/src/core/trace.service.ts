@@ -1,5 +1,4 @@
 import type { MessageTraceDto } from '@octo/shared';
-import { Types } from 'mongoose';
 import { Wire } from '../common/wire';
 
 /** What is known about an inbound message when it arrives. */
@@ -18,8 +17,8 @@ export interface TraceStart {
 /** Filled in once the router knows who is speaking and has logged the message. */
 export interface TracePatch {
   conv?: string;
-  messageLogId?: Types.ObjectId | null;
-  who?: { companyId?: Types.ObjectId | null; userId?: Types.ObjectId | null; role?: string | null; name?: string | null };
+  messageLogId?: string | null;
+  who?: { companyId?: string | null; userId?: string | null; role?: string | null; name?: string | null };
 }
 
 export interface StepOptions {

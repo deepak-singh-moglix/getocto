@@ -1,5 +1,4 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Types } from 'mongoose';
 import type { Lead as LeadDto } from '@octo/shared';
 import type { Session } from '../auth/auth.service';
 import { Wire } from '../common/wire';
@@ -8,6 +7,7 @@ import { MessagingService } from '../core/messaging.service';
 import { CompanyRepository, LeadRepository, UserRepository } from '../repositories';
 import { Company, Lead, LEAD_STATUSES, LeadActivity, LeadStatus } from '../schemas';
 import { LeadsService } from './leads.service';
+import { isRecordId } from '../repositories';
 
 const clip = (v: unknown, n: number) =>
   typeof v === 'string'
@@ -59,7 +59,7 @@ export class LeadsServiceImpl implements LeadsService {
   }
 
   async add(b: Record<string, unknown>, s: Session): Promise<Wire<LeadDto>> {
-    return (await this.save(b, s.sub, clip(b?.source, 300) ?? 'Added by team')).toObject();
+    return await this.save(b, s.sub, clip(b?.source, 300) ?? 'Added by team');
   }
 
   async update(id: string, b: { status?: string; followUpAt?: string | null; note?: string }, s: Session): Promise<Wire<LeadDto>> {
@@ -87,7 +87,7 @@ export class LeadsServiceImpl implements LeadsService {
       );
     }
     if (typeof b?.note === 'string') $set.note = b.note.slice(0, 1000);
-    return this.found(await this.leads.apply(lead._id, $set, add));
+    return this.found(await this.leads.apply(lead.id, $set, add));
   }
 
   async addActivity(id: string, b: { kind?: string; text?: string }, s: Session): Promise<Wire<LeadDto>> {
@@ -101,14 +101,14 @@ export class LeadsServiceImpl implements LeadsService {
       $set.status = 'CONTACTED';
       add.push(this.act('STATUS', 'New → Contacted', s));
     }
-    return this.found(await this.leads.apply(lead._id, $set, add));
+    return this.found(await this.leads.apply(lead.id, $set, add));
   }
 
   async convert(id: string, companyId: string | undefined, s: Session): Promise<Wire<LeadDto>> {
     const lead = await this.find(id);
     let company: Company | null = null;
     if (companyId) {
-      if (!Types.ObjectId.isValid(companyId)) throw new BadRequestException();
+      if (!isRecordId(companyId)) throw new BadRequestException();
       company = await this.companies.byId(companyId);
     } else {
       // Same phone as an owner who already signed up on WhatsApp.
@@ -117,7 +117,7 @@ export class LeadsServiceImpl implements LeadsService {
     }
     if (!company) throw new NotFoundException('No customer found for this lead. Pick one.');
     return this.found(
-      await this.leads.apply(lead._id, { status: 'WON', companyId: company._id, followUpAt: null }, [
+      await this.leads.apply(lead.id, { status: 'WON', companyId: company.id, followUpAt: null }, [
         this.act('CONVERTED', `Became customer: ${company.name}`, s),
       ]),
     );
@@ -156,7 +156,7 @@ export class LeadsServiceImpl implements LeadsService {
   }
 
   private async find(id: string) {
-    if (!Types.ObjectId.isValid(id)) throw new BadRequestException();
+    if (!isRecordId(id)) throw new BadRequestException();
     const lead = await this.leads.byId(id);
     if (!lead) throw new NotFoundException();
     return lead;

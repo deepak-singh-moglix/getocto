@@ -5,7 +5,7 @@ import { Id, ObjectId, ts } from './common';
 
 export type ReceiptStatus = 'AWAITING_DEALER_PHONE' | 'PENDING_DEALER' | 'VERIFIED' | 'DISPUTED';
 export interface MaterialReceipt {
-  _id: Id;
+  id: string;
   companyId: Id;
   siteId: Id;
   dealerId?: Id | null;
@@ -53,7 +53,7 @@ export const MaterialReceiptSchema = new Schema<MaterialReceipt>(
 );
 
 export interface DailyProgress {
-  _id: Id;
+  id: string;
   companyId: Id;
   siteId: Id;
   dateKey: string;
@@ -90,7 +90,7 @@ DailyProgressSchema.index({ siteId: 1, dateKey: 1 }, { unique: true });
 
 /** Private alerts for the owner (duplicate bill, rate spike, dispute). */
 export interface Alert {
-  _id: Id;
+  id: string;
   companyId: Id;
   kind: 'DUPLICATE_BILL' | 'DUPLICATE_UTR' | 'RATE_SPIKE' | 'DISPUTE' | string;
   message: string;

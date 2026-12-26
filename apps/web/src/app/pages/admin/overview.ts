@@ -120,7 +120,7 @@ import { EmptyCompany } from './shared';
                 <a class="o-right link" routerLink="../alerts">View all</a>
               </div>
               <div class="o-list">
-                @for (a of d.alerts.slice(0, 5); track a._id) {
+                @for (a of d.alerts.slice(0, 5); track a.id) {
                   <div class="alert">
                     <span class="o-badge" [class.danger]="a.kind !== 'RATE_SPIKE'" [class.warn]="a.kind === 'RATE_SPIKE'">{{ alertLabel(a.kind) }}</span>
                     <span class="msg">{{ clean(a.message) }}</span>
@@ -141,7 +141,7 @@ import { EmptyCompany } from './shared';
                 <a class="o-right link" routerLink="../ledger">Open ledger</a>
               </div>
               <div class="o-list">
-                @for (e of d.entries.slice(0, 6); track e._id) {
+                @for (e of d.entries.slice(0, 6); track e.id) {
                   <div class="act" [class.struck]="e.status === 'REVERSED'">
                     <span class="o-badge" [class.info]="e.kind === 'IMPREST'" [class.primary]="e.kind !== 'IMPREST'">{{
                       e.kind === 'IMPREST' ? 'Imprest' : e.mode === 'UPI' ? 'UPI' : 'Cash'

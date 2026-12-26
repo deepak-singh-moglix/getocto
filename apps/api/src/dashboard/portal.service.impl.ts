@@ -91,14 +91,14 @@ export class PortalServiceImpl implements PortalService {
 
   async me(phone: string) {
     const { user, company, sites } = await this.dash.user(phone);
-    return { role: user.role, name: user.name, company: company.name, sites: sites.map((s) => ({ id: idStr(s._id), name: s.name })) };
+    return { role: user.role, name: user.name, company: company.name, sites: sites.map((s) => ({ id: idStr(s.id), name: s.name })) };
   }
 
   /** Replaces a site's budget from the portal form. Amounts in rupees; 0 or empty removes a line. */
   async setBudget(phone: string, siteId: string, body: BudgetInput) {
     const { user, sites } = await this.dash.user(phone);
     if (user.role !== 'OWNER') throw new ForbiddenException('Only the owner can set budgets');
-    const site = sites.find((s) => idStr(s._id) === siteId);
+    const site = sites.find((s) => idStr(s.id) === siteId);
     if (!site) throw new NotFoundException('Site not found');
     const amount = (v: unknown, what: string) => {
       if (v === null || v === undefined || v === '') return null;
@@ -138,8 +138,8 @@ export class PortalServiceImpl implements PortalService {
       categories: this.cats(d.spend),
       trend: r.days.map((day) => ({
         day,
-        total: d.daily.filter((x: any) => x._id.day === day).reduce((a, x: any) => a + x.amount, 0),
-        bySite: Object.fromEntries(siteRows.map((s) => [s.id, d.daily.find((x: any) => x._id.day === day && idStr(x._id.siteId) === s.id)?.amount ?? 0])),
+        total: d.daily.filter((x: any) => x.day === day).reduce((a, x: any) => a + x.amount, 0),
+        bySite: Object.fromEntries(siteRows.map((s) => [s.id, d.daily.find((x: any) => x.day === day && idStr(x.siteId) === s.id)?.amount ?? 0])),
       })),
       attention: this.attention(d, siteRows),
     };
@@ -149,8 +149,8 @@ export class PortalServiceImpl implements PortalService {
   private async loadOverview(phone: string, r: Range) {
     const { user, company, sites } = await this.dash.user(phone);
     const owner = user.role === 'OWNER';
-    const cid = company._id;
-    const siteIds = sites.map((s) => s._id);
+    const cid = company.id;
+    const siteIds = sites.map((s) => s.id);
     const [spend, daily, given, wallets, receipts, att, prog, pendingUpi, alerts, toVerify, toApprove] = await Promise.all([
       this.entries.spendBreakdown(cid, siteIds, r.start, r.end),
       this.entries.dailySpend(cid, siteIds, r.start, r.end),
@@ -166,16 +166,16 @@ export class PortalServiceImpl implements PortalService {
     ]);
     // Budgets cover the whole project, not the date range; only the owner sees them.
     const budgetViews = owner ? await Promise.all(sites.map((s) => this.budgets.view(s))) : [];
-    const myWallets = wallets.filter((w) => siteIds.some((s) => idStr(s) === idStr(w.siteId)) && (owner || idStr(w.holderId) === idStr(user._id)));
+    const myWallets = wallets.filter((w) => siteIds.some((s) => idStr(s) === idStr(w.siteId)) && (owner || idStr(w.holderId) === idStr(user.id)));
     return { user, sites, spend, daily, given, myWallets, receipts, att, prog, pendingUpi, alerts, toVerify, toApprove, budgetViews };
   }
 
   /** One site's line on the overview, with the flags that put it on the attention list. */
   private siteRow(d: OverviewData, r: Range, s: OverviewData['sites'][number], budget: OverviewData['budgetViews'][number] | undefined) {
-    const sid = idStr(s._id);
+    const sid = idStr(s.id);
     const today = istDateKey();
     const main = budget?.lines[0] ?? null;
-    const rows = d.spend.filter((x: any) => idStr(x._id.siteId) === sid);
+    const rows = d.spend.filter((x: any) => idStr(x.siteId) === sid);
     const recs = d.receipts.filter((x) => idStr(x.siteId) === sid);
     const a = d.att.filter((x) => idStr(x.siteId) === sid);
     const p = d.prog.filter((x) => idStr(x.siteId) === sid);
@@ -194,10 +194,10 @@ export class PortalServiceImpl implements PortalService {
       id: sid,
       name: s.name,
       spend: rows.reduce((x, y: any) => x + y.amount, 0),
-      cash: rows.filter((y: any) => y._id.mode === 'CASH').reduce((x, y: any) => x + y.amount, 0),
-      upi: rows.filter((y: any) => y._id.mode === 'UPI').reduce((x, y: any) => x + y.amount, 0),
+      cash: rows.filter((y: any) => y.mode === 'CASH').reduce((x, y: any) => x + y.amount, 0),
+      upi: rows.filter((y: any) => y.mode === 'UPI').reduce((x, y: any) => x + y.amount, 0),
       entries: rows.reduce((x, y: any) => x + y.n, 0),
-      imprest: d.given.find((g: any) => idStr(g._id) === sid)?.amount ?? 0,
+      imprest: d.given.find((g) => g.siteId === sid)?.amount ?? 0,
       cashWithEngineers: cash,
       deliveries: recs.length,
       verified: recs.filter((x) => x.status === 'VERIFIED').length,
@@ -225,7 +225,7 @@ export class PortalServiceImpl implements PortalService {
         const head = l.key === 'TOTAL' ? 'budget' : `${l.label} budget`;
         const name = d.sites[i].name;
         const text = l.left < 0 ? `${name}: over the ${head} by ${inrPlain(-l.left)}` : `${name}: ${l.pct}% of the ${head} used, ${inrPlain(l.left)} left`;
-        out.push({ kind: 'budget', text, link: `/dash/site/${idStr(d.sites[i]._id)}` });
+        out.push({ kind: 'budget', text, link: `/dash/site/${idStr(d.sites[i].id)}` });
       }
     });
     if (d.pendingUpi) out.push({ kind: 'upi', text: `${n(d.pendingUpi, 'UPI payment', 'UPI payments')} waiting for a site/head`, link: '/dash/money' });
@@ -251,7 +251,7 @@ export class PortalServiceImpl implements PortalService {
       },
       budget: d.owner ? await this.budgets.view(d.site) : null,
       kpis: this.siteKpis(d),
-      categories: this.cats(d.exp.map((e) => ({ _id: { category: e.category }, amount: e.amount }))),
+      categories: this.cats(d.exp),
       trend: this.siteTrend(d, r),
       engineers: d.siteWallets.map((w) => ({ engineer: d.who(w.holderId), given: w.given, spent: w.spent, balance: w.balance })),
       entries: this.siteEntries(d),
@@ -284,14 +284,14 @@ export class PortalServiceImpl implements PortalService {
   /** Everything the site page shows, read in one go, plus name lookups. */
   private async loadSite(phone: string, siteId: string, r: Range) {
     const { user, company, sites } = await this.dash.user(phone);
-    const site = sites.find((s) => idStr(s._id) === siteId);
+    const site = sites.find((s) => idStr(s.id) === siteId);
     if (!site) throw new NotFoundException('Site not found');
     const owner = user.role === 'OWNER';
-    const cid = company._id;
-    const sid = site._id;
+    const cid = company.id;
+    const sid = site.id;
     const [people, entries, wallets, receipts, att, workers, prog, jobs, trades, indents, transfers, rentals, bills] = await Promise.all([
       this.userRepo.ofCompany(cid),
-      this.entries.search(cid, { siteIds: [sid], from: r.start, to: r.end, ...(owner ? {} : { madeOrHeldBy: user._id }) }, { limit: 1000 }),
+      this.entries.search(cid, { siteIds: [sid], from: r.start, to: r.end, ...(owner ? {} : { madeOrHeldBy: user.id }) }, { limit: 1000 }),
       this.ledger.wallets(cid),
       this.receipts.search(cid, { siteIds: [sid], from: r.start, to: r.end }),
       this.attendance.search(cid, { siteIds: [sid], fromKey: r.from, toKey: r.to }),
@@ -322,9 +322,9 @@ export class PortalServiceImpl implements PortalService {
       bills,
       /** Expenses the owner sees as site spend (personal ones are not site cost). */
       exp: entries.filter((e) => e.kind === 'EXPENSE' && e.category !== 'PERSONAL'),
-      siteWallets: wallets.filter((w) => idStr(w.siteId) === siteId && (owner || idStr(w.holderId) === idStr(user._id))),
-      who: (id: unknown) => people.find((p) => idStr(p._id) === idStr(id))?.name ?? '—',
-      siteName: (id: unknown) => sites.find((s) => idStr(s._id) === idStr(id))?.name ?? '—',
+      siteWallets: wallets.filter((w) => idStr(w.siteId) === siteId && (owner || idStr(w.holderId) === idStr(user.id))),
+      who: (id: unknown) => people.find((p) => idStr(p.id) === idStr(id))?.name ?? '—',
+      siteName: (id: unknown) => sites.find((s) => idStr(s.id) === idStr(id))?.name ?? '—',
     };
   }
 
@@ -352,7 +352,7 @@ export class PortalServiceImpl implements PortalService {
 
   private siteEntries(d: SiteData) {
     return d.entries.slice(0, 300).map((e) => ({
-      id: idStr(e._id),
+      id: idStr(e.id),
       at: e.occurredAt,
       kind: e.kind,
       mode: e.mode,
@@ -382,7 +382,7 @@ export class PortalServiceImpl implements PortalService {
     return {
       received: [...totals.values()].sort((a, b) => b.deliveries - a.deliveries),
       deliveries: d.receipts.map((x) => ({
-        id: idStr(x._id),
+        id: idStr(x.id),
         at: x.createdAt,
         dealer: x.dealerName,
         items: itemsText(x),
@@ -423,12 +423,12 @@ export class PortalServiceImpl implements PortalService {
 
   /** Haazri days, the workers with their days, and subcontractor jobs. */
   private siteLabour(d: SiteData) {
-    const trade = (id: unknown) => d.trades.find((t) => idStr(t._id) === idStr(id));
+    const trade = (id: unknown) => d.trades.find((t) => idStr(t.id) === idStr(id));
     return {
       days: d.att.map((a) => ({
         date: a.dateKey,
         heads: heads(a),
-        present: a.present.map((p) => d.workers.find((w) => idStr(w._id) === idStr(p))?.name).filter((n): n is string => !!n),
+        present: a.present.map((p) => d.workers.find((w) => idStr(w.id) === idStr(p))?.name).filter((n): n is string => !!n),
         photos: a.mediaIds.map(idStr),
         by: d.who(a.reportedBy),
         located: !!a.location,
@@ -437,7 +437,7 @@ export class PortalServiceImpl implements PortalService {
         name: w.name,
         kind: w.kind,
         rate: w.dailyRate,
-        days: d.att.filter((a) => a.present.some((p) => idStr(p) === idStr(w._id))).length,
+        days: d.att.filter((a) => a.present.some((p) => idStr(p) === idStr(w.id))).length,
       })),
       trades: d.jobs.map((j) => ({
         at: j.createdAt,
@@ -458,17 +458,17 @@ export class PortalServiceImpl implements PortalService {
   /** Every ledger line in the range, filterable by site and type. */
   async ledgerRows(phone: string, r: Range, siteId?: string) {
     const { user, company, sites } = await this.dash.user(phone);
-    const ids = siteId ? sites.filter((s) => idStr(s._id) === siteId).map((s) => s._id) : sites.map((s) => s._id);
+    const ids = siteId ? sites.filter((s) => idStr(s.id) === siteId).map((s) => s.id) : sites.map((s) => s.id);
     if (siteId && !ids.length) throw new NotFoundException('Site not found');
-    const mine = user.role !== 'OWNER' ? { madeOrHeldBy: user._id } : {};
+    const mine = user.role !== 'OWNER' ? { madeOrHeldBy: user.id } : {};
     const [rows, people] = await Promise.all([
-      this.entries.search(company._id, { siteIds: ids, from: r.start, to: r.end, ...mine }, { limit: 5000 }),
-      this.userRepo.ofCompany(company._id),
+      this.entries.search(company.id, { siteIds: ids, from: r.start, to: r.end, ...mine }, { limit: 5000 }),
+      this.userRepo.ofCompany(company.id),
     ]);
-    const who = (id: unknown) => people.find((p) => idStr(p._id) === idStr(id))?.name ?? '';
-    const siteName = (id: unknown) => sites.find((s) => idStr(s._id) === idStr(id))?.name ?? '';
+    const who = (id: unknown) => people.find((p) => idStr(p.id) === idStr(id))?.name ?? '';
+    const siteName = (id: unknown) => sites.find((s) => idStr(s.id) === idStr(id))?.name ?? '';
     return rows.map((e) => ({
-      id: idStr(e._id),
+      id: idStr(e.id),
       at: e.occurredAt,
       site: siteName(e.siteId),
       kind: e.kind,
@@ -489,7 +489,7 @@ export class PortalServiceImpl implements PortalService {
   async dealers(phone: string) {
     const { user, company } = await this.dash.user(phone);
     if (user.role !== 'OWNER') throw new ForbiddenException();
-    const dealers = await this.dir.companyDealers(company._id);
+    const dealers = await this.dir.companyDealers(company.id);
     const ks = await Promise.all(dealers.map((d) => this.khata.build(d)));
     return ks
       .map((k) => ({
@@ -510,30 +510,30 @@ export class PortalServiceImpl implements PortalService {
   async alertList(phone: string) {
     const { user, company } = await this.dash.user(phone);
     if (user.role !== 'OWNER') throw new ForbiddenException();
-    const rows = await this.alerts.latest(company._id, 200);
-    return rows.map((a) => ({ id: idStr(a._id), kind: a.kind, message: a.message.replace(/\*/g, ''), status: a.status ?? 'OPEN', at: a.createdAt }));
+    const rows = await this.alerts.latest(company.id, 200);
+    return rows.map((a) => ({ id: idStr(a.id), kind: a.kind, message: a.message.replace(/\*/g, ''), status: a.status ?? 'OPEN', at: a.createdAt }));
   }
 
   /** Labour across sites: attendance per site per day and subcontractor jobs. */
   async labour(phone: string, r: Range) {
     const { company, sites } = await this.dash.user(phone);
-    const ids = sites.map((s) => s._id);
+    const ids = sites.map((s) => s.id);
     const [att, jobs, trades] = await Promise.all([
-      this.attendance.search(company._id, { siteIds: ids, fromKey: r.from, toKey: r.to }),
-      this.tradeJobs.onSites(company._id, ids, r.start, r.end),
-      this.dir.companyTrades(company._id),
+      this.attendance.search(company.id, { siteIds: ids, fromKey: r.from, toKey: r.to }),
+      this.tradeJobs.onSites(company.id, ids, r.start, r.end),
+      this.dir.companyTrades(company.id),
     ]);
-    const tradeOf = (id: unknown) => trades.find((t) => idStr(t._id) === idStr(id));
+    const tradeOf = (id: unknown) => trades.find((t) => idStr(t.id) === idStr(id));
     return {
       range: { from: r.from, to: r.to },
-      sites: sites.map((s) => ({ id: idStr(s._id), name: s.name })),
+      sites: sites.map((s) => ({ id: idStr(s.id), name: s.name })),
       grid: r.days.map((d) => ({
         day: d,
         bySite: Object.fromEntries(
           sites.map((s) => [
-            idStr(s._id),
+            idStr(s.id),
             (() => {
-              const a = att.find((x) => x.dateKey === d && idStr(x.siteId) === idStr(s._id));
+              const a = att.find((x) => x.dateKey === d && idStr(x.siteId) === idStr(s.id));
               return a ? (a.headCount ?? a.present.length) : null;
             })(),
           ]),
@@ -541,7 +541,7 @@ export class PortalServiceImpl implements PortalService {
       })),
       trades: jobs.map((j) => ({
         at: j.createdAt,
-        site: sites.find((s) => idStr(s._id) === idStr(j.siteId))?.name ?? '—',
+        site: sites.find((s) => idStr(s.id) === idStr(j.siteId))?.name ?? '—',
         trade: tradeOf(j.tradeId)?.name ?? '—',
         type: tradeOf(j.tradeId)?.trade ?? '',
         kind: j.kind,
@@ -554,11 +554,11 @@ export class PortalServiceImpl implements PortalService {
   }
 
   /** Spend summed by category label. */
-  private cats(rows: any[]) {
+  private cats(rows: { category?: string | null; amount: number }[]) {
     const m = new Map<string, number>();
     for (const r of rows) {
-      if (r._id?.category === 'PERSONAL') continue;
-      const k = label(r._id?.category);
+      if (r.category === 'PERSONAL') continue;
+      const k = label(r.category ?? '');
       m.set(k, (m.get(k) ?? 0) + r.amount);
     }
     return [...m.entries()].map(([label, amount]) => ({ label, amount })).sort((a, b) => b.amount - a.amount);

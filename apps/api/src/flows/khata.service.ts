@@ -1,4 +1,3 @@
-import { Types } from 'mongoose';
 import { Dealer } from '../schemas';
 
 export interface KhataRow {
@@ -31,7 +30,7 @@ export interface Khata {
  */
 export abstract class KhataService {
   /** The company's dealer whose name is closest to `name`, or null. */
-  abstract findDealer(companyId: Types.ObjectId, name: string | null | undefined): Promise<Dealer | null>;
+  abstract findDealer(companyId: string, name: string | null | undefined): Promise<Dealer | null>;
   abstract build(dealer: Dealer): Promise<Khata>;
   /** A link the owner forwards to the dealer: opens the khata page, no login. 30 days. */
   abstract link(dealerId: string): string;

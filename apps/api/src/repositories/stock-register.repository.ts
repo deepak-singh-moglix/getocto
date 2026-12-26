@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { RegisterRow, StockRegister } from '../schemas';
 import { BaseRepository } from './base.repository';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 /** Register pages read from photos: drafts the user checks, then saved or cancelled. */
 @Injectable()
@@ -14,7 +14,7 @@ export class StockRegisterRepository extends BaseRepository<StockRegister> {
   }
 
   inCompany(companyId: Ref, id: Ref) {
-    return this.model.findOne({ _id: id, companyId }).lean();
+    return this.one(this.model.findOne({ _id: id, companyId }).lean());
   }
 
   /** Changes a draft's rows; false if it is no longer a draft (already saved or cancelled). */

@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { Lang, langOf } from '../common/i18n';
 import { Interpretation, QueryPeriod } from '../common/types';
 import { fuzzyPick, inr, istDateKey, istDayRange, normName, titleCase } from '../common/util';
@@ -10,7 +9,7 @@ import { MessagingService } from '../core/messaging.service';
 import { Site, User, Worker } from '../schemas';
 import { periodRange } from './query.flow';
 import { SiteResolver } from './site.resolver';
-import { choose, oid, Turn } from './turn';
+import { choose, Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { previousWeek, wageWeek } from './wages';
 import { AttendanceRepository, WorkerRepository } from '../repositories';
@@ -67,13 +66,13 @@ export class LabourFlow implements FlowHandler {
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
     const kind = titleCase(w.kind || 'Labour');
-    const all = await this.workers.activeOf(turn.company._id);
+    const all = await this.workers.activeOf(turn.company.id);
     const existing = fuzzyPick(w.name, all, (x) => [x.name]);
     const same = existing && normName(existing.name) === normName(w.name) ? existing : null;
     if (same) {
-      await this.workers.update(same.companyId, same._id, { dailyRate: Number(w.dailyRate), kind, siteId: res.site._id });
+      await this.workers.update(same.companyId, same.id, { dailyRate: Number(w.dailyRate), kind, siteId: res.site.id });
     } else {
-      await this.workers.create({ companyId: turn.company._id, siteId: res.site._id, name: titleCase(w.name), kind, dailyRate: Number(w.dailyRate) });
+      await this.workers.create({ companyId: turn.company.id, siteId: res.site.id, name: titleCase(w.name), kind, dailyRate: Number(w.dailyRate) });
     }
     await turn.reply(t.workerSaved(titleCase(w.name), kind, inr(Number(w.dailyRate)), res.site.name, !!same));
   }
@@ -83,23 +82,23 @@ export class LabourFlow implements FlowHandler {
   /** `lang`: the supervisor's reply language; the template (window closed) is always Hinglish. */
   async promptSupervisor(sup: User, site: Site, lang: Lang = langOf(sup)) {
     const [t, hi] = [LABOUR(lang), LABOUR('hinglish')];
-    const button = (title: string) => [{ id: `haazri_start:${site._id}`, title }];
+    const button = (title: string) => [{ id: `haazri_start:${site.id}`, title }];
     await this.messaging.sendProactive(
       sup.phone,
       { kind: 'buttons', text: t.prompt(site.name), buttons: button(t.promptButton) },
       { kind: 'template', name: 'octo_haazri', language: 'hi', params: [site.name], preview: hi.prompt(site.name), buttons: button(hi.promptButton) },
       { job: 'haazri_prompt' },
     );
-    await this.dir.setActiveSite(sup.phone, site._id);
+    await this.dir.setActiveSite(sup.phone, site.id);
     await this.dir.setState(sup.phone, {
-      awaiting: { type: 'HAAZRI', data: { siteId: String(site._id), dateKey: istDateKey() }, expiresAt: new Date(Date.now() + 4 * 3600_000) },
+      awaiting: { type: 'HAAZRI', data: { siteId: String(site.id), dateKey: istDateKey() }, expiresAt: new Date(Date.now() + 4 * 3600_000) },
     });
   }
 
   async start(turn: Turn, siteId: string) {
-    const site = turn.sites.find((s) => String(s._id) === siteId);
+    const site = turn.sites.find((s) => String(s.id) === siteId);
     if (!site) return turn.reply(LABOUR(turn).noSite);
-    await this.dir.setActiveSite(turn.user.phone, site._id);
+    await this.dir.setActiveSite(turn.user.phone, site.id);
     await this.dir.setAwaiting(turn.user.phone, 'HAAZRI', { siteId, dateKey: istDateKey() }, 240);
     await turn.reply(LABOUR(turn).sendPhoto(site.name));
   }
@@ -118,23 +117,23 @@ export class LabourFlow implements FlowHandler {
     a.names = (a.names ?? []).filter((n) => said && ` ${said} `.includes(` ${normName(n).split(' ')[0]} `));
     const workers = await this.labour.siteWorkers(site);
     const named = (a.names ?? []).map((n) => fuzzyPick(n, workers, (w) => [w.name])).filter(<T>(w: T | undefined): w is T => !!w);
-    const present = a.all ? workers.filter((w) => !absent.includes(String(w._id))).map((w) => w._id) : named.map((w) => w._id);
+    const present = a.all ? workers.filter((w) => !absent.includes(String(w.id))).map((w) => w.id) : named.map((w) => w.id);
     const isPhoto = !!turn.media?.mimeType.startsWith('image/');
-    if (isPhoto) await this.media.setMeta(turn.media!._id, { kind: 'HAAZRI' });
+    if (isPhoto) await this.media.setMeta(turn.media!.id, { kind: 'HAAZRI' });
 
-    const doc = await this.attendance.mark(turn.company._id, site._id, dateKey, {
-      reportedBy: turn.user._id,
+    const doc = await this.attendance.mark(turn.company.id, site.id, dateKey, {
+      reportedBy: turn.user.id,
       headCount: a.headCount ?? (present.length || null),
       present,
       exact: !!a.all,
-      mediaId: isPhoto ? turn.media!._id : null,
+      mediaId: isPhoto ? turn.media!.id : null,
       location: turn.msg.location,
     });
     if (turn.state.awaiting?.type === 'HAAZRI') await this.dir.setAwaiting(turn.user.phone, null);
 
     const t = LABOUR(turn);
-    const names = workers.filter((w) => doc.present.some((p) => String(p) === String(w._id))).map((w) => w.name);
-    const absentNames = workers.filter((w) => absent.includes(String(w._id))).map((w) => w.name);
+    const names = workers.filter((w) => doc.present.some((p) => String(p) === String(w.id))).map((w) => w.name);
+    const absentNames = workers.filter((w) => absent.includes(String(w.id))).map((w) => w.name);
     const lines = [
       t.haazriHead(site.name, String(doc.headCount ?? '?'), !!(isPhoto && a.headCount)),
       names.length ? t.present(names.join(', ')) : '',
@@ -153,11 +152,11 @@ export class LabourFlow implements FlowHandler {
 
   /** Menu → Haazri lagao: the site's workers can be marked by tap; with none yet, ask for the photo. */
   async tapStart(turn: Turn, siteId: string) {
-    const site = turn.sites.find((s) => String(s._id) === siteId);
+    const site = turn.sites.find((s) => String(s.id) === siteId);
     if (!site) return turn.reply(LABOUR(turn).noSite);
     const workers = await this.labour.siteWorkers(site);
     if (!workers.length) return this.start(turn, siteId);
-    await this.dir.setActiveSite(turn.user.phone, site._id);
+    await this.dir.setActiveSite(turn.user.phone, site.id);
     await this.dir.setAwaiting(turn.user.phone, 'HAAZRI', { siteId, dateKey: istDateKey(), absent: [] }, 240);
     const names = workers.map((w) => w.name).join(', ');
     return turn.reply({ kind: 'buttons', text: LABOUR(turn).tapHead(site.name, names), buttons: haazriButtons(site, workers.length, turn.lang) });
@@ -165,28 +164,28 @@ export class LabourFlow implements FlowHandler {
 
   /** [Kuch nahi aaye] lists who can still be marked absent; a row marks one and asks "aur koi?". */
   async markAbsent(turn: Turn, siteId: string, workerId?: string) {
-    const site = turn.sites.find((s) => String(s._id) === siteId);
+    const site = turn.sites.find((s) => String(s.id) === siteId);
     const t = LABOUR(turn);
     if (!site) return turn.reply(t.noSite);
     const workers = await this.labour.siteWorkers(site);
     const absent = new Set(this.tapAbsent(turn, siteId));
-    if (workerId && workers.some((w) => String(w._id) === workerId)) absent.add(workerId);
+    if (workerId && workers.some((w) => String(w.id) === workerId)) absent.add(workerId);
     await this.dir.setAwaiting(turn.user.phone, 'HAAZRI', { siteId, dateKey: istDateKey(), absent: [...absent] }, 240);
-    const left = workers.filter((w) => !absent.has(String(w._id)));
+    const left = workers.filter((w) => !absent.has(String(w.id)));
     if (!workerId) {
       if (!left.length) return this.tapDone(turn, siteId);
-      const rows = left.map((w) => ({ id: `haazri_off:${site._id}:${w._id}`, title: w.name, description: w.kind }));
+      const rows = left.map((w) => ({ id: `haazri_off:${site.id}:${w.id}`, title: w.name, description: w.kind }));
       return turn.reply(choose(t.whoAbsent, rows, t.pickAbsent, 'Workers'));
     }
-    const off = workers.filter((w) => absent.has(String(w._id))).map((w) => w.name);
-    const buttons = [{ id: `haazri_done:${site._id}`, title: t.doneButton(left.length) }];
-    if (left.length) buttons.unshift({ id: `haazri_off:${site._id}`, title: t.moreAbsentButton });
+    const off = workers.filter((w) => absent.has(String(w.id))).map((w) => w.name);
+    const buttons = [{ id: `haazri_done:${site.id}`, title: t.doneButton(left.length) }];
+    if (left.length) buttons.unshift({ id: `haazri_off:${site.id}`, title: t.moreAbsentButton });
     return turn.reply({ kind: 'buttons', text: t.absentSoFar(off.join(', ')), buttons });
   }
 
   /** [Ho gaya]: everyone on the site's list except the ones marked absent. */
   async tapDone(turn: Turn, siteId: string) {
-    if (!turn.sites.some((s) => String(s._id) === siteId)) return turn.reply(LABOUR(turn).noSite);
+    if (!turn.sites.some((s) => String(s.id) === siteId)) return turn.reply(LABOUR(turn).noSite);
     return this.record(turn, { intent: 'ATTENDANCE', confidence: 1, attendance: { all: true } }, siteId, this.tapAbsent(turn, siteId));
   }
 
@@ -197,7 +196,7 @@ export class LabourFlow implements FlowHandler {
   }
 
   async markAll(turn: Turn, siteId: string) {
-    const site = turn.sites.find((s) => String(s._id) === siteId);
+    const site = turn.sites.find((s) => String(s.id) === siteId);
     if (!site) return turn.reply(LABOUR(turn).noSite);
     return this.record(turn, { intent: 'ATTENDANCE', confidence: 1, attendance: { all: true } }, siteId);
   }
@@ -205,33 +204,33 @@ export class LabourFlow implements FlowHandler {
   /** A live-location pin: attach to today's haazri of the active site. */
   async onLocation(turn: Turn) {
     const siteId = turn.state.awaiting?.type === 'HAAZRI' ? turn.state.awaiting.data?.siteId : turn.state.activeSiteId;
-    const site = turn.sites.find((s) => String(s._id) === String(siteId)) ?? (turn.sites.length === 1 ? turn.sites[0] : undefined);
+    const site = turn.sites.find((s) => String(s.id) === String(siteId)) ?? (turn.sites.length === 1 ? turn.sites[0] : undefined);
     if (!site || !turn.msg.location) return turn.reply(LABOUR(turn).locationNoHaazri);
-    await this.attendance.setLocation(turn.company._id, site._id, istDateKey(), turn.msg.location, turn.user._id);
+    await this.attendance.setLocation(turn.company.id, site.id, istDateKey(), turn.msg.location, turn.user.id);
     return turn.reply(LABOUR(turn).locationSaved(site.name));
   }
 
   /* ───────── Hafta ───────── */
 
-  async calc(companyId: Types.ObjectId, worker: Worker, period: QueryPeriod) {
+  async calc(companyId: string, worker: Worker, period: QueryPeriod) {
     const { from, to } = periodRange(period);
     return this.labour.tally(companyId, worker, from, to);
   }
 
   async haftaOf(turn: Turn, workerId: string) {
-    const worker = await this.workers.inCompany(turn.company._id, oid(workerId));
+    const worker = await this.workers.inCompany(turn.company.id, workerId);
     if (!worker) return turn.reply(LABOUR(turn).noWorker);
     return this.hafta(turn, { intent: 'HAFTA', confidence: 1 }, worker);
   }
 
   async hafta(turn: Turn, interp: Interpretation, picked?: Worker) {
     const asked = interp.query?.name ?? interp.worker?.name ?? interp.person?.name;
-    const all = picked ? [picked] : await this.workers.activeOf(turn.company._id);
+    const all = picked ? [picked] : await this.workers.activeOf(turn.company.id);
     const worker = picked ?? (asked ? fuzzyPick(asked, all, (w) => [w.name]) : null);
     const t = LABOUR(turn);
     if (!worker) {
       if (!all.length) return turn.reply(t.addWorkerFirst);
-      const rows = all.map((w) => ({ id: `hafta_of:${w._id}`, title: w.name, description: t.workerRow(w.kind, inr(w.dailyRate)) }));
+      const rows = all.map((w) => ({ id: `hafta_of:${w.id}`, title: w.name, description: t.workerRow(w.kind, inr(w.dailyRate)) }));
       const more = all.length > 10 ? t.moreWorkers(all.length - 10, all[10].name) : '';
       return turn.reply(choose(t.whoseHafta(more), rows, t.pickWorker, 'Workers'));
     }
@@ -241,8 +240,8 @@ export class LabourFlow implements FlowHandler {
     if (period === 'WEEK' || period === 'LAST_WEEK') {
       let wk = wageWeek(turn.company.settings?.wageDay ?? 6);
       if (period === 'LAST_WEEK') wk = previousWeek(wk);
-      c = await this.labour.tally(turn.company._id, worker, istDayRange(wk.from).start, istDayRange(wk.to).end);
-    } else c = await this.calc(turn.company._id, worker, period);
+      c = await this.labour.tally(turn.company.id, worker, istDayRange(wk.from).start, istDayRange(wk.to).end);
+    } else c = await this.calc(turn.company.id, worker, period);
     const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
     const range = c.from ? `${day(c.from)} – ${day(c.to ? new Date(c.to.getTime() - 1) : new Date())}` : QUERY(turn).period[period];
     const text =
@@ -255,24 +254,24 @@ export class LabourFlow implements FlowHandler {
     return turn.reply({
       kind: 'buttons',
       text,
-      buttons: [{ id: `hafta_pay:${worker._id}:${Math.round(c.net)}`, title: t.paidButton(inr(Math.round(c.net))) }],
+      buttons: [{ id: `hafta_pay:${worker.id}:${Math.round(c.net)}`, title: t.paidButton(inr(Math.round(c.net))) }],
     });
   }
 
   /** [₹X diye]: the hafta was paid in cash; book it so the next hafta starts clean. */
   async pay(turn: Turn, workerId: string, amount: number) {
-    const worker = await this.workers.inCompany(turn.company._id, oid(workerId));
+    const worker = await this.workers.inCompany(turn.company.id, workerId);
     const t = LABOUR(turn);
     if (!worker || !(amount > 0)) return turn.reply(t.noWorker);
-    const siteId = worker.siteId ?? turn.sites[0]?._id;
+    const siteId = worker.siteId ?? turn.sites[0]?.id;
     if (!siteId) return turn.reply(t.noSite);
     const groupId = await this.ledger.recordExpenses({
-      companyId: turn.company._id,
+      companyId: turn.company.id,
       siteId,
       items: [{ category: 'LABOUR', item: HAFTA_ITEM, amount }],
       mode: 'CASH',
-      holderId: turn.user.role === 'SUPERVISOR' ? turn.user._id : null,
-      createdBy: turn.user._id,
+      holderId: turn.user.role === 'SUPERVISOR' ? turn.user.id : null,
+      createdBy: turn.user.id,
       paidTo: worker.name,
       sourceMessageId: turn.logId,
     });
@@ -285,7 +284,7 @@ export class LabourFlow implements FlowHandler {
   }
 
   /** For the summary/dashboard: today's head count per site. */
-  today(companyId: Types.ObjectId, dateKey = istDateKey()) {
+  today(companyId: string, dateKey = istDateKey()) {
     return this.attendance.onDay(companyId, dateKey);
   }
 
@@ -298,7 +297,7 @@ export class LabourFlow implements FlowHandler {
 function haazriButtons(site: Site, count: number, lang: Lang) {
   const t = LABOUR(lang);
   return [
-    { id: `haazri_all:${site._id}`, title: t.allCame(count) },
-    { id: `haazri_off:${site._id}`, title: t.someDidNot },
+    { id: `haazri_all:${site.id}`, title: t.allCame(count) },
+    { id: `haazri_off:${site.id}`, title: t.someDidNot },
   ];
 }

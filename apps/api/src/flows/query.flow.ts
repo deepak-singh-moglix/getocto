@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { Lang } from '../common/i18n';
 import { CATEGORY_LABEL, ExpenseCategory, Interpretation, QueryPeriod } from '../common/types';
 import { fuzzyPick, inr, istDateKey, istDayRange, normName, titleCase } from '../common/util';
@@ -79,11 +78,11 @@ export class QueryFlow implements FlowHandler {
   async materialTotal(turn: Turn, interp: Interpretation) {
     const period = interp.query?.period ?? 'ALL';
     const { from, to } = periodRange(period);
-    const companyId = turn.company._id;
+    const companyId = turn.company.id;
     const { scopeSites, scope } = this.scopeOf(turn, interp);
     const t = QUERY(turn);
     if (!scopeSites.length) return turn.reply(t.noSites);
-    const siteIds = scopeSites.map((s) => s._id);
+    const siteIds = scopeSites.map((s) => s.id);
     const when$ = t.period[period];
 
     // Dealer: prefer a known dealer's full name ("rakesh" → "Rakesh Traders").
@@ -96,7 +95,7 @@ export class QueryFlow implements FlowHandler {
       siteIds,
       from,
       to,
-      ...(dealer || dealerRe ? { dealer: { id: dealer?._id, name: dealerRe ?? undefined } } : {}),
+      ...(dealer || dealerRe ? { dealer: { id: dealer?.id, name: dealerRe ?? undefined } } : {}),
     });
     const { tally, used } = tallyMaterials(rows, matRe);
 
@@ -116,13 +115,13 @@ export class QueryFlow implements FlowHandler {
    * them + their UPI); for a material, money spent on it (bills); for one site, transfers.
    */
   private async materialExtras(
-    companyId: Types.ObjectId,
-    scopeSites: Pick<Site, '_id' | 'companyId'>[],
+    companyId: string,
+    scopeSites: Pick<Site, 'id' | 'companyId'>[],
     q: { dealerName: string | null; dealerRe: RegExp | null; matRe: RegExp | null; what: string; from: Date | null; to: Date | null },
     lang: Lang,
   ) {
     const t = QUERY(lang);
-    const siteIds = scopeSites.map((s) => s._id);
+    const siteIds = scopeSites.map((s) => s.id);
     let out = '';
     if (q.dealerRe) {
       const upiPaymentIds = await this.payments.idsPaidTo(companyId, { name: q.dealerRe });
@@ -155,7 +154,7 @@ export class QueryFlow implements FlowHandler {
     const re = nameStartRe(asked);
     if (!re) return turn.reply(t.nameUnclear);
 
-    const { lines, engineer } = await this.paymentsTo(turn.company._id, asked, re, scopeSites, periodRange(period), !groupSite, turn.lang);
+    const { lines, engineer } = await this.paymentsTo(turn.company.id, asked, re, scopeSites, periodRange(period), !groupSite, turn.lang);
     const who = engineer?.name ?? asked;
     const when$ = t.period[period];
     if (!lines.length) return turn.reply(t.payeeNone(who, when$, scope));
@@ -169,17 +168,17 @@ export class QueryFlow implements FlowHandler {
    * UPI screenshots not yet tagged to a site.
    */
   private async paymentsTo(
-    companyId: Types.ObjectId,
+    companyId: string,
     asked: string,
     re: RegExp,
-    scopeSites: Pick<Site, '_id' | 'name'>[],
+    scopeSites: Pick<Site, 'id' | 'name'>[],
     { from, to }: { from: Date | null; to: Date | null },
     withUntagged: boolean,
     lang: Lang,
   ) {
     const t = QUERY(lang);
-    const siteIds = scopeSites.map((s) => s._id);
-    const siteName = (id: unknown) => scopeSites.find((s) => String(s._id) === String(id))?.name;
+    const siteIds = scopeSites.map((s) => s.id);
+    const siteName = (id: unknown) => scopeSites.find((s) => String(s.id) === String(id))?.name;
     const payeeIds = await this.payees.idsNamed(companyId, re);
     const upiIdsForPayees = await this.payments.idsPaidTo(companyId, { payeeIds });
     const expenseRows = await this.entries.search(companyId, {
@@ -193,10 +192,10 @@ export class QueryFlow implements FlowHandler {
     const engineers = await this.dir.companySupervisors(companyId);
     const match = fuzzyPick(asked, engineers, (e) => [e.name]);
     const engineer = match && re.test(match.name) ? match : null;
-    const imprestRows = engineer ? await this.entries.search(companyId, { kind: 'IMPREST', holderId: engineer._id, siteIds, from, to }) : [];
+    const imprestRows = engineer ? await this.entries.search(companyId, { kind: 'IMPREST', holderId: engineer.id, siteIds, from, to }) : [];
     const untagged = withUntagged ? await this.payments.pendingPaidTo(companyId, re, payeeIds, from, to) : [];
     const people = await this.userRepo.ofCompany(companyId);
-    const nameOf = (id: unknown) => people.find((u) => String(u._id) === String(id))?.name ?? '—';
+    const nameOf = (id: unknown) => people.find((u) => String(u.id) === String(id))?.name ?? '—';
 
     // One line per ledger group (a voice note with two items is one payment).
     const byGroup = new Map<string, Line>();
@@ -235,24 +234,24 @@ export class QueryFlow implements FlowHandler {
    */
   private async everyone(turn: Turn, period: QueryPeriod, interp?: Interpretation) {
     const { from, to } = periodRange(period);
-    const companyId = turn.company._id;
+    const companyId = turn.company.id;
     const { scopeSites, scope } = this.scopeOf(turn, interp);
     const t = QUERY(turn);
     if (!scopeSites.length) return void (await turn.reply(t.noSites));
-    const siteIds = scopeSites.map((s) => s._id);
+    const siteIds = scopeSites.map((s) => s.id);
     const [expenseRows, imprestRows, engineers] = await Promise.all([
       this.entries.search(companyId, { kind: 'EXPENSE', siteIds, excludePersonal: true, from, to }),
       this.entries.search(companyId, { kind: 'IMPREST', siteIds, from, to }),
       this.dir.companySupervisors(companyId),
     ]);
-    const upiIds = expenseRows.map((e) => e.upiPaymentId).filter((x): x is Types.ObjectId => !!x);
+    const upiIds = expenseRows.map((e) => e.upiPaymentId).filter((x): x is string => !!x);
     const upis = await this.payments.payeesOf(companyId, upiIds);
-    const labelIds = upis.map((u) => u.payeeId).filter((x): x is Types.ObjectId => !!x);
+    const labelIds = upis.map((u) => u.payeeId).filter((x): x is string => !!x);
     const labels = await this.payees.labels(companyId, labelIds);
     const upiPayee = (id: any) => {
-      const u = upis.find((x) => String(x._id) === String(id));
+      const u = upis.find((x) => String(x.id) === String(id));
       if (!u) return null;
-      const p = labels.find((l) => String(l._id) === String(u.payeeId));
+      const p = labels.find((l) => String(l.id) === String(u.payeeId));
       return p?.label || p?.name || u.payeeName || null;
     };
 
@@ -285,7 +284,7 @@ export class QueryFlow implements FlowHandler {
     }
     for (const { name, p } of groups.values()) add(name, p);
     for (const e of imprestRows) {
-      const eng = engineers.find((x) => String(x._id) === String(e.holderId));
+      const eng = engineers.find((x) => String(x.id) === String(e.holderId));
       add(eng?.name ?? 'Engineer', { at: e.occurredAt, amount: e.amount, mode: 'IMPREST', what: t.siteCash });
     }
 
@@ -320,13 +319,13 @@ export class QueryFlow implements FlowHandler {
   async expenseTotal(turn: Turn, interp: Interpretation) {
     const period = interp.query?.period ?? 'ALL';
     const { from, to } = periodRange(period);
-    const companyId = turn.company._id;
+    const companyId = turn.company.id;
     const { scopeSites, scope } = this.scopeOf(turn, interp);
     const t = QUERY(turn);
     if (!scopeSites.length) return turn.reply(t.noSites);
     const cat = interp.query?.category && interp.query.category !== 'PERSONAL' ? interp.query.category : null;
     const item = interp.query?.item?.trim() || null;
-    let rows = await this.entries.search(companyId, { kind: 'EXPENSE', siteIds: scopeSites.map((s) => s._id), from, to, category: cat, excludePersonal: true });
+    let rows = await this.entries.search(companyId, { kind: 'EXPENSE', siteIds: scopeSites.map((s) => s.id), from, to, category: cat, excludePersonal: true });
     let itemUsed = false;
     if (item) {
       const re = new RegExp(`(^|[^a-z])${escapeRe(item.toLowerCase())}`, 'i');
@@ -349,7 +348,7 @@ export class QueryFlow implements FlowHandler {
       rows.forEach((e) => byCat.set(e.category ?? 'OTHER', (byCat.get(e.category ?? 'OTHER') ?? 0) + e.amount));
       lines.push(...[...byCat.entries()].sort((a, b) => b[1] - a[1]).map(([c, v]) => `• ${CATEGORY_LABEL[c as ExpenseCategory] ?? c}: ${inr(v)}`));
     }
-    const site = (id: any) => (scopeSites.length > 1 ? ` · ${scopeSites.find((s) => String(s._id) === String(id))?.name ?? ''}` : '');
+    const site = (id: any) => (scopeSites.length > 1 ? ` · ${scopeSites.find((s) => String(s.id) === String(id))?.name ?? ''}` : '');
     const recent = rows
       .slice(0, 5)
       .map(
@@ -361,7 +360,7 @@ export class QueryFlow implements FlowHandler {
     );
   }
 
-  private async materialSpend(companyId: Types.ObjectId, siteIds: Types.ObjectId[], re: RegExp, from: Date | null, to: Date | null) {
+  private async materialSpend(companyId: string, siteIds: string[], re: RegExp, from: Date | null, to: Date | null) {
     const rows = await this.entries.search(companyId, { kind: 'EXPENSE', siteIds, item: re, from, to });
     return { sum: rows.reduce((a, b) => a + b.amount, 0), n: new Set(rows.map((r) => r.groupId)).size };
   }
@@ -371,7 +370,7 @@ export class QueryFlow implements FlowHandler {
    * the question ("Jhatikara mein…"), else every site the asker can see.
    */
   scopeOf(turn: Turn, interp?: Interpretation | null) {
-    const groupSite = turn.group?.siteId ? turn.sites.find((s) => String(s._id) === String(turn.group!.siteId)) : null;
+    const groupSite = turn.group?.siteId ? turn.sites.find((s) => String(s.id) === String(turn.group!.siteId)) : null;
     const named = !groupSite && interp?.siteName ? this.dir.matchSite(interp.siteName, turn.sites) : undefined;
     const pinned = groupSite ?? named ?? null;
     const scopeSites = pinned ? [pinned] : turn.sites;
@@ -385,18 +384,18 @@ export class QueryFlow implements FlowHandler {
    */
   async cashPosition(turn: Turn, interp: Interpretation) {
     const { scopeSites, scope } = this.scopeOf(turn, interp);
-    const siteIds = scopeSites.map((s) => String(s._id));
+    const siteIds = scopeSites.map((s) => String(s.id));
     const asked = interp.query?.name ?? interp.person?.name ?? interp.imprest?.personName ?? null;
-    const engineers = await this.dir.companySupervisors(turn.company._id);
+    const engineers = await this.dir.companySupervisors(turn.company.id);
     const one = asked ? fuzzyPick(asked, engineers, (e) => [e.name]) : null;
-    const wallets = await this.entries.wallets(turn.company._id, one?._id);
-    const nameOf = (id: any) => engineers.find((u) => String(u._id) === String(id))?.name ?? '—';
-    const siteOf = (id: any) => turn.sites.find((s) => String(s._id) === String(id))?.name ?? '—';
+    const wallets = await this.entries.wallets(turn.company.id, one?.id);
+    const nameOf = (id: any) => engineers.find((u) => String(u.id) === String(id))?.name ?? '—';
+    const siteOf = (id: any) => turn.sites.find((s) => String(s.id) === String(id))?.name ?? '—';
     const rows = wallets.filter((w) => siteIds.includes(String(w.siteId)));
     const t = QUERY(turn);
     const lines = rows.map((w) => t.walletLine(nameOf(w.holderId), siteOf(w.siteId), inr(w.given - w.spent), inr(w.given), inr(w.spent)));
     const { from, to } = periodRange('TODAY');
-    const today = await this.entries.search(turn.company._id, { kind: 'EXPENSE', excludePersonal: true, siteIds: scopeSites.map((s) => s._id), from, to });
+    const today = await this.entries.search(turn.company.id, { kind: 'EXPENSE', excludePersonal: true, siteIds: scopeSites.map((s) => s.id), from, to });
     const todaySum = today.reduce((a, b) => a + b.amount, 0);
     const cashToday = today.filter((e) => e.mode === 'CASH').reduce((a, b) => a + b.amount, 0);
     const head = one ? t.cashHeadOne(one.name, scope) : t.cashHeadAll(scope);
@@ -407,9 +406,9 @@ export class QueryFlow implements FlowHandler {
   }
 
   /** Net transfers for a site and material (for "Jhatikara mein cement kitna laga"). */
-  private async netFor(site: Pick<Site, '_id' | 'companyId'>, matRe: RegExp | null, lang: Lang) {
+  private async netFor(site: Pick<Site, 'id' | 'companyId'>, matRe: RegExp | null, lang: Lang) {
     const t = QUERY(lang);
-    const siteId = site._id;
+    const siteId = site.id;
     const rows = await this.transferRepo.ofSite(site.companyId, siteId);
     const out: string[] = [];
     for (const r of rows) {

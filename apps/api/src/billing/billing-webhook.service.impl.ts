@@ -78,7 +78,7 @@ export class BillingWebhookServiceImpl implements BillingWebhookService {
     if (payment && (event === 'subscription.charged' || event === 'payment.failed')) {
       const saved = await this.payments.record(sub.companyId, {
         companyId: sub.companyId,
-        subscriptionId: sub._id,
+        subscriptionId: sub.id,
         ...paymentOf(payment, plan.gstPercent),
         status: event === 'payment.failed' ? 'failed' : 'captured',
         periodStart: rz?.currentStart ?? null,
@@ -86,7 +86,7 @@ export class BillingWebhookServiceImpl implements BillingWebhookService {
       });
       // The invoice is numbered now and sent to the owner; if that fails it is issued the first time someone opens it.
       if (saved?.status === 'captured')
-        await this.invoices.notifyPaid(sub.companyId, saved._id).catch((e) => this.log.error(`invoice: FAILED - payment: ${saved._id} - ${e.message}`));
+        await this.invoices.notifyPaid(sub.companyId, saved.id).catch((e) => this.log.error(`invoice: FAILED - payment: ${saved.id} - ${e.message}`));
     }
     if (event === 'payment.failed') return null;
     const patch = this.patchFor(event, sub, rz, plan.graceDays);

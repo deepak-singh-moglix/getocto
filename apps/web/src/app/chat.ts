@@ -38,7 +38,7 @@ export class Chat {
   async openTrace(msg: ChatMessage) {
     this.traceView.set({ msg, loading: true });
     try {
-      const trace = await this.store.trace(msg._id);
+      const trace = await this.store.trace(msg.id);
       if (this.traceView()?.msg === msg) this.traceView.set({ msg, trace, loading: false });
     } catch {
       this.traceView.set({ msg, trace: null, loading: false });

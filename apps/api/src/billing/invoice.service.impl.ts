@@ -1,6 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { InvoicePartyView, InvoiceShareInput, InvoiceShareRow } from '@octo/shared';
-import { Types } from 'mongoose';
 import { Wire } from '../common/wire';
 import { DirectoryService } from '../core/directory.service';
 import { langOf } from '../common/i18n';
@@ -12,8 +11,9 @@ import { BillingPaymentRepository, CompanyRepository, PlanRepository, Subscripti
 import { InvoiceParty } from '../schemas';
 import { cleanGstin, financialYear, invoiceFor, invoiceNumber, invoicePdf } from './invoice.pdf';
 import { InvoiceService } from './invoice.service';
+import { isRecordId } from '../repositories';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 const fileName = (number: string) => `${number.replace(/\//g, '-')}.pdf`;
 
@@ -38,7 +38,7 @@ export class InvoiceServiceImpl implements InvoiceService {
     const [plan, sub, company] = await Promise.all([this.plans.standard(), this.subs.ofCompany(companyId), this.companies.byId(companyId)]);
     const issuedAt = new Date(p.createdAt ?? Date.now());
     const fy = financialYear(issuedAt);
-    const number = invoiceNumber(fy, await this.plans.nextInvoiceSeq(plan._id, fy));
+    const number = invoiceNumber(fy, await this.plans.nextInvoiceSeq(plan.id, fy));
     const seller: InvoiceParty = plan.seller?.name ? plan.seller : { name: 'OCTO', gstin: null, address: null };
     const buyer: InvoiceParty = sub?.billingDetails?.name ? sub.billingDetails : { name: company?.name ?? '', gstin: null, address: null };
     const invoice = invoiceFor({ number, issuedAt, seller, buyer, total: p.amount, gstPercent: plan.gstPercent });
@@ -48,7 +48,7 @@ export class InvoiceServiceImpl implements InvoiceService {
   }
 
   async pdf(companyId: Ref, paymentId: string): Promise<PdfFile> {
-    if (!Types.ObjectId.isValid(paymentId)) throw new NotFoundException('Invoice not found');
+    if (!isRecordId(paymentId)) throw new NotFoundException('Invoice not found');
     const p = await this.issue(companyId, paymentId);
     if (!p?.invoice) throw new NotFoundException('There is an invoice only for a paid payment.');
     return { filename: fileName(p.invoice.number), body: await invoicePdf(p.invoice, p) };
@@ -58,7 +58,7 @@ export class InvoiceServiceImpl implements InvoiceService {
     // Sent once: with the invoice, at the moment it is issued (a repeated event finds it issued).
     if ((await this.payments.byId(companyId, paymentId))?.invoice) return;
     const p = await this.issue(companyId, paymentId);
-    const owner = await this.dir.owner(new Types.ObjectId(String(companyId)));
+    const owner = await this.dir.owner(String(companyId));
     if (!p?.invoice || !owner) return;
     const f = await this.pdf(companyId, String(paymentId));
     const m = await this.media.save({
@@ -66,7 +66,7 @@ export class InvoiceServiceImpl implements InvoiceService {
       mimeType: 'application/pdf',
       filename: f.filename,
       phone: owner.phone,
-      companyId: new Types.ObjectId(String(companyId)),
+      companyId: String(companyId),
       kind: 'INVOICE',
     });
     const company = await this.companies.byId(companyId);
@@ -79,7 +79,7 @@ export class InvoiceServiceImpl implements InvoiceService {
       owner.phone,
       [
         { kind: 'text', text },
-        { kind: 'document', mediaId: String(m._id), filename: f.filename, caption: `OCTO invoice ${p.invoice.number}` },
+        { kind: 'document', mediaId: String(m.id), filename: f.filename, caption: `OCTO invoice ${p.invoice.number}` },
       ],
       { kind: 'template', name: 'octo_billing', language: 'hi', params: [text], preview: text },
       { billing: 'paid' },
@@ -95,20 +95,20 @@ export class InvoiceServiceImpl implements InvoiceService {
       mimeType: 'application/pdf',
       filename: f.filename,
       phone: recipient.phone,
-      companyId: new Types.ObjectId(String(companyId)),
+      companyId: String(companyId),
       kind: 'INVOICE',
     });
     const number = (await this.payments.byId(companyId, paymentId))?.invoice?.number ?? '';
-    return this.sharing.send(companyId, { kind: 'invoice', mediaId: m._id, paymentId, title: `OCTO invoice ${number}` }, recipient, sharedBy);
+    return this.sharing.send(companyId, { kind: 'invoice', mediaId: m.id, paymentId, title: `OCTO invoice ${number}` }, recipient, sharedBy);
   }
 
   async pdfFor(phone: string, paymentId: string) {
-    return this.pdf((await this.owner(phone)).company._id, paymentId);
+    return this.pdf((await this.owner(phone)).company.id, paymentId);
   }
 
   async shareFor(phone: string, paymentId: string, to: InvoiceShareInput) {
     const { company, user } = await this.owner(phone);
-    return this.share(company._id, paymentId, to, `owner:${user._id}`);
+    return this.share(company.id, paymentId, to, `owner:${user.id}`);
   }
 
   async setDetailsFor(phone: string, d: Partial<InvoicePartyView>): Promise<Wire<InvoicePartyView>> {
@@ -130,7 +130,7 @@ export class InvoiceServiceImpl implements InvoiceService {
           .trim()
           .slice(0, 300) || null,
     };
-    await this.subs.update(company._id, { billingDetails: details });
+    await this.subs.update(company.id, { billingDetails: details });
     return details;
   }
 

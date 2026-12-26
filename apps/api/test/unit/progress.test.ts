@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { ProgressFlow } from '../../src/flows/progress.flow';
 
-const site = { _id: 's1', name: 'Octo Test' };
+const site = { id: 's1', name: 'Octo Test' };
 function setup(day: any = null, awaiting: any = null) {
   const calls = { add: 0, awaiting: [] as any[], replies: [] as string[] };
   const progress: any = {
@@ -26,10 +26,10 @@ function setup(day: any = null, awaiting: any = null) {
   const media: any = { setMeta: async () => undefined };
   const flow = new ProgressFlow(progress, dir, sites, {} as any, media);
   const turn: any = {
-    company: { _id: 'c1' },
-    user: { _id: 'u1', phone: '919000000001' },
+    company: { id: 'c1' },
+    user: { id: 'u1', phone: '919000000001' },
     state: { awaiting },
-    sites: [site, { _id: 's2', name: 'Sector 57' }],
+    sites: [site, { id: 's2', name: 'Sector 57' }],
     lang: 'hinglish',
     group: null,
     media: null,
@@ -79,7 +79,7 @@ describe('progress update', () => {
 
   test('a caption-less photo goes to the awaited site', async () => {
     const { flow, turn, calls } = setup(null, { type: 'PROGRESS', data: { siteId: 's1' } });
-    turn.media = { _id: 'm1', mimeType: 'image/jpeg' };
+    turn.media = { id: 'm1', mimeType: 'image/jpeg' };
     await flow.update(turn, { intent: 'PROGRESS_UPDATE', progress: { work: [] } } as any);
     assert.equal((calls as any).forced, 's1');
     assert.equal(calls.add, 1);

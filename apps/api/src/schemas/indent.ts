@@ -5,7 +5,7 @@ import { Id, ObjectId, ts } from './common';
 
 export type IndentStatus = 'PENDING_APPROVAL' | 'ORDERED' | 'HOLD' | 'DELIVERED';
 export interface Indent {
-  _id: Id;
+  id: string;
   companyId: Id;
   siteId: Id;
   number: number;

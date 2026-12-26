@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { AiService } from '../ai/ai.service';
 import { InboundMessage } from '../channels/channel.types';
 import { langOf } from '../common/i18n';
@@ -15,6 +14,7 @@ import { MATERIAL } from './text/material.text';
 import { Turn } from './turn';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { MaterialReceiptRepository, CompanyRepository, DealerRepository, SiteRepository, UserRepository, IndentRepository } from '../repositories';
+import { isRecordId } from '../repositories';
 
 /** A question, not an answer: "kitna", "kya", "kab", "?"… */
 const QUESTION_RE = /\?|\b(kitna|kitne|kitni|kya|kab|kaise|kaun|kahan|kyu|kyun|how|what|when|which|batao|btao|bata do)\b/i;
@@ -108,62 +108,62 @@ export class MaterialFlow implements FlowHandler {
     }
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
-    if (turn.media) await this.media.setMeta(turn.media._id, { kind: 'CHALLAN' });
+    if (turn.media) await this.media.setMeta(turn.media.id, { kind: 'CHALLAN' });
 
     let dealer: Dealer | null = null;
-    if (m.dealerName) dealer = (await this.dir.upsertDealer(turn.company._id, m.dealerName)).dealer;
+    if (m.dealerName) dealer = (await this.dir.upsertDealer(turn.company.id, m.dealerName)).dealer;
     const receipt = await this.receipts.create({
-      companyId: turn.company._id,
-      siteId: res.site._id,
-      dealerId: dealer?._id ?? null,
+      companyId: turn.company.id,
+      siteId: res.site.id,
+      dealerId: dealer?.id ?? null,
       dealerName: dealer?.name ?? m.dealerName ?? 'Unknown dealer',
       items: m.items,
       challanNumber: m.challanNumber ?? null,
       vehicleNumber: m.vehicleNumber ?? null,
       amount: m.amount ?? null,
-      mediaIds: turn.media ? [turn.media._id] : [],
-      loggedBy: turn.user._id,
+      mediaIds: turn.media ? [turn.media.id] : [],
+      loggedBy: turn.user.id,
       status: dealer?.phone ? 'PENDING_DEALER' : 'AWAITING_DEALER_PHONE',
       sourceMessageId: turn.logId,
     });
-    await this.dir.setLastAction(turn.user.phone, 'MATERIAL', String(receipt._id));
-    const indent = await this.linkIndent(receipt.toObject());
-    if (indent) await this.receipts.update(receipt.companyId, receipt._id, { indentId: indent._id });
+    await this.dir.setLastAction(turn.user.phone, 'MATERIAL', String(receipt.id));
+    const indent = await this.linkIndent(receipt);
+    if (indent) await this.receipts.update(receipt.companyId, receipt.id, { indentId: indent.id });
     const indentNo = indent?.number;
     const line = t.logged(itemsText(receipt), receipt.dealerName, res.site.name, indentNo);
 
     if (!dealer) {
       await turn.reply(`${line}\n${t.askDealerName}`);
-      await this.dir.setAwaiting(turn.user.phone, 'DEALER_NAME', { receiptId: String(receipt._id) }, OPTIONAL_PROMPT_MINUTES);
+      await this.dir.setAwaiting(turn.user.phone, 'DEALER_NAME', { receiptId: String(receipt.id) }, OPTIONAL_PROMPT_MINUTES);
       return;
     }
     if (!dealer.phone) {
-      await this.dir.setAwaiting(turn.user.phone, 'DEALER_PHONE', { receiptId: String(receipt._id) }, 120);
+      await this.dir.setAwaiting(turn.user.phone, 'DEALER_PHONE', { receiptId: String(receipt.id) }, 120);
       await turn.reply(`${line}\n${t.askDealerPhone(dealer.name)}`);
       return;
     }
     await turn.reply(`${line}\n${t.pendingDealer(dealer.name)}`);
-    await this.pingDealer(receipt.toObject(), dealer, res.site.name);
-    if (turn.media) await this.guard.checkDuplicateImage({ ...turn.media, kind: 'CHALLAN' }, turn.user, undefined, { receiptId: String(receipt._id) });
+    await this.pingDealer(receipt, dealer, res.site.name);
+    if (turn.media) await this.guard.checkDuplicateImage({ ...turn.media, kind: 'CHALLAN' }, turn.user, undefined, { receiptId: String(receipt.id) });
   }
 
   /** Answer to "Dealer ka naam bhi bata dein": attach the dealer (and number, if given). */
   async onDealerName(turn: Turn, receiptId: string, name: string, phone: string | null = null) {
     await this.dir.setAwaiting(turn.user.phone, null);
-    const r = await this.receipts.docInCompany(turn.company._id, receiptId);
+    const r = await this.receipts.inCompany(turn.company.id, receiptId);
     if (!r) return;
-    const { dealer } = await this.dir.upsertDealer(turn.company._id, titleCase(name.replace(/\b(se|from)\b/gi, '').trim()), phone ?? undefined);
-    r.dealerId = dealer._id;
+    const { dealer } = await this.dir.upsertDealer(turn.company.id, titleCase(name.replace(/\b(se|from)\b/gi, '').trim()), phone ?? undefined);
+    r.dealerId = dealer.id;
     r.dealerName = dealer.name;
     const what = `📦 ${itemsText(r)} → *${dealer.name}*`;
     if (dealer.phone) {
       r.status = 'PENDING_DEALER';
-      await r.save();
+      await this.receipts.update(r.companyId, r.id, { dealerId: r.dealerId, dealerName: r.dealerName, status: r.status });
       const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
       await turn.reply(`${what}\n${MATERIAL(turn).sentToDealer(dealer.name)}`);
-      return this.pingDealer(r.toObject(), dealer, site?.name ?? '');
+      return this.pingDealer(r, dealer, site?.name ?? '');
     }
-    await r.save();
+    await this.receipts.update(r.companyId, r.id, { dealerId: r.dealerId, dealerName: r.dealerName });
     await this.dir.setAwaiting(turn.user.phone, 'DEALER_PHONE', { receiptId }, 120);
     const t = MATERIAL(turn);
     await turn.reply(`${what}\n${t.askDealerPhone(dealer.name)}${t.orSkip}`);
@@ -176,19 +176,19 @@ export class MaterialFlow implements FlowHandler {
       return;
     }
     await this.dir.setAwaiting(turn.user.phone, null);
-    const r = await this.receipts.docInCompany(turn.company._id, receiptId);
+    const r = await this.receipts.inCompany(turn.company.id, receiptId);
     if (!r) return;
     const phone = normalizePhone(digits);
     if (r.dealerId) await this.dealerRepo.setPhone(r.companyId, r.dealerId, phone);
     const dealer = r.dealerId
       ? await this.dealerRepo.inCompany(r.companyId, r.dealerId)
-      : (await this.dir.upsertDealer(turn.company._id, r.dealerName, phone)).dealer;
+      : (await this.dir.upsertDealer(turn.company.id, r.dealerName, phone)).dealer;
     r.status = 'PENDING_DEALER';
-    r.dealerId = dealer!._id;
-    await r.save();
+    r.dealerId = dealer!.id;
+    await this.receipts.update(r.companyId, r.id, { status: r.status, dealerId: r.dealerId });
     const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
     await turn.reply(MATERIAL(turn).numberSaved(dealer!.name));
-    await this.pingDealer(r.toObject(), dealer!, site?.name ?? '');
+    await this.pingDealer(r, dealer!, site?.name ?? '');
   }
 
   /** Dealer gets the challan + Confirm / Dispute. Business-initiated → template outside 24h. */
@@ -202,8 +202,8 @@ export class MaterialFlow implements FlowHandler {
       (r.vehicleNumber ? t.vehicle(r.vehicleNumber) : '') +
       t.receivedBy(logger?.name ?? t.receivedBySite, istTime(r.createdAt ?? new Date()));
     const buttons = [
-      { id: `mat_ok:${r._id}`, title: t.btnConfirm },
-      { id: `mat_dispute:${r._id}`, title: t.btnDispute },
+      { id: `mat_ok:${r.id}`, title: t.btnConfirm },
+      { id: `mat_dispute:${r.id}`, title: t.btnDispute },
     ];
     const header = r.mediaIds[0] ? String(r.mediaIds[0]) : undefined;
     await this.messaging.sendProactive(
@@ -219,14 +219,14 @@ export class MaterialFlow implements FlowHandler {
         headerMediaId: header,
         headerType: header ? 'image' : undefined,
       },
-      { receiptId: String(r._id) },
+      { receiptId: String(r.id) },
     );
-    await this.receipts.update(r.companyId, r._id, { dealerNotifiedAt: new Date() });
+    await this.receipts.update(r.companyId, r.id, { dealerNotifiedAt: new Date() });
   }
 
   private async receiptForDealer(phone: string, receiptId: string) {
     // A dealer can supply several companies: find the receipt first, then check it is theirs.
-    const r = Types.ObjectId.isValid(receiptId) ? await this.receipts.byIdAnyCompany(receiptId) : null;
+    const r = isRecordId(receiptId) ? await this.receipts.byIdAnyCompany(receiptId) : null;
     if (!r || !r.dealerId) return null;
     const dealer = await this.dealerRepo.withPhone(r.companyId, r.dealerId, phone);
     return dealer ? { r, dealer } : null;
@@ -252,7 +252,7 @@ export class MaterialFlow implements FlowHandler {
           engineers: [],
           dealers: [],
           today: istDateKey(),
-          audit: { companyId: dealers[0]?.companyId, phone, channel: msg.channel, mediaId: media._id, purpose: 'dealer_note' },
+          audit: { companyId: dealers[0]?.companyId, phone, channel: msg.channel, mediaId: media.id, purpose: 'dealer_note' },
         },
       );
       note = i.transcript ?? transcriptHint ?? '(voice note)';
@@ -267,7 +267,7 @@ export class MaterialFlow implements FlowHandler {
     if (!found) return this.messaging.send(phone, { kind: 'text', text: d.notYours });
     const { r, dealer } = found;
     if (r.status === 'VERIFIED') return this.messaging.send(phone, { kind: 'text', text: d.alreadyConfirmed });
-    await this.receipts.update(r.companyId, r._id, { status: 'VERIFIED', verifiedAt: new Date() });
+    await this.receipts.update(r.companyId, r.id, { status: 'VERIFIED', verifiedAt: new Date() });
     await this.messaging.send(phone, { kind: 'text', text: d.thanks(itemsText(r)) });
     const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
     const supervisor = await this.userRepo.inCompany(r.companyId, r.loggedBy);
@@ -287,7 +287,7 @@ export class MaterialFlow implements FlowHandler {
           preview: msg,
         },
       );
-      if (ask) await this.dir.setAwaiting(supervisor.phone, 'RECEIPT_AMOUNT', { receiptId: String(r._id) }, 24 * 60);
+      if (ask) await this.dir.setAwaiting(supervisor.phone, 'RECEIPT_AMOUNT', { receiptId: String(r.id) }, 24 * 60);
     }
   }
 
@@ -295,7 +295,7 @@ export class MaterialFlow implements FlowHandler {
     const found = await this.receiptForDealer(phone, receiptId);
     if (!found) return this.messaging.send(phone, { kind: 'text', text: MATERIAL('hinglish').notYours });
     const { r, dealer } = found;
-    await this.receipts.update(r.companyId, r._id, { status: 'DISPUTED', disputedAt: new Date() });
+    await this.receipts.update(r.companyId, r.id, { status: 'DISPUTED', disputedAt: new Date() });
     await this.dir.setAwaiting(phone, 'DISPUTE_NOTE', { receiptId }, 240);
     await this.messaging.send(phone, { kind: 'text', text: MATERIAL('hinglish').whatWrong });
     const site = await this.siteRepo.inCompany(r.companyId, r.siteId);
@@ -308,14 +308,14 @@ export class MaterialFlow implements FlowHandler {
     const found = await this.receiptForDealer(phone, receiptId);
     if (!found) return;
     const { r, dealer } = found;
-    await this.receipts.update(r.companyId, r._id, { disputeNote: note });
+    await this.receipts.update(r.companyId, r.id, { disputeNote: note });
     await this.messaging.send(phone, { kind: 'text', text: MATERIAL('hinglish').noteSent });
     const t = MATERIAL(await this.ownerLang(r.companyId));
     await this.guard.alertOwner(r.companyId, 'DISPUTE', t.disputeNote(dealer.name, note, itemsText(r)), { receiptId });
   }
 
   /** The language of the owner GuardService.alertOwner writes to. */
-  private async ownerLang(companyId: Types.ObjectId) {
+  private async ownerLang(companyId: string) {
     const [owner, company] = await Promise.all([this.userRepo.ownerOf(companyId), this.companyRepo.byId(companyId)]);
     return langOf(owner, company);
   }
@@ -324,7 +324,7 @@ export class MaterialFlow implements FlowHandler {
    * Flow 4 link: a delivery at the site from the ordered dealer with a matching material
    * fulfils the open indent. Returns the indent number for the receipt message.
    */
-  private async linkIndent(r: MaterialReceipt): Promise<{ _id: Types.ObjectId; number: number } | null> {
+  private async linkIndent(r: MaterialReceipt): Promise<{ id: string; number: number } | null> {
     const open = await this.indentRepo.orderedOnSite(r.companyId, r.siteId);
     const words = r.items.map((x) => normName(x.material).split(' ').pop() ?? '');
     const hit = open.find(
@@ -333,7 +333,7 @@ export class MaterialFlow implements FlowHandler {
         i.items.some((x) => words.some((w) => w && normName(x.material).includes(w))),
     );
     if (!hit) return null;
-    await this.indentRepo.markDelivered(hit.companyId, hit._id, r._id);
-    return { _id: hit._id, number: hit.number };
+    await this.indentRepo.markDelivered(hit.companyId, hit.id, r.id);
+    return { id: hit.id, number: hit.number };
   }
 }

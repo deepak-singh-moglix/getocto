@@ -1,11 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { createHash } from 'crypto';
-import { Types } from 'mongoose';
 import { LlmCost, LlmUsage } from '../schemas';
 import { LlmTrace } from './ai.types';
 import { config } from '../config';
-import { LlmCallRepository, LlmPromptRepository } from '../repositories';
+import { isRecordId, LlmCallRepository, LlmPromptRepository } from '../repositories';
 import { LlmAuditService, CallOutcome } from './llm-audit.service';
 
 type Rates = LlmCost['rates'] & { priced: boolean };
@@ -43,8 +42,8 @@ export class LlmAuditServiceImpl implements LlmAuditService {
     }
     const a = o.ctx.audit ?? {};
     const media = [
-      ...(o.input.audio ? [{ kind: 'audio', mediaId: oid(a.mediaId), mimeType: o.input.audio.mimeType, bytes: o.input.audio.buffer.length }] : []),
-      ...(o.input.images ?? []).map((img) => ({ kind: 'image', mediaId: oid(a.mediaId), mimeType: img.mimeType, bytes: img.buffer.length })),
+      ...(o.input.audio ? [{ kind: 'audio', mediaId: idOrNull(a.mediaId), mimeType: o.input.audio.mimeType, bytes: o.input.audio.buffer.length }] : []),
+      ...(o.input.images ?? []).map((img) => ({ kind: 'image', mediaId: idOrNull(a.mediaId), mimeType: img.mimeType, bytes: img.buffer.length })),
     ];
     const usage = trace.usage ?? null;
     await this.calls.create({
@@ -60,13 +59,13 @@ export class LlmAuditServiceImpl implements LlmAuditService {
       httpStatus: trace.httpStatus ?? null,
       latencyMs: o.latencyMs,
       who: {
-        companyId: oid(a.companyId),
-        siteId: oid(a.siteId),
-        userId: oid(a.userId),
+        companyId: idOrNull(a.companyId),
+        siteId: idOrNull(a.siteId),
+        userId: idOrNull(a.userId),
         role: o.ctx.role ?? null,
         phone: a.phone ?? null,
         channel: a.channel ?? null,
-        messageLogId: oid(a.messageLogId),
+        messageLogId: idOrNull(a.messageLogId),
       },
       input: { promptVersion, userPrompt: trace.userPrompt ?? '', text: o.input.text ?? null, media, params: trace.params ?? null },
       output: { text: trace.outputText ?? null, parsed: o.parsed ?? null, finishReason: trace.finishReason ?? null },
@@ -86,11 +85,10 @@ export class LlmAuditServiceImpl implements LlmAuditService {
   }
 }
 
-function oid(v: unknown): Types.ObjectId | null {
-  if (!v) return null;
-  if (v instanceof Types.ObjectId) return v;
-  const s = String(v);
-  return Types.ObjectId.isValid(s) && s.length === 24 ? new Types.ObjectId(s) : null;
+/** An id from the audit context, or null when it isn't one. */
+function idOrNull(v: unknown): string | null {
+  const s = v ? String(v) : '';
+  return isRecordId(s) ? s : null;
 }
 
 /**

@@ -1,6 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { BillingAccess, BillingView, PlanInput } from '@octo/shared';
-import { Types } from 'mongoose';
 import { langOf } from '../common/i18n';
 import { IST_TZ, publicUrl } from '../common/util';
 import { Wire } from '../common/wire';
@@ -39,7 +38,7 @@ import { cleanGstin } from './invoice.pdf';
 export const MAX_TRIAL_DAYS = 21;
 import { RazorpayGateway } from './razorpay.gateway';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 /** Monthly charges on a subscription with no end (Razorpay needs a count): 10 years. */
 const OPEN_ENDED_MONTHS = 120;
@@ -99,7 +98,7 @@ export class BillingServiceImpl implements BillingService {
       throw new BadRequestException(`Trial: 0–${MAX_TRIAL_DAYS} days`);
     if (patch.graceDays !== undefined && !whole((set.graceDays = patch.graceDays), 0, 60)) throw new BadRequestException('Grace: 0–60 days');
     if (patch.seller) set.seller = sellerOf(patch.seller);
-    const saved = await this.plans.update(plan._id, set);
+    const saved = await this.plans.update(plan.id, set);
     this.planCache = null;
     if (!saved) throw new NotFoundException('Plan not found');
     return saved;
@@ -128,7 +127,7 @@ export class BillingServiceImpl implements BillingService {
     const [coupon, payments] = await Promise.all([sub.couponId ? this.coupons.byId(sub.couponId) : null, this.payments.latest(companyId, 24)]);
     const shared = await this.sharing.ofPayments(
       companyId,
-      payments.map((p) => p._id),
+      payments.map((p) => p.id),
     );
     const enabled = this.razorpay.enabled();
     const access = enabled ? accessOf(sub, new Date(), plan.graceDays) : 'full';
@@ -156,7 +155,7 @@ export class BillingServiceImpl implements BillingService {
       paymentsEnabled: enabled,
       details: { name: sub.billingDetails?.name || '', gstin: sub.billingDetails?.gstin ?? null, address: sub.billingDetails?.address ?? null },
       payments: payments.map((p) => ({
-        id: p._id,
+        id: p.id,
         amount: p.amount,
         gst: p.gst,
         status: p.status,
@@ -166,7 +165,7 @@ export class BillingServiceImpl implements BillingService {
         failureReason: p.failureReason ?? null,
         razorpayPaymentId: p.razorpayPaymentId,
         invoiceNumber: p.invoice?.number ?? null,
-        shares: shared.filter((s) => s.paymentId === String(p._id)).map(({ paymentId: _, ...row }) => row),
+        shares: shared.filter((s) => s.paymentId === String(p.id)).map(({ paymentId: _, ...row }) => row),
         createdAt: p.createdAt,
       })),
     };
@@ -208,24 +207,24 @@ export class BillingServiceImpl implements BillingService {
     const coupon = code ? await this.coupons.byCode(String(code)) : null;
     if (!coupon) throw new NotFoundException('No such coupon.');
     const problem =
-      couponProblem(coupon, companyId, new Date()) ?? ((await this.redemptions.used(companyId, coupon._id)) ? 'You have already used this coupon.' : null);
+      couponProblem(coupon, companyId, new Date()) ?? ((await this.redemptions.used(companyId, coupon.id)) ? 'You have already used this coupon.' : null);
     if (problem) throw new BadRequestException(problem);
     const [plan, sub] = await Promise.all([this.plan(), this.subscription(companyId)]);
     const listPrice = sub.listPrice ?? plan.amount;
     const off = amountOff(listPrice, coupon);
     if (off < listPrice && AUTOPAY_ON.includes(sub.razorpayStatus ?? ''))
       throw new BadRequestException('Auto-pay is already on at the current price. Ask OCTO to cancel it first, then use the coupon.');
-    if (!(await this.coupons.claimUse(coupon._id))) throw new BadRequestException('This coupon has been used up.');
+    if (!(await this.coupons.claimUse(coupon.id))) throw new BadRequestException('This coupon has been used up.');
     try {
-      await this.redemptions.create({ companyId: new Types.ObjectId(String(companyId)), couponId: coupon._id, amountOff: off });
+      await this.redemptions.create({ companyId: String(companyId), couponId: coupon.id, amountOff: off });
     } catch {
-      await this.coupons.releaseUse(coupon._id);
+      await this.coupons.releaseUse(coupon.id);
       throw new BadRequestException('You have already used this coupon.');
     }
     this.log.log(`redeem: USED - company: ${companyId} - coupon: ${coupon.code} - off: ${off}/${listPrice}`);
     if (off >= listPrice) return this.makeFree(companyId, sub, discountMonths(coupon), `Coupon ${coupon.code}`, coupon);
     await this.dropUnusedRazorpay(sub);
-    await this.subs.update(companyId, { couponId: coupon._id, amount: listPrice - off, listPrice, discountMonthsLeft: discountMonths(coupon), ...NO_RAZORPAY });
+    await this.subs.update(companyId, { couponId: coupon.id, amount: listPrice - off, listPrice, discountMonthsLeft: discountMonths(coupon), ...NO_RAZORPAY });
     return this.view(companyId);
   }
 
@@ -270,11 +269,7 @@ export class BillingServiceImpl implements BillingService {
   }
 
   async noteCancelled(companyId: Ref) {
-    const [sub, owner, company] = await Promise.all([
-      this.subscription(companyId),
-      this.dir.owner(new Types.ObjectId(String(companyId))),
-      this.companies.byId(companyId),
-    ]);
+    const [sub, owner, company] = await Promise.all([this.subscription(companyId), this.dir.owner(String(companyId)), this.companies.byId(companyId)]);
     if (!owner) return;
     const till = sub.currentPeriodEnd && new Date(sub.currentPeriodEnd).getTime() > Date.now() ? day(sub.currentPeriodEnd) : null;
     const text = BILLING(langOf(owner, company)).cancelled(till, `${publicUrl()}/dash/billing`);
@@ -315,7 +310,7 @@ export class BillingServiceImpl implements BillingService {
   private async ownerCompany(phone: string) {
     const actor = await this.dir.resolve(phone);
     if (actor.kind !== 'user' || actor.user.role !== 'OWNER') throw new ForbiddenException('Only the owner manages the subscription.');
-    return actor.company._id;
+    return actor.company.id;
   }
 
   /** Free from today (or from the end of what is already paid or on trial) for `months`, or for good. */
@@ -330,7 +325,7 @@ export class BillingServiceImpl implements BillingService {
     await this.subs.update(companyId, {
       status: 'free',
       freeReason: reason,
-      couponId: coupon?._id ?? null,
+      couponId: coupon?.id ?? null,
       discountMonthsLeft: null,
       currentPeriodStart: start,
       currentPeriodEnd: months === null ? null : addMonths(start, months),
@@ -357,7 +352,7 @@ export class BillingServiceImpl implements BillingService {
     const known = plan.razorpayPlans.find((p) => p.amount === amount);
     if (known) return known.planId;
     const planId = await this.razorpay.createPlan(`${plan.name} ₹${amount}`, amount);
-    await this.plans.addRazorpayPlan(plan._id, amount, planId);
+    await this.plans.addRazorpayPlan(plan.id, amount, planId);
     this.planCache = null;
     return planId;
   }

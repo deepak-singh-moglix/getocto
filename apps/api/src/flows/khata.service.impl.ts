@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { AuthService } from '../auth/auth.service';
 import { fuzzyPick, itemsText, normName, publicUrl } from '../common/util';
 import { DirectoryService, escapeRe } from '../core/directory.service';
 import { Dealer } from '../schemas';
 import {
+  isRecordId,
   CompanyRepository,
   DealerRepository,
   LedgerEntryRepository,
@@ -29,7 +29,7 @@ export class KhataServiceImpl implements KhataService {
     private readonly payees: PayeeRepository,
   ) {}
 
-  async findDealer(companyId: Types.ObjectId, name: string | null | undefined) {
+  async findDealer(companyId: string, name: string | null | undefined) {
     if (!name) return null;
     const dealers = await this.dir.companyDealers(companyId);
     return fuzzyPick(name, dealers, (d) => [d.name]) ?? null;
@@ -39,14 +39,14 @@ export class KhataServiceImpl implements KhataService {
     const companyId = dealer.companyId;
     const company = await this.companyRepo.byId(companyId);
     const sites = await this.siteRepo.ofCompany(companyId);
-    const siteName = (id: any) => sites.find((s) => String(s._id) === String(id))?.name;
+    const siteName = (id: any) => sites.find((s) => String(s.id) === String(id))?.name;
     const first =
       normName(dealer.name)
         .split(' ')
         .filter((w) => w.length >= 3)[0] ?? normName(dealer.name);
     const re = new RegExp(`(^|[^a-z])${escapeRe(first)}`, 'i');
 
-    const receipts = await this.receipts.ofDealer(companyId, dealer._id, re);
+    const receipts = await this.receipts.ofDealer(companyId, dealer.id, re);
     const verified = receipts.filter((r) => r.status === 'VERIFIED');
 
     const payeeIds = await this.payees.idsNamed(companyId, re);
@@ -86,7 +86,7 @@ export class KhataServiceImpl implements KhataService {
     const billed = rows.reduce((a, r) => a + (r.bill ?? 0), 0);
     const paid = rows.reduce((a, r) => a + r.paid, 0);
     return {
-      dealer: { id: String(dealer._id), name: dealer.name, phone: dealer.phone },
+      dealer: { id: String(dealer.id), name: dealer.name, phone: dealer.phone },
       company: company?.name ?? '',
       rows,
       billed,
@@ -103,7 +103,7 @@ export class KhataServiceImpl implements KhataService {
 
   async forLink(token: string): Promise<Khata | null> {
     const d = this.auth.verifyLink<{ k: string; d: string }>(token);
-    if (!d || d.k !== 'khata' || !Types.ObjectId.isValid(d.d)) return null;
+    if (!d || d.k !== 'khata' || !isRecordId(d.d)) return null;
     // The signed link names the dealer; whose company it is comes from the dealer itself.
     const dealer = await this.dealerRepo.byIdAnyCompany(d.d);
     return dealer ? this.build(dealer) : null;

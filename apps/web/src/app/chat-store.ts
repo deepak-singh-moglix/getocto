@@ -124,8 +124,8 @@ export class ChatStore {
       if (key && this.threads()[key]) {
         const params: Record<string, string> = { limit: '50', ...(key.startsWith('g:') ? { conv: key } : {}) };
         const list = await firstValueFrom(this.http.get<ChatMessage[]>('/api/web/messages', { params }));
-        const known = new Map((this.threads()[key] ?? []).map((m) => [m._id, m.status]));
-        for (const m of list) if (known.get(m._id) !== m.status || !known.has(m._id)) this.onMessage(m);
+        const known = new Map((this.threads()[key] ?? []).map((m) => [m.id, m.status]));
+        for (const m of list) if (known.get(m.id) !== m.status || !known.has(m.id)) this.onMessage(m);
       }
       if (++this.pollTicks % 4 === 0) {
         await this.loadChats();
@@ -148,7 +148,7 @@ export class ChatStore {
     this.threads.update((t) => {
       const list = t[key];
       if (!list) return t;
-      const i = list.findIndex((x) => x._id === m._id);
+      const i = list.findIndex((x) => x.id === m.id);
       return { ...t, [key]: i >= 0 ? list.map((x, k) => (k === i ? { ...x, ...m } : x)) : [...list, m] };
     });
     if (!this.chats().some((c) => c.key === key)) this.scheduleRefresh();

@@ -26,7 +26,7 @@ const InvoicePartySchema = new Schema<InvoiceParty>(
 
 /** A price OCTO sells at. One today ('standard'); more can be added by code. */
 export interface Plan {
-  _id: Id;
+  id: string;
   code: string;
   name: string;
   /** Monthly price in rupees, before GST (GST is added on top). */
@@ -64,7 +64,7 @@ export const PlanSchema = new Schema<Plan>(
 
 /** One per company: what it pays and how far it has paid. */
 export interface Subscription {
-  _id: Id;
+  id: string;
   companyId: Id;
   planId: Id;
   status: SubscriptionStatus;
@@ -117,7 +117,7 @@ export const SubscriptionSchema = new Schema<Subscription>(
 );
 
 export interface Coupon {
-  _id: Id;
+  id: string;
   /** Upper-case, what the owner types. */
   code: string;
   kind: CouponKind;
@@ -153,7 +153,7 @@ export const CouponSchema = new Schema<Coupon>(
 
 /** A company used a coupon (once per company per coupon). */
 export interface CouponRedemption {
-  _id: Id;
+  id: string;
   companyId: Id;
   couponId: Id;
   /** Rupees off each month at the time. */
@@ -203,7 +203,7 @@ const InvoiceSchema = new Schema<Invoice>(
 );
 
 export interface BillingPayment {
-  _id: Id;
+  id: string;
   companyId: Id;
   subscriptionId: Id;
   razorpayPaymentId: string;
@@ -239,7 +239,7 @@ export const BillingPaymentSchema = new Schema<BillingPayment>(
 
 /** Razorpay webhook events already handled (Razorpay retries, so each is applied once). */
 export interface BillingEvent {
-  _id: Id;
+  id: string;
   eventId: string;
   type: string;
   razorpaySubscriptionId?: string | null;

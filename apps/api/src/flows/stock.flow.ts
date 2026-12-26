@@ -89,8 +89,8 @@ export class StockFlow implements FlowHandler {
     const { qty: factor, unit } = normQty(m.key, 1, page.unit ?? m.unit);
     const scale = (n?: number | null) => (n == null ? null : round3(n * factor));
     const reg = await this.registers.create({
-      companyId: turn.company._id,
-      siteId: res.site._id,
+      companyId: turn.company.id,
+      siteId: res.site.id,
       key: m.key,
       material: m.label,
       unit,
@@ -103,18 +103,18 @@ export class StockFlow implements FlowHandler {
         note: r.note ?? null,
         dealerName: r.dealerName ?? null,
       })),
-      mediaId: turn.media?._id ?? null,
-      loggedBy: turn.user._id,
+      mediaId: turn.media?.id ?? null,
+      loggedBy: turn.user.id,
     });
-    if (turn.media) await this.media.setMeta(turn.media._id, { kind: 'REGISTER' });
-    await this.review(turn, reg.toObject(), res.site.name);
+    if (turn.media) await this.media.setMeta(turn.media.id, { kind: 'REGISTER' });
+    await this.review(turn, reg, res.site.name);
   }
 
   /** The page as read, the balance check, what saving changes, and the buttons. */
   async review(turn: Turn, reg: StockRegister, siteName?: string, note?: string) {
     const t = STOCK(turn);
     const plan = await this.stock.plan(reg);
-    const site = siteName ?? turn.sites.find((s) => String(s._id) === String(reg.siteId))?.name ?? '';
+    const site = siteName ?? turn.sites.find((s) => String(s.id) === String(reg.siteId))?.name ?? '';
     const issues = mismatchLines(reg.rows, reg.unit, turn.lang);
     const text = [
       note ?? '',
@@ -130,14 +130,14 @@ export class StockFlow implements FlowHandler {
     const differs = plan.lastWritten != null && Math.abs(plan.lastWritten - plan.after) > 0.001;
     const buttons = differs
       ? [
-          { id: `stock_save:${reg._id}`, title: t.btnSaveAfter(round3(plan.after)).slice(0, 20) },
-          { id: `stock_save:${reg._id}:match`, title: t.btnRegister(round3(plan.lastWritten!)).slice(0, 20) },
-          { id: `stock_edit:${reg._id}`, title: t.btnEditLine },
+          { id: `stock_save:${reg.id}`, title: t.btnSaveAfter(round3(plan.after)).slice(0, 20) },
+          { id: `stock_save:${reg.id}:match`, title: t.btnRegister(round3(plan.lastWritten!)).slice(0, 20) },
+          { id: `stock_edit:${reg.id}`, title: t.btnEditLine },
         ]
       : [
-          { id: `stock_save:${reg._id}`, title: t.btnSaveOk },
-          { id: `stock_edit:${reg._id}`, title: t.btnEditLine },
-          { id: `stock_cancel:${reg._id}`, title: t.btnMisread },
+          { id: `stock_save:${reg.id}`, title: t.btnSaveOk },
+          { id: `stock_edit:${reg.id}`, title: t.btnEditLine },
+          { id: `stock_cancel:${reg.id}`, title: t.btnMisread },
         ];
     const ask = differs ? t.askWhich(qtyText(plan.after, reg.unit), qtyText(plan.lastWritten!, reg.unit)) : t.askSave;
     if (text.length + ask.length + 2 <= BODY_MAX) return turn.reply({ kind: 'buttons', text: `${text}\n\n${ask}`, buttons });
@@ -147,7 +147,7 @@ export class StockFlow implements FlowHandler {
 
   private async save(turn: Turn, regId: string, matchWritten: boolean) {
     const t = STOCK(turn);
-    const reg = await this.registers.inCompany(turn.company._id, regId);
+    const reg = await this.registers.inCompany(turn.company.id, regId);
     if (!reg) return turn.reply(t.notFound);
     if (reg.status !== 'DRAFT') return turn.reply(reg.status === 'SAVED' ? t.alreadySaved : t.cantSave);
     const done = await this.stock.saveRegister(reg, matchWritten);
@@ -167,19 +167,19 @@ export class StockFlow implements FlowHandler {
     await turn.reply({
       kind: 'buttons',
       text: lines.filter(Boolean).join('\n'),
-      buttons: [stockButton(turn.lang), { id: `stock_undo:${reg._id}`, title: '↩️ Undo' }, MENU_BUTTON],
+      buttons: [stockButton(turn.lang), { id: `stock_undo:${reg.id}`, title: '↩️ Undo' }, MENU_BUTTON],
     });
     if (done.receiptIds.length) await this.askDealer(turn, reg, done.receiptIds[0]);
   }
 
   /** "5 Oct ko 200 bori kahan se aaya?": a dealer picker for a delivery read off the page. */
   private async askDealer(turn: Turn, reg: StockRegister, receiptId: string) {
-    const receipt = await this.receipts.inCompany(turn.company._id, receiptId);
+    const receipt = await this.receipts.inCompany(turn.company.id, receiptId);
     if (!receipt) return;
     const t = STOCK(turn);
     const item = receipt.items[0];
     const what = t.deliveredOn(dayLabel(istDateKey(receipt.createdAt)), qtyText(item?.qty ?? 0, item?.unit ?? reg.unit), reg.material);
-    const dealers = await this.dir.companyDealers(turn.company._id);
+    const dealers = await this.dir.companyDealers(turn.company.id);
     if (!dealers.length) {
       await this.dir.setAwaiting(turn.user.phone, 'DEALER_NAME', { receiptId }, 10);
       return turn.reply(t.askDealerName(what));
@@ -189,19 +189,19 @@ export class StockFlow implements FlowHandler {
     const choices: Choice[] = [
       ...ordered
         .slice(0, 9)
-        .map((d) => ({ id: `stock_dealer:${reg._id}:${receiptId}:${d._id}`, title: d.name, description: d === read ? t.writtenInRegister : undefined })),
-      { id: `stock_dealer:${reg._id}:${receiptId}:none`, title: t.dealerUnknown },
+        .map((d) => ({ id: `stock_dealer:${reg.id}:${receiptId}:${d.id}`, title: d.name, description: d === read ? t.writtenInRegister : undefined })),
+      { id: `stock_dealer:${reg.id}:${receiptId}:none`, title: t.dealerUnknown },
     ];
     return turn.reply(choose(t.whichDealer(what), choices, t.pickDealer, 'Dealers'));
   }
 
   private async onDealer(turn: Turn, regId: string, receiptId: string, dealerId: string) {
-    const reg = await this.registers.inCompany(turn.company._id, regId);
+    const reg = await this.registers.inCompany(turn.company.id, regId);
     if (!reg || reg.status !== 'SAVED' || !reg.awaitingDealer.some((r) => String(r) === receiptId)) return turn.reply(STOCK(turn).dealerChosen);
-    await this.registers.dropReceipt(turn.company._id, regId, receiptId);
+    await this.registers.dropReceipt(turn.company.id, regId, receiptId);
     if (dealerId === 'none') await turn.reply(STOCK(turn).noDealerOk);
     else {
-      const dealer = (await this.dir.companyDealers(turn.company._id)).find((d) => String(d._id) === dealerId);
+      const dealer = (await this.dir.companyDealers(turn.company.id)).find((d) => String(d.id) === dealerId);
       if (dealer) await this.material.onDealerName(turn, receiptId, dealer.name, dealer.phone ?? null);
     }
     const next = reg.awaitingDealer.map(String).find((r) => r !== receiptId);
@@ -210,12 +210,12 @@ export class StockFlow implements FlowHandler {
 
   private async pickRow(turn: Turn, reg: StockRegister) {
     const rows: Choice[] = reg.rows.slice(0, 9).map((r, i) => ({
-      id: `stock_row:${reg._id}:${i}`,
+      id: `stock_row:${reg.id}:${i}`,
       title: `${dayLabel(r.dateKey)}${r.opening != null ? ' opening' : ''}`,
       description: rowLabel(r, turn.lang),
     }));
     const t = STOCK(turn);
-    return turn.reply(choose(t.whichLine, [...rows, { id: `stock_cancel:${reg._id}`, title: t.misreadDrop }], t.pickLine, 'Register'));
+    return turn.reply(choose(t.whichLine, [...rows, { id: `stock_cancel:${reg.id}`, title: t.misreadDrop }], t.pickLine, 'Register'));
   }
 
   private async pickField(turn: Turn, reg: StockRegister, i: number) {
@@ -224,17 +224,17 @@ export class StockFlow implements FlowHandler {
     const t = STOCK(turn);
     const fields: RowField[] = r.opening != null ? ['opening'] : ['received', 'used', 'balance'];
     const buttons = fields.map((f) => ({
-      id: `stock_fld:${reg._id}:${i}:${f}`,
+      id: `stock_fld:${reg.id}:${i}:${f}`,
       title: `${t.fields[f]} (${r[f] == null ? '–' : round3(r[f])})`.slice(0, 20),
     }));
-    if (buttons.length < 3) buttons.push({ id: `stock_review:${reg._id}`, title: t.back });
+    if (buttons.length < 3) buttons.push({ id: `stock_review:${reg.id}`, title: t.back });
     return turn.reply({ kind: 'buttons', text: t.whatChange(rowLabel(r, turn.lang)), buttons });
   }
 
   private async askNumber(turn: Turn, reg: StockRegister, i: number, field: RowField) {
     const r = reg.rows[i];
     if (!r || !(field in ROW_FIELDS)) return this.review(turn, reg);
-    await this.dir.setAwaiting(turn.user.phone, 'STOCK_FIX', { regId: String(reg._id), row: i, field }, 30);
+    await this.dir.setAwaiting(turn.user.phone, 'STOCK_FIX', { regId: String(reg.id), row: i, field }, 30);
     const t = STOCK(turn);
     const now = r[field] == null ? '' : t.nowValue(round3(r[field]));
     return turn.reply(t.askNumber(dayLabel(r.dateKey), t.fields[field].toLowerCase(), reg.unit, now));
@@ -246,14 +246,14 @@ export class StockFlow implements FlowHandler {
       if (!r) return this.review(turn, reg);
       const before = r[field];
       const rows: RegisterRow[] = reg.rows.map((x, j) => (j === i ? { ...x, [field]: n } : x));
-      await this.registers.setRows(turn.company._id, regId, rows);
+      await this.registers.setRows(turn.company.id, regId, rows);
       const note = `✏️ ${dayLabel(r.dateKey)} ${STOCK(turn).fields[field].toLowerCase()}: ${before == null ? '–' : round3(before)} → ${round3(n)}\n`;
       return this.review(turn, { ...reg, rows }, undefined, note);
     });
   }
 
   private async cancel(turn: Turn, regId: string) {
-    await this.registers.claim(turn.company._id, regId, 'DRAFT', { status: 'CANCELLED' });
+    await this.registers.claim(turn.company.id, regId, 'DRAFT', { status: 'CANCELLED' });
     return turn.reply({
       kind: 'buttons',
       text: STOCK(turn).cancelled,
@@ -262,7 +262,7 @@ export class StockFlow implements FlowHandler {
   }
 
   private async undo(turn: Turn, batchId: string) {
-    const ok = await this.stock.undo(turn.company._id, batchId);
+    const ok = await this.stock.undo(turn.company.id, batchId);
     const t = STOCK(turn);
     return turn.reply(ok ? t.undone : t.alreadyUndone);
   }
@@ -274,8 +274,8 @@ export class StockFlow implements FlowHandler {
     if (!items.length) return turn.reply(t.askUsed);
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
-    const done = await this.stock.recordUse(turn.company._id, res.site._id, turn.user._id, items, istDateKey());
-    const levels = await this.stock.levels(turn.company._id, res.site._id);
+    const done = await this.stock.recordUse(turn.company.id, res.site.id, turn.user.id, items, istDateKey());
+    const levels = await this.stock.levels(turn.company.id, res.site.id);
     const lines = done.lines.map((l) => {
       const now = levels.find((x) => x.key === l.key && x.unit === l.unit);
       return t.usedLine(l.material, qtyText(l.qty, l.unit), qtyText(now?.qty ?? 0, l.unit), lowNote(now, false, turn.lang));
@@ -292,7 +292,7 @@ export class StockFlow implements FlowHandler {
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
     const want = interp.query?.material ? materialKey(interp.query.material).key : null;
-    const levels = (await this.stock.levels(turn.company._id, res.site._id)).filter((l) => !want || l.key === want);
+    const levels = (await this.stock.levels(turn.company.id, res.site.id)).filter((l) => !want || l.key === want);
     if (!levels.length) {
       return turn.reply({
         kind: 'buttons',
@@ -306,7 +306,7 @@ export class StockFlow implements FlowHandler {
   /** Runs `fn` on a draft page; says so if it was saved or cancelled meanwhile. */
   private async withDraft(turn: Turn, regId: string, fn: (reg: StockRegister) => Promise<unknown>) {
     const t = STOCK(turn);
-    const reg = await this.registers.inCompany(turn.company._id, regId);
+    const reg = await this.registers.inCompany(turn.company.id, regId);
     if (!reg) return turn.reply(t.notFound);
     if (reg.status !== 'DRAFT') return turn.reply(reg.status === 'SAVED' ? t.draftSaved : t.draftDropped);
     return fn(reg);

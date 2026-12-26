@@ -64,7 +64,7 @@ import { EmptyCompany, STATUS_LABEL, statusTone } from './shared';
                 </tr>
               </thead>
               <tbody>
-                @for (r of filtered(); track r._id) {
+                @for (r of filtered(); track r.id) {
                   <tr>
                     <td class="muted nowrap">{{ dt(r.createdAt) }}</td>
                     <td>

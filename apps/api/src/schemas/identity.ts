@@ -6,7 +6,7 @@ import { Id, ObjectId, ts } from './common';
 /* Who: companies, their sites, people, dealers and subcontractors. */
 
 export interface Company {
-  _id: Id;
+  id: string;
   name: string;
   ownerId: Id;
   /**
@@ -47,7 +47,7 @@ export interface SiteBudget {
 }
 
 export interface Site {
-  _id: Id;
+  id: string;
   companyId: Id;
   name: string;
   aliases: string[];
@@ -77,7 +77,7 @@ export const SiteSchema = new Schema<Site>(
 
 /** An owner or a site engineer/supervisor. One phone = one user = one company (MVP). */
 export interface User {
-  _id: Id;
+  id: string;
   phone: string;
   name: string;
   companyId: Id;
@@ -103,7 +103,7 @@ export const UserSchema = new Schema<User>(
 
 /** Material dealer / supplier. Zero signup: exists per company, keyed by phone. */
 export interface Dealer {
-  _id: Id;
+  id: string;
   companyId: Id;
   name: string;
   phone?: string | null;
@@ -123,7 +123,7 @@ export const DealerSchema = new Schema<Dealer>(
  * 1:1: work photos, measurements and payout requests, verified by the site supervisor.
  */
 export interface Trade {
-  _id: Id;
+  id: string;
   companyId: Id;
   name: string;
   phone: string;

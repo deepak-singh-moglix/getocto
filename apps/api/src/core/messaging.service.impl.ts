@@ -56,16 +56,16 @@ export class MessagingServiceImpl implements MessagingService {
     const adapter = this.adapters.get(channel) ?? this.adapters.get('web');
     const started = Date.now();
     try {
-      const res = await adapter!.send(phone, msg, { logId: doc._id.toHexString() });
+      const res = await adapter!.send(phone, msg, { logId: doc.id });
       doc.status = 'sent';
       doc.externalId = res.externalId ?? null;
     } catch (e) {
       doc.status = 'failed';
       doc.meta = { ...(doc.meta ?? {}), error: e.message };
     }
-    await doc.save();
+    await this.logs.update(doc.id, { status: doc.status, externalId: doc.externalId, meta: doc.meta });
     const what = msg.kind === 'template' ? `template:${msg.name}` : msg.kind;
-    const line = `send: ${doc.status.toUpperCase()} - to: ${phone} - via: ${channel} - type: ${what} - log: ${doc._id}${doc.externalId ? ` - wamid: ${doc.externalId}` : ''} - et: ${Date.now() - started}ms`;
+    const line = `send: ${doc.status.toUpperCase()} - to: ${phone} - via: ${channel} - type: ${what} - log: ${doc.id}${doc.externalId ? ` - wamid: ${doc.externalId}` : ''} - et: ${Date.now() - started}ms`;
     if (doc.status === 'failed') this.log.error(`${line} - error: ${doc.meta?.error}`);
     else this.log.log(line);
     this.trace.step(
@@ -73,7 +73,7 @@ export class MessagingServiceImpl implements MessagingService {
       [clip(this.previewText(msg)), doc.status === 'failed' ? doc.meta?.error : null].filter(Boolean).join(' · ') || null,
       { ms: Date.now() - started, ok: doc.status !== 'failed', reply: true, to: phone },
     );
-    this.events.emit({ type: 'message', message: doc.toObject() });
+    this.events.emit({ type: 'message', message: doc });
     return doc;
   }
 

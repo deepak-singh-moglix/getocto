@@ -1,4 +1,3 @@
-import { Types } from 'mongoose';
 import { Wire } from '../common/wire';
 import { Company, Site, User, WageLine, WageSheet } from '../schemas';
 import { WageSheetView } from '@octo/shared';
@@ -20,7 +19,7 @@ type Week = { from: string; to: string };
 /** A note sent with the sheet: fixed text, or written in the reader's language. */
 export type SheetNote = string | ((lang: Lang) => string);
 
-type SiteRef = Pick<Site, '_id' | 'companyId' | 'name'>;
+type SiteRef = Pick<Site, 'id' | 'companyId' | 'name'>;
 
 /**
  * Weekly hafta sheets: every worker on a site, days × rate − advances, approved by the owner and
@@ -82,7 +81,7 @@ export abstract class WagesService {
   /** WhatsApp the sheet to someone, with the buttons their role needs. */
   abstract send(to: User, sheet: Sheet, note: SheetNote, withButtons?: boolean): Promise<void>;
   /** Pay day: each site's sheet to the owner, for approval. */
-  abstract sendDue(companyId: Types.ObjectId, anyDay?: boolean): Promise<number>;
+  abstract sendDue(companyId: string, anyDay?: boolean): Promise<number>;
   abstract setWageDay(user: User, day: number): Promise<string>;
   /** For the portal. */
   abstract view(sheet: Sheet, wageDay: number): Wire<WageSheetView>;

@@ -1,6 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { AdminBilling, CouponInput, CouponRow, CustomerBilling, CustomerBillingAction, PlanInput, PlanView } from '@octo/shared';
-import { Types } from 'mongoose';
 import { Wire } from '../common/wire';
 import { SharingService } from '../core/sharing.service';
 import { BillingPaymentRepository, CompanyRepository, CouponRepository, SubscriptionRepository } from '../repositories';
@@ -9,9 +8,10 @@ import { accessOf, couponInputProblem, couponLabel, current } from './billing.ru
 import { BillingAdminService } from './billing-admin.service';
 import { BillingService } from './billing.service';
 import { RazorpayGateway } from './razorpay.gateway';
+import { isRecordId } from '../repositories';
 
 const planView = (p: Plan): Wire<PlanView> => ({
-  id: p._id,
+  id: p.id,
   name: p.name,
   amount: p.amount,
   gstPercent: p.gstPercent,
@@ -22,7 +22,7 @@ const planView = (p: Plan): Wire<PlanView> => ({
 });
 
 const couponRow = (c: Coupon, names: Map<string, string>): Wire<CouponRow> => ({
-  id: c._id,
+  id: c.id,
   code: c.code,
   kind: c.kind,
   value: c.value,
@@ -61,19 +61,19 @@ export class BillingAdminServiceImpl implements BillingAdminService {
       this.payments.totalsByCompanyAnyCompany(),
       this.sharing.countsByCompanyAnyCompany(),
     ]);
-    const sharedBy = new Map(shareCounts.map((c) => [String(c._id), c]));
-    const names = new Map(companies.map((c) => [String(c._id), c.name]));
+    const sharedBy = new Map(shareCounts.map((c) => [c.companyId, c]));
+    const names = new Map(companies.map((c) => [String(c.id), c.name]));
     const byCompany = new Map(subs.map((s) => [String(s.companyId), s]));
-    const paid = new Map(totals.map((t) => [String(t._id), t]));
-    const codes = new Map(coupons.map((c) => [String(c._id), c.code]));
+    const paid = new Map(totals.map((t) => [t.companyId, t]));
+    const codes = new Map(coupons.map((c) => [String(c.id), c.code]));
     const now = new Date();
     const rows = [];
     for (const company of companies) {
       // A company that never had its subscription read gets it now, so every row is real.
-      const s = current(byCompany.get(String(company._id)) ?? (await this.billing.subscription(company._id)), now, plan.graceDays);
-      const t = paid.get(String(company._id));
+      const s = current(byCompany.get(String(company.id)) ?? (await this.billing.subscription(company.id)), now, plan.graceDays);
+      const t = paid.get(String(company.id));
       rows.push({
-        companyId: company._id,
+        companyId: company.id,
         name: company.name,
         status: s.status,
         access: this.razorpay.enabled() ? accessOf(s, now, plan.graceDays) : ('full' as const),
@@ -82,8 +82,8 @@ export class BillingAdminServiceImpl implements BillingAdminService {
         until: (s.status === 'trialing' ? s.trialEndsAt : s.status === 'past_due' ? s.graceEndsAt : s.currentPeriodEnd) ?? null,
         lastPaymentAt: t?.last ?? null,
         paidTotal: t?.total ?? 0,
-        sharesSent: sharedBy.get(String(company._id))?.sent ?? 0,
-        sharesOpened: sharedBy.get(String(company._id))?.opened ?? 0,
+        sharesSent: sharedBy.get(String(company.id))?.sent ?? 0,
+        sharesOpened: sharedBy.get(String(company.id))?.opened ?? 0,
       });
     }
     return { plan: planView(plan), paymentsEnabled: this.razorpay.enabled(), coupons: coupons.map((c) => couponRow(c, names)), companies: rows };
@@ -109,10 +109,10 @@ export class BillingAdminServiceImpl implements BillingAdminService {
     if (problem) throw new BadRequestException(problem);
     const expiresAt = input?.expiresAt ? new Date(input.expiresAt) : null;
     if (expiresAt && Number.isNaN(expiresAt.getTime())) throw new BadRequestException('Expiry is not a date.');
-    const companyIds = (input?.companyIds ?? []).filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
+    const companyIds = (input?.companyIds ?? []).filter((id) => isRecordId(id)).map((id) => id);
     if (await this.coupons.byCode(c.code)) throw new BadRequestException(`A coupon ${c.code} already exists.`);
     const saved = await this.coupons.create({ ...c, expiresAt, companyIds, note: String(input?.note ?? '').slice(0, 200), active: true, redeemed: 0 });
-    return couponRow(saved.toObject(), await this.names(companyIds));
+    return couponRow(saved, await this.names(companyIds));
   }
 
   async setCouponActive(id: string, active: boolean): Promise<Wire<CouponRow>> {
@@ -141,7 +141,7 @@ export class BillingAdminServiceImpl implements BillingAdminService {
     return this.customer(companyId);
   }
 
-  private async names(ids: Types.ObjectId[]) {
-    return new Map((ids.length ? await this.companies.names(ids) : []).map((c) => [String(c._id), c.name]));
+  private async names(ids: string[]) {
+    return new Map((ids.length ? await this.companies.names(ids) : []).map((c) => [String(c.id), c.name]));
   }
 }

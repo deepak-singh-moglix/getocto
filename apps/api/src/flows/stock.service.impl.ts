@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { MaterialItem } from '../common/types';
 import { istDateKey } from '../common/util';
 import { MaterialReceipt, StockEntry, StockRegister, Transfer } from '../schemas';
 import { MaterialReceiptRepository, StockEntryRepository, StockRegisterRepository, TransferRepository } from '../repositories';
 import { materialKey, normQty, round3 } from './stock';
 import { RegisterPlan, StockLevel, StockService, UseResult } from './stock.service';
+import { newId } from '../repositories';
 
 /** One change to a site's stock, in the material's own unit. OPENING sets the count; the rest add (+) or take (−). */
 export interface Move {
@@ -62,7 +62,7 @@ export class StockServiceImpl implements StockService {
     private readonly transfers: TransferRepository,
   ) {}
 
-  async levels(companyId: Types.ObjectId, siteId: Types.ObjectId): Promise<StockLevel[]> {
+  async levels(companyId: string, siteId: string): Promise<StockLevel[]> {
     const { moves, entries } = await this.load(companyId, siteId);
     const since = istDateKey(new Date(Date.now() - 14 * 86_400_000));
     return [...tally(moves).values()]
@@ -136,9 +136,9 @@ export class StockServiceImpl implements StockService {
 
   async saveRegister(reg: StockRegister, matchWritten: boolean) {
     const plan = await this.plan(reg);
-    if (!(await this.registers.claim(reg.companyId, reg._id, 'DRAFT', { status: 'SAVED', savedAt: new Date() }))) return null;
+    if (!(await this.registers.claim(reg.companyId, reg.id, 'DRAFT', { status: 'SAVED', savedAt: new Date() }))) return null;
     const { companyId, siteId, key, material, unit, loggedBy } = reg;
-    const base = { companyId, siteId, key, material, unit, source: 'REGISTER' as const, batchId: reg._id, loggedBy, status: 'ACTIVE' as const };
+    const base = { companyId, siteId, key, material, unit, source: 'REGISTER' as const, batchId: reg.id, loggedBy, status: 'ACTIVE' as const };
     const rows: Partial<StockEntry>[] = [];
     if (plan.opening && !plan.opening.already) rows.push({ ...base, kind: 'OPENING', dateKey: plan.opening.dateKey, qty: plan.opening.qty });
     for (const u of plan.used.filter((x) => !x.same)) {
@@ -146,8 +146,8 @@ export class StockServiceImpl implements StockService {
       if (old.length)
         await this.entries.replace(
           companyId,
-          old.map((e) => e._id),
-          reg._id,
+          old.map((e) => e.id),
+          reg.id,
         );
       rows.push({ ...base, kind: 'USED', dateKey: u.dateKey, qty: u.qty, note: u.note });
     }
@@ -170,17 +170,17 @@ export class StockServiceImpl implements StockService {
         status: 'AWAITING_DEALER_PHONE',
         createdAt: noonOf(r.dateKey),
       } as Partial<MaterialReceipt>);
-      receiptIds.push(String(doc._id));
+      receiptIds.push(String(doc.id));
     }
     if (receiptIds.length) {
-      const ids = receiptIds.map((id) => new Types.ObjectId(id));
-      await this.registers.claim(companyId, reg._id, 'SAVED', { receiptIds: ids, awaitingDealer: ids });
+      const ids = receiptIds.map((id) => id);
+      await this.registers.claim(companyId, reg.id, 'SAVED', { receiptIds: ids, awaitingDealer: ids });
     }
     return { plan, receiptIds };
   }
 
-  async recordUse(companyId: Types.ObjectId, siteId: Types.ObjectId, userId: Types.ObjectId, items: MaterialItem[], dateKey: string): Promise<UseResult> {
-    const batchId = new Types.ObjectId();
+  async recordUse(companyId: string, siteId: string, userId: string, items: MaterialItem[], dateKey: string): Promise<UseResult> {
+    const batchId = newId();
     const lines = items
       .filter((i) => i.qty && i.qty > 0)
       .map((i) => {
@@ -196,17 +196,17 @@ export class StockServiceImpl implements StockService {
     return { batchId: String(batchId), lines };
   }
 
-  async undo(companyId: Types.ObjectId, batchId: string) {
+  async undo(companyId: string, batchId: string) {
     const reg = await this.registers.inCompany(companyId, batchId);
     if (reg) {
-      if (!(await this.registers.claim(companyId, reg._id, 'SAVED', { status: 'UNDONE' }))) return false;
+      if (!(await this.registers.claim(companyId, reg.id, 'SAVED', { status: 'UNDONE' }))) return false;
       await this.receipts.removeUnconfirmed(companyId, reg.receiptIds);
     }
     return (await this.entries.undoBatch(companyId, batchId)) > 0 || !!reg;
   }
 
   /** Every move on a site: stock entries, deliveries (not disputed) and transfers. */
-  private async load(companyId: Types.ObjectId, siteId: Types.ObjectId) {
+  private async load(companyId: string, siteId: string) {
     const [entries, receipts, transfers] = await Promise.all([
       this.entries.activeOfSite(companyId, siteId),
       this.receipts.search(companyId, { siteIds: [siteId] }),
@@ -223,7 +223,7 @@ function itemsOf(receipts: MaterialReceipt[]): Move[] {
 }
 
 /** Sent away counts as soon as it leaves; arriving counts once the site confirms it. */
-function transferMoves(transfers: Transfer[], siteId: Types.ObjectId): Move[] {
+function transferMoves(transfers: Transfer[], siteId: string): Move[] {
   return transfers.flatMap((t) => {
     if (String(t.fromSiteId) === String(siteId)) return itemMoves(t.items, t.createdAt, 'OUT');
     return t.status === 'RECEIVED' ? itemMoves(t.items, t.receivedAt ?? t.createdAt, 'IN') : [];

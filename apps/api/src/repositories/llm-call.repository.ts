@@ -1,15 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, PipelineStage, Types } from 'mongoose';
+import { Model, PipelineStage } from 'mongoose';
 import { LlmCall } from '../schemas';
 import { BaseRepository } from './base.repository';
+import { oid, plain } from './record';
 
 const TZ = 'Asia/Kolkata';
 
 /** Which model calls to count. Unset fields don't filter. LLM calls are platform data: no company guard. */
 export interface CallFilter {
   /** Calls made for this company (`who.companyId`). */
-  companyId?: Types.ObjectId;
+  companyId?: string;
   since?: Date;
   model?: string;
   status?: 'ok' | 'error';
@@ -80,7 +81,7 @@ export class LlmCallRepository extends BaseRepository<LlmCall> {
 
   private match(f: CallFilter): Record<string, unknown> {
     const m: Record<string, unknown> = {};
-    if (f.companyId) m['who.companyId'] = f.companyId;
+    if (f.companyId) m['who.companyId'] = oid(f.companyId);
     if (f.since) m.createdAt = { $gte: f.since };
     if (f.model) m.model = f.model;
     if (f.status) m.status = f.status;
@@ -96,37 +97,40 @@ export class LlmCallRepository extends BaseRepository<LlmCall> {
   }
 
   /** Totals per model, input kind, purpose, company or IST day (days oldest first, others costliest first). */
-  groupBy(f: CallFilter, by: CallGroup) {
+  async groupBy(f: CallFilter, by: CallGroup): Promise<(CallTotals & { key: any })[]> {
     const sort: Record<string, 1 | -1> = by === 'day' ? { _id: 1 } : { costUsd: -1, calls: -1 };
     const pipeline: PipelineStage[] = [{ $match: this.match(f) }, { $group: { _id: GROUP_BY[by], ...SUMS } } as PipelineStage, { $sort: sort }];
-    return this.model.aggregate<CallTotals & { _id: any }>(pipeline);
+    const rows = await this.model.aggregate<CallTotals & { _id: unknown }>(pipeline);
+    return rows.map(({ _id, ...r }) => ({ key: plain(_id), ...r }));
   }
 
   /** The costliest successful calls, without the big fields. */
   costliest(f: CallFilter, limit = 20) {
-    return this.model
-      .find(
-        { ...this.match(f), status: 'ok' },
-        {
-          provider: 1,
-          model: 1,
-          inputKind: 1,
-          purpose: 1,
-          hint: 1,
-          usage: 1,
-          cost: 1,
-          who: 1,
-          createdAt: 1,
-          'input.text': 1,
-          latencyMs: 1,
-          attempt: 1,
-          status: 1,
-          error: 1,
-        },
-      )
-      .sort({ 'cost.total': -1 })
-      .limit(limit)
-      .lean();
+    return this.many(
+      this.model
+        .find(
+          { ...this.match(f), status: 'ok' },
+          {
+            provider: 1,
+            model: 1,
+            inputKind: 1,
+            purpose: 1,
+            hint: 1,
+            usage: 1,
+            cost: 1,
+            who: 1,
+            createdAt: 1,
+            'input.text': 1,
+            latencyMs: 1,
+            attempt: 1,
+            status: 1,
+            error: 1,
+          },
+        )
+        .sort({ 'cost.total': -1 })
+        .limit(limit)
+        .lean(),
+    );
   }
 
   /** The price list the latest priced call used. */
@@ -140,20 +144,22 @@ export class LlmCallRepository extends BaseRepository<LlmCall> {
 
   /** One page of calls, newest first, without the big fields. */
   page(f: CallFilter, page: number, size: number) {
-    return this.model
-      .find(this.match(f), { raw: 0, 'input.userPrompt': 0, 'output.text': 0, 'output.parsed': 0 })
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * size)
-      .limit(size)
-      .lean();
+    return this.many(
+      this.model
+        .find(this.match(f), { raw: 0, 'input.userPrompt': 0, 'output.text': 0, 'output.parsed': 0 })
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * size)
+        .limit(size)
+        .lean(),
+    );
   }
 
   count(f: CallFilter) {
     return this.model.countDocuments(this.match(f));
   }
 
-  byId(id: Types.ObjectId | string) {
-    return this.model.findById(id).lean();
+  byId(id: string) {
+    return this.one(this.model.findById(id).lean());
   }
 
   /** Drops the raw provider bodies of calls older than `before`; returns how many. */

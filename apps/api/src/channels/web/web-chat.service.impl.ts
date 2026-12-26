@@ -2,7 +2,6 @@ import { BadRequestException, ForbiddenException, Injectable, MessageEvent, NotF
 import type { ChatList, ChatMessage, GroupCreated, SendResult } from '@octo/shared';
 import { randomUUID } from 'crypto';
 import type { Response } from 'express';
-import { Types } from 'mongoose';
 import { filter, interval, map, merge, Observable, startWith } from 'rxjs';
 import type { Session } from '../../auth/auth.service';
 import { normalizePhone } from '../../common/util';
@@ -18,6 +17,7 @@ import { MessageLogRepository, DealerRepository, SiteRepository, UserRepository 
 import { Media } from '../../schemas';
 import { InboundMessage } from '../channel.types';
 import { WebChatService, WebMessageForm } from './web-chat.service';
+import { isRecordId } from '../../repositories';
 
 @Injectable()
 export class WebChatServiceImpl implements WebChatService {
@@ -45,14 +45,14 @@ export class WebChatServiceImpl implements WebChatService {
     const groups = await this.groups.forPhone(s.phone);
     const phones = [...new Set(groups.flatMap((g) => g.members))];
     // Names of the people in this phone's groups, from those groups' companies only.
-    const companyId = { $in: [...new Set(groups.map((g) => String(g.companyId)))].map((id) => new Types.ObjectId(id)) };
+    const companyId = [...new Set(groups.map((g) => g.companyId))];
     const [users, dealers] = await Promise.all([this.userRepo.byPhones(companyId, phones), this.dealerRepo.byPhones(companyId, phones)]);
     const actor = await this.dir.resolve(s.phone);
     const sites = actor.kind === 'user' ? actor.sites : [];
     const allSites = groups.length
       ? await this.siteRepo.byIds(
           companyId,
-          groups.map((g) => g.siteId).filter((x): x is Types.ObjectId => !!x),
+          groups.map((g) => g.siteId).filter((x): x is string => !!x),
         )
       : [];
     const person = (phone: string) => {
@@ -62,18 +62,18 @@ export class WebChatServiceImpl implements WebChatService {
       return d ? { phone, name: d.name, role: 'DEALER' as const } : { phone, name: `+${phone}`, role: 'UNKNOWN' as const };
     };
     const lasts = await this.logs.lastOf([s.phone, ...groups.map(groupKey)]);
-    const last = (k: string) => lasts.find((x) => x._id === k)?.m ?? null;
+    const last = (k: string) => lasts.find((x) => x.conv === k)?.m ?? null;
     return {
-      sites: sites.map((x) => ({ id: String(x._id), name: x.name })),
+      sites: sites.map((x) => ({ id: String(x.id), name: x.name })),
       canCreateGroups: actor.kind === 'user',
       chats: [
         { key: s.phone, kind: 'direct' as const, name: 'OCTO', last: last(s.phone) },
         ...groups.map((g) => ({
           key: groupKey(g),
           kind: 'group' as const,
-          id: String(g._id),
+          id: String(g.id),
           name: g.name,
-          site: allSites.find((x) => String(x._id) === String(g.siteId))?.name ?? null,
+          site: allSites.find((x) => String(x.id) === String(g.siteId))?.name ?? null,
           siteId: g.siteId ? String(g.siteId) : null,
           members: g.members.map(person),
           last: last(groupKey(g)),
@@ -88,36 +88,36 @@ export class WebChatServiceImpl implements WebChatService {
     if (actor.kind !== 'user') throw new ForbiddenException('Pehle OCTO par register karein');
     const name = (body?.name ?? '').trim();
     if (!name) throw new BadRequestException('Group name required');
-    const site = body.siteId ? actor.sites.find((x) => String(x._id) === body.siteId) : null;
+    const site = body.siteId ? actor.sites.find((x) => String(x.id) === body.siteId) : null;
     if (body.siteId && !site) throw new BadRequestException('Unknown site');
     const members = [s.phone, ...(body.members ?? []).map(normalizePhone).filter((p) => p.length >= 12)];
-    const g = await this.groups.create({ companyId: actor.company._id, name, siteId: site?._id ?? null, channel: 'web', members, createdBy: actor.user._id });
+    const g = await this.groups.create({ companyId: actor.company.id, name, siteId: site?.id ?? null, channel: 'web', members, createdBy: actor.user.id });
     const key = groupKey(g);
     await this.dir.setState(key, { channel: 'web' });
     await this.messaging.send(key, {
       kind: 'text',
       text: `👋 ${actor.user.name} ne group *${g.name}* banaya${site ? ` (site: *${site.name}*)` : ''}.\n\n${GROUP_HELP}`,
     });
-    this.events.emit({ type: 'data-changed', companyId: String(actor.company._id) });
-    return { id: String(g._id), key };
+    this.events.emit({ type: 'data-changed', companyId: String(actor.company.id) });
+    return { id: String(g.id), key };
   }
 
   async addMembers(s: Session, id: string, raw: string[]): Promise<{ members: string[] }> {
-    if (s.kind !== 'user' || !Types.ObjectId.isValid(id)) throw new ForbiddenException();
+    if (s.kind !== 'user' || !isRecordId(id)) throw new ForbiddenException();
     const key = `g:${id}`;
     if (!this.groups.isMember(key, s.phone)) throw new ForbiddenException();
     const phones = (raw ?? []).map(normalizePhone).filter((p) => p.length >= 12);
     if (!phones.length) throw new BadRequestException('phone required');
-    const g = await this.groups.addMembers(new Types.ObjectId(id), phones);
+    const g = await this.groups.addMembers(id, phones);
     await this.messaging.send(key, { kind: 'text', text: `➕ ${phones.map((p) => `+${p}`).join(', ')} group mein add hue.` });
     return { members: g?.members ?? [] };
   }
 
   async leave(s: Session, id: string): Promise<{ ok: true }> {
-    if (s.kind !== 'user' || !Types.ObjectId.isValid(id)) throw new ForbiddenException();
+    if (s.kind !== 'user' || !isRecordId(id)) throw new ForbiddenException();
     const key = `g:${id}`;
     if (!this.groups.isMember(key, s.phone)) throw new ForbiddenException();
-    await this.groups.removeMember(new Types.ObjectId(id), s.phone);
+    await this.groups.removeMember(id, s.phone);
     await this.messaging.send(key, { kind: 'text', text: `👋 +${s.phone} ne group chhod diya.` });
     return { ok: true };
   }
@@ -127,8 +127,7 @@ export class WebChatServiceImpl implements WebChatService {
     const from = s.phone;
     if (!body.text && !file && !body.interactiveId && !body.contactPhone && !body.latitude) throw new BadRequestException('empty message');
     const groupId = body.groupId || undefined;
-    if (groupId && (!Types.ObjectId.isValid(groupId) || !this.groups.isMember(`g:${groupId}`, from)))
-      throw new ForbiddenException('Not a member of this group');
+    if (groupId && (!isRecordId(groupId) || !this.groups.isMember(`g:${groupId}`, from))) throw new ForbiddenException('Not a member of this group');
     const mime = file?.mimetype ?? '';
     const contacts = body.contactPhone ? [{ name: (body.contactName || '').trim().slice(0, 60), phone: body.contactPhone.replace(/\D/g, '') }] : undefined;
     const msg: InboundMessage = {
@@ -190,7 +189,7 @@ export class WebChatServiceImpl implements WebChatService {
   }
 
   async media(s: Session, id: string): Promise<Media> {
-    if (!Types.ObjectId.isValid(id)) throw new NotFoundException();
+    if (!isRecordId(id)) throw new NotFoundException();
     const m = await this.mediaFiles.get(id);
     if (!m) throw new NotFoundException();
     if (s.kind === 'user' && m.phone !== s.phone) {

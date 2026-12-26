@@ -1,4 +1,3 @@
-import { Types } from 'mongoose';
 import { MaterialItem } from '../common/types';
 import { StockRegister } from '../schemas';
 
@@ -41,7 +40,7 @@ export interface UseResult {
  */
 export abstract class StockService {
   /** Stock of every material the site has seen, biggest first. */
-  abstract levels(companyId: Types.ObjectId, siteId: Types.ObjectId): Promise<StockLevel[]>;
+  abstract levels(companyId: string, siteId: string): Promise<StockLevel[]>;
   /** What saving this draft page would write, and the stock before and after. */
   abstract plan(reg: StockRegister): Promise<RegisterPlan>;
   /**
@@ -51,7 +50,7 @@ export abstract class StockService {
    */
   abstract saveRegister(reg: StockRegister, matchWritten: boolean): Promise<{ plan: RegisterPlan; receiptIds: string[] } | null>;
   /** Use typed in chat ("aaj 50 bori cement laga"), on `dateKey`. */
-  abstract recordUse(companyId: Types.ObjectId, siteId: Types.ObjectId, userId: Types.ObjectId, items: MaterialItem[], dateKey: string): Promise<UseResult>;
+  abstract recordUse(companyId: string, siteId: string, userId: string, items: MaterialItem[], dateKey: string): Promise<UseResult>;
   /** Takes back a chat batch or a whole register page (its deliveries too, unless confirmed). */
-  abstract undo(companyId: Types.ObjectId, batchId: string): Promise<boolean>;
+  abstract undo(companyId: string, batchId: string): Promise<boolean>;
 }

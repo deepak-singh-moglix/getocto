@@ -85,8 +85,8 @@ export function gstPart(amount: number, gstPercent: number): number {
 }
 
 /** The subscription a company starts with: free if it was already a customer at launch, else the trial. */
-export function firstSubscription(companyCreatedAt: Date, plan: Pick<Plan, '_id' | 'amount' | 'trialDays' | 'launchedAt'>) {
-  const base = { planId: plan._id, amount: plan.amount, couponId: null, discountMonthsLeft: null };
+export function firstSubscription(companyCreatedAt: Date, plan: Pick<Plan, 'id' | 'amount' | 'trialDays' | 'launchedAt'>) {
+  const base = { planId: plan.id, amount: plan.amount, couponId: null, discountMonthsLeft: null };
   if (new Date(companyCreatedAt).getTime() < new Date(plan.launchedAt).getTime())
     return { ...base, status: 'free' as SubscriptionStatus, freeReason: 'Existing customer', currentPeriodEnd: null, trialEndsAt: null };
   return { ...base, status: 'trialing' as SubscriptionStatus, trialEndsAt: addDays(new Date(companyCreatedAt), plan.trialDays) };

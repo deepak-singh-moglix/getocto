@@ -12,7 +12,7 @@ export class LlmPromptRepository extends BaseRepository<LlmPrompt> {
   }
 
   byVersion(version: string | null | undefined) {
-    return this.model.findOne({ version }).lean();
+    return this.one(this.model.findOne({ version }).lean());
   }
 
   /** Stores a prompt the first time it is used. */

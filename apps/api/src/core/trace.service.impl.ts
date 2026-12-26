@@ -1,11 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AsyncLocalStorage } from 'async_hooks';
-import { Types } from 'mongoose';
 import { MessageTrace, TraceStep } from '../schemas';
 import { MessageTraceRepository } from '../repositories';
 import { clip } from '../common/util';
 import { newRequestId, withRequest } from '../common/request-context';
 import { StepOptions, TracePatch, TraceService, TraceStart } from './trace.service';
+import { isRecordId } from '../repositories';
 
 /** Message text in a log line: one line, phone numbers masked, at most 80 characters. */
 const logText = (t: string) => JSON.stringify(t);
@@ -13,7 +13,7 @@ const logText = (t: string) => JSON.stringify(t);
 /** A loop that keeps sending must not grow a trace without end. */
 const MAX_STEPS = 200;
 
-type Draft = Omit<MessageTrace, '_id' | 'createdAt'>;
+type Draft = Omit<MessageTrace, 'id' | 'createdAt'>;
 
 /** A trace being recorded. `t0` is the arrival time in ms. */
 interface Live {
@@ -133,8 +133,8 @@ export class TraceServiceImpl implements TraceService {
   }
 
   async ofMessage(messageLogId: string) {
-    if (!Types.ObjectId.isValid(messageLogId)) return null;
-    return this.traces.ofMessage(new Types.ObjectId(messageLogId));
+    if (!isRecordId(messageLogId)) return null;
+    return this.traces.ofMessage(messageLogId);
   }
 
   latest(q: { conv?: string; limit?: number }) {

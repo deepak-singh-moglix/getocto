@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { DEFAULT_LANG, Lang, langOf } from '../common/i18n';
 import { inr, istDateKey, istDateLabel } from '../common/util';
 import { LedgerService } from '../core/ledger.service';
-import { Types } from 'mongoose';
 import { DirectoryService } from '../core/directory.service';
 import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
@@ -15,6 +14,7 @@ import { MENU_BUTTON } from './menu';
 import { goId } from './tap';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { REPORT } from './text/report.text';
+import { isRecordId } from '../repositories';
 
 /** Flow D: "Report" / "Hisaab" on demand, and the 7 PM push. */
 @Injectable()
@@ -56,8 +56,8 @@ export class ReportFlow implements FlowHandler {
   async askRecipient(turn: Turn, mediaId: string) {
     const t = REPORT(turn);
     if (turn.user.role !== 'OWNER') return turn.reply(t.shareOwnerOnly);
-    const m = Types.ObjectId.isValid(mediaId) ? await this.media.get(mediaId) : null;
-    if (!m || String(m.companyId) !== String(turn.company._id)) return turn.reply(t.shareGone);
+    const m = isRecordId(mediaId) ? await this.media.get(mediaId) : null;
+    if (!m || String(m.companyId) !== String(turn.company.id)) return turn.reply(t.shareGone);
     const date = m.filename?.match(/(\d{4}-\d{2}-\d{2})/)?.[1];
     const title = `${t.title}${date ? ` · ${istDateLabel(date)}` : ''}`;
     await this.dir.setAwaiting(turn.user.phone, 'SHARE_PDF', { mediaId, title }, 30);
@@ -66,7 +66,7 @@ export class ReportFlow implements FlowHandler {
 
   private async share(turn: Turn, d: { mediaId: string; title: string }, to: { name: string; phone: string }) {
     try {
-      const row = await this.sharing.send(turn.company._id, { kind: 'report', mediaId: d.mediaId, title: d.title }, to, `owner:${turn.user._id}`);
+      const row = await this.sharing.send(turn.company.id, { kind: 'report', mediaId: d.mediaId, title: d.title }, to, `owner:${turn.user.id}`);
       return turn.reply(REPORT(turn).shareSent(String(row.name), String(row.phone)));
     } catch (e) {
       return turn.reply(`⚠️ ${e.message}`);
@@ -79,7 +79,7 @@ export class ReportFlow implements FlowHandler {
       const t = REPORT(turn);
       const lines = await Promise.all(
         turn.sites.map(async (s) => {
-          const b = await this.ledger.walletBalance(turn.company._id, turn.user._id, s._id);
+          const b = await this.ledger.walletBalance(turn.company.id, turn.user.id, s.id);
           return t.walletLine(s.name, inr(b.given), inr(b.spent), inr(b.balance));
         }),
       );
@@ -91,10 +91,10 @@ export class ReportFlow implements FlowHandler {
   /** The owner's daily summary, in the owner's language (their own choice, else the company's). */
   async sendSummary(owner: User, company: Company, proactive: boolean, dateKey = istDateKey()) {
     const lang = langOf(owner, company);
-    const s = await this.reports.build(company._id, dateKey);
-    const pdf = await this.reports.pdf(s, owner.phone, company._id, lang);
+    const s = await this.reports.build(company.id, dateKey);
+    const pdf = await this.reports.pdf(s, owner.phone, company.id, lang);
     const text = this.reports.text(s, lang);
-    const doc = { kind: 'document' as const, mediaId: String(pdf._id), filename: pdf.filename!, caption: `${REPORT(lang).title} · ${s.dateLabel}` };
+    const doc = { kind: 'document' as const, mediaId: String(pdf.id), filename: pdf.filename!, caption: `${REPORT(lang).title} · ${s.dateLabel}` };
     const messages = summaryMessages(text, s.pendingUpi.length, doc, lang);
     if (!proactive) {
       for (const m of messages) await this.messaging.send(owner.phone, m);
@@ -110,7 +110,7 @@ export class ReportFlow implements FlowHandler {
         language: 'hi',
         params: [s.dateLabel, inr(s.totals.all), String(s.pendingUpi.length)],
         preview: `📊 Malik Summary ${s.dateLabel}: aaj ka kharcha ${inr(s.totals.all)}. ${s.pendingUpi.length} UPI tag baaki. PDF attached.`,
-        headerMediaId: String(pdf._id),
+        headerMediaId: String(pdf.id),
         headerType: 'document',
         headerFilename: pdf.filename!,
         buttons: [{ id: 'report', title: 'Details dekhein' }],

@@ -66,7 +66,7 @@ import { EmptyCompany, STATUS_LABEL, statusTone } from './shared';
                 </tr>
               </thead>
               <tbody>
-                @for (p of filtered(); track p._id) {
+                @for (p of filtered(); track p.id) {
                   <tr>
                     <td class="muted nowrap">{{ dt(p.paidAt ?? p.createdAt) }}</td>
                     <td>
@@ -120,7 +120,7 @@ import { EmptyCompany, STATUS_LABEL, statusTone } from './shared';
                 </tr>
               </thead>
               <tbody>
-                @for (p of d.payees; track p._id) {
+                @for (p of d.payees; track p.id) {
                   <tr>
                     <td>
                       <b>{{ p.name }}</b>

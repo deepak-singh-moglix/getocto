@@ -1,7 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { CustomerLanguages } from '@octo/shared';
 import { isLang, langOf } from '../common/i18n';
-import { Types } from 'mongoose';
 import { CATEGORY_LABEL, ExpenseCategory } from '../common/types';
 import { istDateKey, istDayRange } from '../common/util';
 import { LedgerService } from '../core/ledger.service';
@@ -9,6 +8,7 @@ import { periodRange } from '../flows/query.flow';
 import { Lead } from '../schemas';
 import type { LeadStatus } from '@octo/shared';
 import {
+  isRecordId,
   AlertRepository,
   AttendanceRepository,
   DailyProgressRepository,
@@ -71,7 +71,7 @@ export class PlatformServiceImpl implements PlatformService {
       map.get(key)!.add(idStr(cid));
     };
     for (const x of [...users, ...dealers, ...trades]) add(x.phone, x.companyId);
-    for (const g of groups) add(`g:${g._id}`, g.companyId);
+    for (const g of groups) add(`g:${g.id}`, g.companyId);
     return map;
   }
 
@@ -83,7 +83,7 @@ export class PlatformServiceImpl implements PlatformService {
     const rows = await this.messages.activity([...map.keys()], since7, since30);
     const out = new Map<string, { lastIn: Date | null; in7: number; in30: number; out30: number; templates30: number }>();
     for (const r of rows) {
-      for (const cid of map.get(r._id) ?? []) {
+      for (const cid of map.get(r.conv) ?? []) {
         const cur = out.get(cid) ?? { lastIn: null, in7: 0, in30: 0, out30: 0, templates30: 0 };
         if (r.lastIn && (!cur.lastIn || r.lastIn > cur.lastIn)) cur.lastIn = r.lastIn;
         cur.in7 += r.in7;
@@ -98,7 +98,7 @@ export class PlatformServiceImpl implements PlatformService {
 
   private async spendByCompany(from: Date) {
     const rows = await this.entries.spendByCompany(from);
-    return new Map(rows.map((r) => [idStr(r._id), { all: r.all, period: r.period, entries: r.entries }]));
+    return new Map(rows.map((r) => [r.companyId, { all: r.all, period: r.period, entries: r.entries }]));
   }
 
   async stats() {
@@ -135,10 +135,10 @@ export class PlatformServiceImpl implements PlatformService {
     for (const l of leads) if (l.createdAt >= start) series[bucket(l.createdAt)]!.leads++;
     for (const c of companies) if (c.createdAt >= start) series[bucket(c.createdAt)]!.signups++;
     const msgWeeks = await this.messages.inboundPerWeek(start);
-    for (const m of msgWeeks) if (series[m._id]) series[m._id]!.messages = m.n;
+    for (const m of msgWeeks) if (series[m.week]) series[m.week]!.messages = m.n;
 
     const quiet = companies
-      .map((c) => ({ id: idStr(c._id), name: c.name, lastActive: activity.get(idStr(c._id))?.lastIn ?? null }))
+      .map((c) => ({ id: idStr(c.id), name: c.name, lastActive: activity.get(idStr(c.id))?.lastIn ?? null }))
       .filter((c) => !c.lastActive || now.getTime() - c.lastActive.getTime() > QUIET_DAYS * DAY)
       .sort((a, b) => (a.lastActive?.getTime() ?? 0) - (b.lastActive?.getTime() ?? 0));
 
@@ -150,11 +150,11 @@ export class PlatformServiceImpl implements PlatformService {
           at: a.at,
           kind: `lead:${a.kind}`,
           text: a.kind === 'CREATED' ? `New lead: ${l.name}${l.company ? ` (${l.company})` : ''}` : `${l.name}: ${a.text}`,
-          link: `/admin/leads?open=${l._id}`,
+          link: `/admin/leads?open=${l.id}`,
         });
-    for (const c of companies) feed.push({ at: c.createdAt, kind: 'signup', text: `${c.name} signed up`, link: `/admin/customers/${c._id}` });
+    for (const c of companies) feed.push({ at: c.createdAt, kind: 'signup', text: `${c.name} signed up`, link: `/admin/customers/${c.id}` });
     const recentAlerts = await this.alerts.latestAll(15);
-    const cname = (id: unknown) => companies.find((c) => idStr(c._id) === idStr(id))?.name ?? '';
+    const cname = (id: unknown) => companies.find((c) => idStr(c.id) === idStr(id))?.name ?? '';
     for (const a of recentAlerts)
       feed.push({
         at: a.createdAt,
@@ -178,7 +178,7 @@ export class PlatformServiceImpl implements PlatformService {
         due: due
           .sort((a, b) => +a.followUpAt! - +b.followUpAt!)
           .slice(0, 8)
-          .map((l) => ({ id: idStr(l._id), name: l.name, company: l.company, phone: l.phone, status: l.status, followUpAt: l.followUpAt! })),
+          .map((l) => ({ id: idStr(l.id), name: l.name, company: l.company, phone: l.phone, status: l.status, followUpAt: l.followUpAt! })),
       },
       customers: {
         companies: companies.length,
@@ -187,7 +187,7 @@ export class PlatformServiceImpl implements PlatformService {
         dealers,
         trades,
         sites,
-        active7d: companies.filter((c) => (activity.get(idStr(c._id))?.in7 ?? 0) > 0).length,
+        active7d: companies.filter((c) => (activity.get(idStr(c.id))?.in7 ?? 0) > 0).length,
         newThisMonth: companies.filter((c) => c.createdAt >= month).length,
       },
       usage: { messagesToday: msgToday, inbound7d: msgIn7, spendMonth, spendAll, openAlerts },
@@ -212,8 +212,8 @@ export class PlatformServiceImpl implements PlatformService {
     ]);
     const count = <T extends { companyId: unknown }>(xs: T[], cid: string) => xs.filter((x) => idStr(x.companyId) === cid).length;
     return companies.map((c) => {
-      const cid = idStr(c._id);
-      const owner = users.find((u) => idStr(u._id) === idStr(c.ownerId)) ?? users.find((u) => idStr(u.companyId) === cid && u.role === 'OWNER');
+      const cid = idStr(c.id);
+      const owner = users.find((u) => idStr(u.id) === idStr(c.ownerId)) ?? users.find((u) => idStr(u.companyId) === cid && u.role === 'OWNER');
       const a = activity.get(cid);
       return {
         id: cid,
@@ -227,7 +227,7 @@ export class PlatformServiceImpl implements PlatformService {
         messages7d: a?.in7 ?? 0,
         spendMonth: spend.get(cid)?.period ?? 0,
         spendAll: spend.get(cid)?.all ?? 0,
-        openAlerts: alerts.find((x: any) => idStr(x._id) === cid)?.n ?? 0,
+        openAlerts: alerts.find((x) => x.companyId === cid)?.n ?? 0,
         fromLead: leads.some((l) => idStr(l.companyId) === cid),
         createdAt: c.createdAt,
       };
@@ -236,8 +236,8 @@ export class PlatformServiceImpl implements PlatformService {
 
   /** Everything about one customer: people, each site's money/material/labour/progress, usage, alerts. */
   async customer(id: string) {
-    if (!Types.ObjectId.isValid(id)) throw new NotFoundException();
-    const cid = new Types.ObjectId(id);
+    if (!isRecordId(id)) throw new NotFoundException();
+    const cid = id;
     const company = await this.companyRepo.byId(cid);
     if (!company) throw new NotFoundException();
     const month = periodRange('MONTH').from!;
@@ -262,28 +262,28 @@ export class PlatformServiceImpl implements PlatformService {
         this.activityByCompany(),
       ],
     );
-    const owner = users.find((u) => idStr(u._id) === idStr(company.ownerId)) ?? users.find((u) => u.role === 'OWNER');
+    const owner = users.find((u) => idStr(u.id) === idStr(company.ownerId)) ?? users.find((u) => u.role === 'OWNER');
 
     // Inbound messages per day, last 14 days, from this company's people and groups.
     const keys = [
       ...users.map((u) => u.phone),
       ...dealers.map((d) => d.phone).filter(Boolean),
       ...trades.map((t) => t.phone),
-      ...groups.map((g) => `g:${g._id}`),
+      ...groups.map((g) => `g:${g.id}`),
     ] as string[];
     const daily = await this.messages.inboundPerDay(keys, istDayRange(istDateKey(since14)).start);
     const days = Array.from({ length: 14 }, (_, i) => istDateKey(new Date(since14.getTime() + i * DAY))).map((d) => ({
       day: d,
-      messages: daily.find((x: any) => x._id === d)?.n ?? 0,
+      messages: daily.find((x) => x.day === d)?.n ?? 0,
     }));
-    const lastByPhone = new Map((await this.messages.lastInbound(keys)).map((r: any) => [r._id, r]));
+    const lastByPhone = new Map((await this.messages.lastInbound(keys)).map((r) => [r.conv, r]));
 
     const label = (c: string) => CATEGORY_LABEL[c as ExpenseCategory] ?? c ?? 'Other';
-    const uname = (uid: unknown) => users.find((u) => idStr(u._id) === idStr(uid))?.name ?? '—';
+    const uname = (uid: unknown) => users.find((u) => idStr(u.id) === idStr(uid))?.name ?? '—';
     const siteRows = sites.map((s) => {
-      const sid = idStr(s._id);
-      const rows = spend.filter((r: any) => idStr(r._id.siteId) === sid);
-      const mats = receipts.filter((r: any) => idStr(r._id.siteId) === sid);
+      const sid = idStr(s.id);
+      const rows = spend.filter((r: any) => idStr(r.siteId) === sid);
+      const mats = receipts.filter((r: any) => idStr(r.siteId) === sid);
       const prog = progress.filter((p) => idStr(p.siteId) === sid);
       const att = attendance.filter((a) => idStr(a.siteId) === sid);
       const last = rows.reduce<Date | null>((a, r: any) => (!a || r.last > a ? r.last : a), null);
@@ -295,13 +295,13 @@ export class PlatformServiceImpl implements PlatformService {
         spendMonth: rows.reduce((a, r: any) => a + r.month, 0),
         spendAll: rows.reduce((a, r: any) => a + r.all, 0),
         topCategories: rows
-          .map((r: any) => ({ label: label(r._id.category), amount: r.all }))
+          .map((r: any) => ({ label: label(r.category), amount: r.all }))
           .sort((a, b) => b.amount - a.amount)
           .slice(0, 3),
         cashWithEngineers: wallets.filter((w: any) => idStr(w.siteId) === sid).reduce((a: number, w: any) => a + w.balance, 0),
         deliveries: mats.reduce((a, r: any) => a + r.n, 0),
-        disputed: mats.filter((r: any) => r._id.status === 'DISPUTED').reduce((a, r: any) => a + r.n, 0),
-        pendingDealer: mats.filter((r: any) => r._id.status === 'PENDING_DEALER').reduce((a, r: any) => a + r.n, 0),
+        disputed: mats.filter((r: any) => r.status === 'DISPUTED').reduce((a, r: any) => a + r.n, 0),
+        pendingDealer: mats.filter((r: any) => r.status === 'PENDING_DEALER').reduce((a, r: any) => a + r.n, 0),
         lastSpend: last,
         lastProgress: prog[0]?.dateKey ?? null,
         progressDays14: prog.filter((p) => p.dateKey >= istDateKey(since14)).length,
@@ -320,7 +320,7 @@ export class PlatformServiceImpl implements PlatformService {
       createdAt: company.createdAt,
       settings: company.settings,
       owner: owner ? { name: owner.name, phone: owner.phone } : null,
-      lead: lead ? { id: idStr(lead._id), name: lead.name, source: lead.source, createdAt: lead.createdAt } : null,
+      lead: lead ? { id: idStr(lead.id), name: lead.name, source: lead.source, createdAt: lead.createdAt } : null,
       kpis: {
         sites: sites.filter((s) => s.active).length,
         spendMonth: siteRows.reduce((x, s) => x + s.spendMonth, 0),
@@ -342,17 +342,17 @@ export class PlatformServiceImpl implements PlatformService {
       people: [
         ...users.map((u) =>
           person(u, u.role === 'OWNER' ? 'Owner' : 'Supervisor', {
-            sites: u.siteIds.map((x) => sites.find((s) => idStr(s._id) === idStr(x))?.name).filter(Boolean),
+            sites: u.siteIds.map((x) => sites.find((s) => idStr(s.id) === idStr(x))?.name).filter(Boolean),
           }),
         ),
         ...dealers.map((d) => person(d, 'Dealer')),
         ...trades.map((t) => person(t, t.trade || 'Subcon')),
       ],
-      groups: groups.map((g) => ({ name: g.name, members: g.members.length, site: sites.find((s) => idStr(s._id) === idStr(g.siteId))?.name ?? null })),
-      alerts: alerts.map((x) => ({ id: idStr(x._id), kind: x.kind, message: x.message.replace(/\*/g, ''), status: x.status ?? 'OPEN', at: x.createdAt })),
+      groups: groups.map((g) => ({ name: g.name, members: g.members.length, site: sites.find((s) => idStr(s.id) === idStr(g.siteId))?.name ?? null })),
+      alerts: alerts.map((x) => ({ id: idStr(x.id), kind: x.kind, message: x.message.replace(/\*/g, ''), status: x.status ?? 'OPEN', at: x.createdAt })),
       engineers: wallets.map((w: any) => ({
         engineer: uname(w.holderId),
-        site: sites.find((s) => idStr(s._id) === idStr(w.siteId))?.name ?? '—',
+        site: sites.find((s) => idStr(s.id) === idStr(w.siteId))?.name ?? '—',
         given: w.given,
         spent: w.spent,
         balance: w.balance,
@@ -361,26 +361,26 @@ export class PlatformServiceImpl implements PlatformService {
   }
 
   async languages(id: string): Promise<CustomerLanguages> {
-    const company = Types.ObjectId.isValid(id) ? await this.companyRepo.byId(id) : null;
+    const company = isRecordId(id) ? await this.companyRepo.byId(id) : null;
     if (!company) throw new NotFoundException();
-    const users = await this.userRepo.ofCompany(company._id);
+    const users = await this.userRepo.ofCompany(company.id);
     return {
       team: langOf(null, company),
-      people: users.filter((u) => u.active).map((u) => ({ id: idStr(u._id), name: u.name, phone: u.phone, role: u.role, language: u.language ?? null })),
+      people: users.filter((u) => u.active).map((u) => ({ id: idStr(u.id), name: u.name, phone: u.phone, role: u.role, language: u.language ?? null })),
     };
   }
 
   async setLanguage(id: string, body: { team?: unknown; userId?: unknown; language?: unknown }): Promise<CustomerLanguages> {
     const { team, userId, language } = body ?? {};
-    if (!Types.ObjectId.isValid(id)) throw new NotFoundException();
+    if (!isRecordId(id)) throw new NotFoundException();
     if (team !== undefined) {
       if (!isLang(team)) throw new BadRequestException('team must be en or hinglish');
       await this.companyRepo.setLanguage(id, team);
     }
     if (userId !== undefined) {
-      if (typeof userId !== 'string' || !Types.ObjectId.isValid(userId)) throw new BadRequestException('bad userId');
+      if (typeof userId !== 'string' || !isRecordId(userId)) throw new BadRequestException('bad userId');
       if (language !== null && !isLang(language)) throw new BadRequestException('language must be en, hinglish or null');
-      await this.userRepo.setLanguage(new Types.ObjectId(id), userId, language);
+      await this.userRepo.setLanguage(id, userId, language);
     }
     return this.languages(id);
   }

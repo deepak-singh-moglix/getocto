@@ -68,23 +68,23 @@ export class RaBillFlow implements FlowHandler {
       mimeType: 'application/pdf',
       filename: `RA-${data.number}_${res.site.name.replace(/\s+/g, '_')}_${istDateKey()}.pdf`,
       phone: turn.user.phone,
-      companyId: turn.company._id,
+      companyId: turn.company.id,
       kind: 'RA_BILL',
     });
     await this.bills.create({
-      companyId: turn.company._id,
-      siteId: res.site._id,
+      companyId: turn.company.id,
+      siteId: res.site.id,
       number: data.number,
       from: data.from,
       to: data.to,
       previousClaim: data.previousClaim,
       currentClaim: data.currentClaim,
-      mediaId: saved._id,
-      createdBy: turn.user._id,
+      mediaId: saved.id,
+      createdBy: turn.user.id,
     });
     await turn.reply({
       kind: 'document',
-      mediaId: String(saved._id),
+      mediaId: String(saved.id),
       filename: saved.filename!,
       caption:
         t.claims(data.number, res.site.name, inr(data.previousClaim), inr(data.currentClaim), inr(data.previousClaim + data.currentClaim)) +
@@ -98,11 +98,11 @@ export class RaBillFlow implements FlowHandler {
     const from = new Date(to.getTime() - DAYS * 86_400_000);
     const fromKey = istDateKey(from);
     const [days, spendRows, mats, att, prev] = await Promise.all([
-      this.progress.search(site.companyId, { siteIds: [site._id], fromKey }, { oldest: true }),
-      this.entries.search(site.companyId, { siteIds: [site._id], kind: 'EXPENSE', excludePersonal: true, from }),
-      this.receipts.search(site.companyId, { siteIds: [site._id], status: 'VERIFIED', from }, { oldest: true }),
-      this.attendance.search(site.companyId, { siteIds: [site._id], fromKey }),
-      this.bills.ofSite(site.companyId, site._id),
+      this.progress.search(site.companyId, { siteIds: [site.id], fromKey }, { oldest: true }),
+      this.entries.search(site.companyId, { siteIds: [site.id], kind: 'EXPENSE', excludePersonal: true, from }),
+      this.receipts.search(site.companyId, { siteIds: [site.id], status: 'VERIFIED', from }, { oldest: true }),
+      this.attendance.search(site.companyId, { siteIds: [site.id], fromKey }),
+      this.bills.ofSite(site.companyId, site.id),
     ]);
     const byCat = new Map<string, number>();
     for (const e of spendRows) byCat.set(e.category ?? 'OTHER', (byCat.get(e.category ?? 'OTHER') ?? 0) + e.amount);

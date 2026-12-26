@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { Worker } from '../schemas';
 import { BaseRepository } from './base.repository';
 
-type Ref = Types.ObjectId | string;
+type Ref = string;
 
 /** Daily-wage workers (mistri, beldar) of a company, usually tied to one site. */
 @Injectable()
@@ -14,7 +14,7 @@ export class WorkerRepository extends BaseRepository<Worker> {
   }
 
   inCompany(companyId: Ref, id: Ref) {
-    return this.model.findOne({ _id: id, companyId }).lean();
+    return this.one(this.model.findOne({ _id: id, companyId }).lean());
   }
 
   update(companyId: Ref, id: Ref, $set: Partial<Worker>) {
@@ -22,26 +22,26 @@ export class WorkerRepository extends BaseRepository<Worker> {
   }
 
   activeOf(companyId: Ref) {
-    return this.model.find({ companyId, active: true }).lean();
+    return this.many(this.model.find({ companyId, active: true }).lean());
   }
 
   /** Names of everyone not switched off (for the AI's name list). */
   names(companyId: Ref) {
-    return this.model.find({ companyId, active: { $ne: false } }, { name: 1 }).lean();
+    return this.many<Pick<Worker, 'id' | 'name'>>(this.model.find({ companyId, active: { $ne: false } }, { name: 1 }).lean());
   }
 
   /** Active workers of one site, by name. */
   onSite(companyId: Ref, siteId: Ref) {
-    return this.model.find({ companyId, siteId, active: true }).sort({ name: 1 }).lean();
+    return this.many(this.model.find({ companyId, siteId, active: true }).sort({ name: 1 }).lean());
   }
 
   /** Active workers of a site plus those tied to no site. */
   availableTo(companyId: Ref, siteId: Ref) {
-    return this.model.find({ companyId, active: true, $or: [{ siteId }, { siteId: null }] }).lean();
+    return this.many(this.model.find({ companyId, active: true, $or: [{ siteId }, { siteId: null }] }).lean());
   }
 
   /** Everyone else in the company (to tell same-name workers apart). */
   othersThan(companyId: Ref, id: Ref) {
-    return this.model.find({ companyId, _id: { $ne: id } }).lean();
+    return this.many(this.model.find({ companyId, _id: { $ne: id } }).lean());
   }
 }

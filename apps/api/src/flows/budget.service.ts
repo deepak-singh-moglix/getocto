@@ -1,11 +1,10 @@
-import { Types } from 'mongoose';
 import { BudgetView } from '@octo/shared';
 import { ExpenseCategory } from '../common/types';
 import { Wire } from '../common/wire';
 import { Site } from '../schemas';
 import { BudgetKey } from './budget';
 
-type Oid = Types.ObjectId;
+type Oid = string;
 
 /**
  * Site budgets: what is set, what is spent against it, and the owner's alerts. Every ledger
@@ -16,7 +15,7 @@ export abstract class BudgetService {
   /** Waits for budget checks already started (used after recording spend in a flow). */
   abstract settled(): Promise<void>;
   /** Budget vs spend for a site, with when each line runs out at the current speed. Null if no budget. */
-  abstract view(site: Pick<Site, '_id' | 'companyId' | 'budget'>, now?: Date): Promise<Wire<BudgetView> | null>;
+  abstract view(site: Pick<Site, 'id' | 'companyId' | 'budget'>, now?: Date): Promise<Wire<BudgetView> | null>;
   /**
    * Sets (or, with 0/null, removes) one budget line. Thresholds already crossed are not alerted
    * again: the owner sees them in the reply.
@@ -27,8 +26,8 @@ export abstract class BudgetService {
     amount: number | null,
   ): Promise<{
     lines: {
-      key: string | Types.ObjectId | Date;
-      label: string | Types.ObjectId | Date;
+      key: string | Date;
+      label: string | Date;
       budget: number;
       spent: number;
       left: number;
@@ -36,11 +35,11 @@ export abstract class BudgetService {
       projection: {
         perDay: number;
         daysLeft: number | null;
-        runsOutOn: string | Types.ObjectId | Date | null;
+        runsOutOn: string | Date | null;
       };
     }[];
     recentDays: number;
-    updatedAt: string | Types.ObjectId | Date | null;
+    updatedAt: string | Date | null;
   } | null>;
   /** Replaces the whole budget (the portal form). */
   abstract setAll(
@@ -52,8 +51,8 @@ export abstract class BudgetService {
     }[],
   ): Promise<{
     lines: {
-      key: string | Types.ObjectId | Date;
-      label: string | Types.ObjectId | Date;
+      key: string | Date;
+      label: string | Date;
       budget: number;
       spent: number;
       left: number;
@@ -61,11 +60,11 @@ export abstract class BudgetService {
       projection: {
         perDay: number;
         daysLeft: number | null;
-        runsOutOn: string | Types.ObjectId | Date | null;
+        runsOutOn: string | Date | null;
       };
     }[];
     recentDays: number;
-    updatedAt: string | Types.ObjectId | Date | null;
+    updatedAt: string | Date | null;
   } | null>;
   /** After money moved on a site: alert newly crossed thresholds, forget ones no longer crossed. */
   abstract check(companyId: Oid, siteId: Oid): Promise<void>;

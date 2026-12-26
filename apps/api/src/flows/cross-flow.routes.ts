@@ -40,7 +40,7 @@ export class CrossFlowRoutes implements FlowHandler {
           // "Raju Plumber ko 5000 advance": a known trade / worker is the payee.
           if (interp.expense && !interp.expense.paidTo) {
             const t = (turn.msg.text ?? '').toLowerCase();
-            const names = [...(await this.dir.companyTrades(turn.company._id)).map((x) => x.name), ...(await this.labour.workerNames(turn.company._id))].sort(
+            const names = [...(await this.dir.companyTrades(turn.company.id)).map((x) => x.name), ...(await this.labour.workerNames(turn.company.id))].sort(
               (a, b) => b.length - a.length,
             );
             const hit = names.find((n) => new RegExp(`(^|\\s)${n.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\s+(ko|ku)\\b`).test(t));
@@ -51,7 +51,7 @@ export class CrossFlowRoutes implements FlowHandler {
         BALANCE: (turn, interp) => (turn.user.role === 'OWNER' ? this.query.cashPosition(turn, interp) : this.expense.balance(turn)),
         PAYEE_TOTAL: async (turn, interp) => {
           const text = turn.msg.text ?? '';
-          const dealer = interp.query?.name ? await this.khata.findDealer(turn.company._id, interp.query.name) : null;
+          const dealer = interp.query?.name ? await this.khata.findDealer(turn.company.id, interp.query.name) : null;
           if (dealer && HISAAB.test(text)) return this.khata.show(turn, interp, dealer);
           if (!dealer && interp.query?.name && /\b(hisaab|hisab|khata)\b/i.test(text) && (await this.trade.ownerStatement(turn, interp.query.name))) return;
           return this.query.payeeTotal(turn, interp);
@@ -59,7 +59,7 @@ export class CrossFlowRoutes implements FlowHandler {
         DEALER_KHATA: async (turn, interp) => {
           if (
             interp.query?.name &&
-            !(await this.khata.findDealer(turn.company._id, interp.query.name)) &&
+            !(await this.khata.findDealer(turn.company.id, interp.query.name)) &&
             (await this.trade.ownerStatement(turn, interp.query.name))
           )
             return;
@@ -74,7 +74,7 @@ export class CrossFlowRoutes implements FlowHandler {
           const media = await this.media.get(mediaId);
           if (!media) return turn.reply(t.photoNotFound);
           if (kind === 'SITE_PHOTO') return this.progress.update({ ...turn, media }, { intent: 'PROGRESS_UPDATE', confidence: 1, progress: { work: [] } });
-          await this.media.setMeta(media._id, { kind });
+          await this.media.setMeta(media.id, { kind });
           await this.dir.setAwaiting(turn.user.phone, kind === 'PARCHI' ? 'EXPENSE_CLARIFY' : 'CHALLAN_CLARIFY', { mediaId }, 120);
           return turn.reply(kind === 'PARCHI' ? t.parchiAsk : t.challanAsk);
         },

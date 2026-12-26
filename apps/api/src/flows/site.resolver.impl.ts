@@ -19,7 +19,7 @@ export class SiteResolverImpl implements SiteResolver {
     const { sites } = turn;
     const t = SITE_RESOLVER(turn);
     if (forcedSiteId) {
-      const s = sites.find((x) => String(x._id) === forcedSiteId);
+      const s = sites.find((x) => String(x.id) === forcedSiteId);
       if (s) return this.remember(turn, s, 'explicit');
     }
     if (!sites.length) {
@@ -29,19 +29,19 @@ export class SiteResolverImpl implements SiteResolver {
     const named = this.dir.matchSite(interp.siteName, sites);
     if (named) return this.remember(turn, named, 'explicit');
     if (sites.length === 1) return this.remember(turn, sites[0], 'only');
-    const active = sites.find((s) => turn.state.activeSiteId && String(s._id) === String(turn.state.activeSiteId));
+    const active = sites.find((s) => turn.state.activeSiteId && String(s.id) === String(turn.state.activeSiteId));
     if (active) return { site: active, how: 'active' };
 
-    const pending: PendingIntent = { interp, mediaId: turn.media ? String(turn.media._id) : null, logId: String(turn.logId) };
+    const pending: PendingIntent = { interp, mediaId: turn.media ? String(turn.media.id) : null, logId: String(turn.logId) };
     await this.dir.setAwaiting(turn.user.phone, 'PICK_SITE', pending, 60);
     await turn.reply(siteList(t.whichSite, sites, 'pick_site', turn.lang));
     return null;
   }
 
   private async remember(turn: Turn, site: Site, how: 'explicit' | 'only') {
-    if (String(turn.state.activeSiteId) !== String(site._id)) {
-      await this.dir.setActiveSite(turn.user.phone, site._id);
-      turn.state.activeSiteId = site._id;
+    if (String(turn.state.activeSiteId) !== String(site.id)) {
+      await this.dir.setActiveSite(turn.user.phone, site.id);
+      turn.state.activeSiteId = site.id;
     }
     return { site, how };
   }

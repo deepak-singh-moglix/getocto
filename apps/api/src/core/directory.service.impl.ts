@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Types } from 'mongoose';
 import { Lang } from '../common/i18n';
 import { fuzzyPick, normalizePhone, titleCase } from '../common/util';
 import { AwaitingType, ConversationState, Site, User } from '../schemas';
 import { CompanyRepository, ConversationStateRepository, DealerRepository, SiteRepository, TradeRepository, UserRepository } from '../repositories';
 import { DirectoryService, Actor } from './directory.service';
+import { newId } from '../repositories';
 
 /** Who is who: companies, sites, owners, supervisors, dealers. */
 @Injectable()
@@ -63,7 +63,7 @@ export class DirectoryServiceImpl implements DirectoryService {
     });
   }
 
-  async setActiveSite(phone: string, siteId: Types.ObjectId) {
+  async setActiveSite(phone: string, siteId: string) {
     await this.setState(phone, { activeSiteId: siteId });
   }
 
@@ -72,7 +72,7 @@ export class DirectoryServiceImpl implements DirectoryService {
   }
 
   async createCompany(ownerPhone: string, ownerName: string, companyName: string) {
-    const companyId = new Types.ObjectId();
+    const companyId = newId();
     const owner = await this.users.create({
       phone: normalizePhone(ownerPhone),
       name: titleCase(ownerName),
@@ -80,93 +80,87 @@ export class DirectoryServiceImpl implements DirectoryService {
       role: 'OWNER',
       siteIds: [],
     });
-    const company = await this.companies.create({ _id: companyId, name: companyName.trim(), ownerId: owner._id });
-    return { company: company.toObject(), owner: owner.toObject() };
+    const company = await this.companies.create({ id: companyId, name: companyName.trim(), ownerId: owner.id });
+    return { company, owner };
   }
 
-  async addSite(companyId: Types.ObjectId, name: string) {
+  async addSite(companyId: string, name: string) {
     const clean = titleCase(name.trim());
     const existing = await this.sites.byName(companyId, clean);
     if (existing) return { site: existing, created: false };
     const site = await this.sites.create({ companyId, name: clean });
-    return { site: site.toObject(), created: true };
+    return { site, created: true };
   }
 
-  async addSupervisor(companyId: Types.ObjectId, name: string, phone: string, siteIds: Types.ObjectId[]) {
+  async addSupervisor(companyId: string, name: string, phone: string, siteIds: string[]) {
     const p = normalizePhone(phone);
-    const existing = await this.users.docByPhone(p);
+    const existing = await this.users.byPhoneAnyCompany(p);
     if (existing) {
-      if (!existing.companyId.equals(companyId)) throw new Error('Ye number kisi aur company se juda hai.');
+      if (existing.companyId !== companyId) throw new Error('Ye number kisi aur company se juda hai.');
       if (existing.role === 'SUPERVISOR') {
-        const ids = new Set(existing.siteIds.map(String));
-        siteIds.forEach((s) => ids.add(String(s)));
-        existing.siteIds = [...ids].map((s) => new Types.ObjectId(s));
+        existing.siteIds = [...new Set([...existing.siteIds, ...siteIds])];
         existing.active = true;
-        await existing.save();
+        await this.users.activateSupervisor(companyId, existing.id, existing.siteIds);
       }
       this.log.log(`people: SUPERVISOR_UPDATED - ${existing.name} - ${p} - role: ${existing.role} - sites: ${existing.siteIds.length}`);
-      return { user: existing.toObject(), created: false };
+      return { user: existing, created: false };
     }
     const user = await this.users.create({ phone: p, name: titleCase(name), companyId, role: 'SUPERVISOR', siteIds });
     this.log.log(`people: SUPERVISOR_ADDED - ${user.name} - ${p} - company: ${companyId} - sites: ${siteIds.length}`);
-    return { user: user.toObject(), created: true };
+    return { user: user, created: true };
   }
 
-  async upsertDealer(companyId: Types.ObjectId, name: string, phone?: string | null) {
+  async upsertDealer(companyId: string, name: string, phone?: string | null) {
     const all = await this.dealers.ofCompany(companyId);
     const found = fuzzyPick(name, all, (d) => [d.name]);
     if (found) {
       if (phone && !found.phone) {
-        await this.dealers.setPhone(companyId, found._id, normalizePhone(phone));
+        await this.dealers.setPhone(companyId, found.id, normalizePhone(phone));
         found.phone = normalizePhone(phone);
       }
       return { dealer: found, created: false };
     }
     const d = await this.dealers.create({ companyId, name: titleCase(name), phone: phone ? normalizePhone(phone) : null });
     this.log.log(`people: DEALER_ADDED - ${d.name} - ${phone ? normalizePhone(phone) : 'no phone'} - company: ${companyId}`);
-    return { dealer: d.toObject(), created: true };
+    return { dealer: d, created: true };
   }
 
-  async addTrade(companyId: Types.ObjectId, name: string, phone: string, trade: string, siteIds: Types.ObjectId[]) {
+  async addTrade(companyId: string, name: string, phone: string, trade: string, siteIds: string[]) {
     const p = normalizePhone(phone);
     if (await this.users.phoneInUse(p)) throw new Error('Ye number pehle se Malik/Supervisor ke roop mein hai.');
-    const existing = await this.trades.docByPhone(p);
+    const existing = await this.trades.byPhoneAnyCompany(p);
     if (existing) {
-      if (!existing.companyId.equals(companyId)) throw new Error('Ye number kisi aur company se juda hai.');
-      existing.trade = trade;
-      existing.active = true;
-      const ids = new Set([...existing.siteIds, ...siteIds].map(String));
-      existing.siteIds = [...ids].map((s) => new Types.ObjectId(s));
-      await existing.save();
-      return { trade: existing.toObject(), created: false };
+      if (existing.companyId !== companyId) throw new Error('Ye number kisi aur company se juda hai.');
+      const updated = await this.trades.activate(companyId, existing.id, trade, [...new Set([...existing.siteIds, ...siteIds])]);
+      return { trade: updated ?? existing, created: false };
     }
     const t = await this.trades.create({ companyId, name: titleCase(name), phone: p, trade, siteIds });
     this.log.log(`people: TRADE_ADDED - ${t.name} (${trade}) - ${p} - company: ${companyId} - sites: ${siteIds.length}`);
-    return { trade: t.toObject(), created: true };
+    return { trade: t, created: true };
   }
 
-  async companyTrades(companyId: Types.ObjectId) {
+  async companyTrades(companyId: string) {
     return this.trades.activeOf(companyId);
   }
 
-  async companyDealers(companyId: Types.ObjectId) {
+  async companyDealers(companyId: string) {
     return this.dealers.ofCompany(companyId);
   }
 
-  async companySupervisors(companyId: Types.ObjectId) {
+  async companySupervisors(companyId: string) {
     return this.users.activeSupervisorsOf(companyId);
   }
 
-  async owner(companyId: Types.ObjectId) {
+  async owner(companyId: string) {
     return this.users.ownerOf(companyId);
   }
 
-  async setUserLanguage(companyId: Types.ObjectId, userId: Types.ObjectId | string, language: Lang | null) {
+  async setUserLanguage(companyId: string, userId: string, language: Lang | null) {
     await this.users.setLanguage(companyId, userId, language);
     this.log.log(`language: USER_SET - user: ${userId} - language: ${language ?? 'company default'}`);
   }
 
-  async setCompanyLanguage(companyId: Types.ObjectId, language: Lang) {
+  async setCompanyLanguage(companyId: string, language: Lang) {
     await this.companies.setLanguage(companyId, language);
     this.log.log(`language: COMPANY_SET - company: ${companyId} - language: ${language}`);
   }

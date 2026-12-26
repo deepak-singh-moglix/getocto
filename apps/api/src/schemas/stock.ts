@@ -10,7 +10,7 @@ import { Id, ObjectId, ts } from './common';
 export type StockKind = 'OPENING' | 'USED' | 'ADJUST';
 
 export interface StockEntry {
-  _id: Id;
+  id: string;
   companyId: Id;
   siteId: Id;
   /** Canonical material: "cement", "sariya", "ret"… (see materialKey in flows/stock.ts). */
@@ -67,7 +67,7 @@ export interface RegisterRow {
 
 /** A photographed register page: a DRAFT until the user taps Save. */
 export interface StockRegister {
-  _id: Id;
+  id: string;
   companyId: Id;
   siteId: Id;
   key: string;

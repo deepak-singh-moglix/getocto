@@ -51,7 +51,7 @@ export class LeadsPage implements OnInit {
     { id: 'due', label: 'Follow-up due' },
     ...LEAD_STATUSES.map((s) => ({ id: s as View, label: LEAD_LABEL[s] })),
   ];
-  readonly sel = computed(() => this.leads().find((l) => l._id === this.selId()) ?? null);
+  readonly sel = computed(() => this.leads().find((l) => l.id === this.selId()) ?? null);
   readonly filtered = computed(() => {
     const v = this.view();
     const q = this.q().trim().toLowerCase();
@@ -132,18 +132,18 @@ export class LeadsPage implements OnInit {
     // A date input gives YYYY-MM-DD: keep it on that day in India (10 AM IST).
     const b = { ...body };
     if (b.followUpAt && /^\d{4}-\d{2}-\d{2}$/.test(b.followUpAt)) b.followUpAt = `${b.followUpAt}T10:00:00+05:30`;
-    await this.run(() => this.api.patch<Lead>(`/leads/${l._id}`, b), 'Saved');
+    await this.run(() => this.api.patch<Lead>(`/leads/${l.id}`, b), 'Saved');
   }
 
   async log(l: Lead, kind: 'CALL' | 'NOTE') {
     const text = this.note.trim();
     if (!text) return;
-    if (await this.run(() => this.api.post<Lead>(`/leads/${l._id}/activity`, { kind, text }), kind === 'CALL' ? 'Call logged' : 'Note added')) this.note = '';
+    if (await this.run(() => this.api.post<Lead>(`/leads/${l.id}/activity`, { kind, text }), kind === 'CALL' ? 'Call logged' : 'Note added')) this.note = '';
   }
 
   async convert(l: Lead) {
     await this.run(
-      () => this.api.post<Lead>(`/leads/${l._id}/convert`, this.convertTo ? { companyId: this.convertTo } : {}),
+      () => this.api.post<Lead>(`/leads/${l.id}/convert`, this.convertTo ? { companyId: this.convertTo } : {}),
       'Marked as won and linked to the customer',
     );
   }
@@ -160,7 +160,7 @@ export class LeadsPage implements OnInit {
       const lead = await this.api.post<Lead>('/leads', this.form);
       this.leads.update((all) => [lead, ...all]);
       this.adding.set(false);
-      this.open(lead._id);
+      this.open(lead.id);
       this.api.refreshBadge();
     } catch (e: any) {
       this.formError.set(e?.error?.message ?? 'Could not add the lead');
@@ -194,7 +194,7 @@ export class LeadsPage implements OnInit {
     this.busy.set(true);
     try {
       const updated = await fn();
-      this.leads.update((all) => all.map((x) => (x._id === updated._id ? updated : x)));
+      this.leads.update((all) => all.map((x) => (x.id === updated.id ? updated : x)));
       this.ui.notify(ok);
       this.api.refreshBadge();
       return true;

@@ -12,7 +12,7 @@ export interface LeadActivity {
   by: string;
 }
 export interface Lead {
-  _id: Id;
+  id: string;
   name: string;
   phone: string;
   company?: string | null;
