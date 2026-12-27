@@ -12,12 +12,13 @@ import { ReportFlow } from './report.flow';
 import { UpiFlow } from './upi.flow';
 import { BillingFlow } from './billing.flow';
 import { WagesService } from './wages.service';
+import { OnboardingService } from './onboarding.service';
 import { config } from '../config';
 import { SiteRepository, CompanyRepository } from '../repositories';
 import { SchedulerService, JobName } from './scheduler.service';
 
 /**
- * Daily jobs in IST. 9 AM: haazri prompt to supervisors. 8 AM and 7 PM: subscription reminders to owners. 6 PM: progress prompt to supervisors. 7 PM: unknown-payee question
+ * Daily jobs in IST. 9 AM: haazri prompt to supervisors. 11 AM: setup nudge to new owners. 8 AM and 7 PM: subscription reminders to owners. 6 PM: progress prompt to supervisors. 7 PM: unknown-payee question
  * and the Malik Summary PDF to owners. Each can also be run on demand from the simulator.
  */
 @Injectable()
@@ -37,6 +38,7 @@ export class SchedulerServiceImpl implements SchedulerService {
     private readonly siteOps: SiteOpsFlow,
     private readonly wages: WagesService,
     private readonly billing: BillingFlow,
+    private readonly onboarding: OnboardingService,
   ) {}
 
   @Cron('0 9 * * *', { timeZone: IST_TZ, name: 'haazri-prompt' })
@@ -54,6 +56,12 @@ export class SchedulerServiceImpl implements SchedulerService {
   @Cron('0 10 * * 1', { timeZone: IST_TZ, name: 'rental-nudge' })
   async mondayTen() {
     if (this.enabled) await this.run('rental-nudge');
+  }
+
+  /** 11 AM: new owners' next setup step, once a day in their first week. */
+  @Cron('0 11 * * *', { timeZone: IST_TZ, name: 'onboarding' })
+  async elevenAm() {
+    if (this.enabled) await this.run('onboarding');
   }
 
   /** 5 PM on each company's pay day: the week's hafta sheet per site to the owner. */
@@ -108,6 +116,8 @@ export class SchedulerServiceImpl implements SchedulerService {
           sent += await this.wages.sendDue(company.id, anyDay);
         } else if (job === 'billing') {
           sent += await this.billing.nudge(company.id);
+        } else if (job === 'onboarding') {
+          sent += await this.onboarding.nudge(company.id, anyDay);
         } else if (job === 'rental-nudge') {
           sent += await this.siteOps.nudge(company.id);
         } else {

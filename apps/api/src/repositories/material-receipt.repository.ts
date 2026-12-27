@@ -115,8 +115,21 @@ export class MaterialReceiptRepository extends BaseRepository<MaterialReceipt> {
     return this.model.deleteMany({ companyId, _id: { $in: ids }, status: { $ne: 'VERIFIED' } });
   }
 
+  /** Whether the company has logged any delivery. */
+  async hasAny(companyId: Ref): Promise<boolean> {
+    return !!(await this.model.exists({ companyId }));
+  }
+
   /** Latest deliveries of a company (simulator). */
   recent(companyId: Ref, limit: number) {
     return this.many(this.model.find({ companyId }).sort({ createdAt: -1 }).limit(limit).lean());
+  }
+
+  /* Platform admin (every company). */
+
+  /** Companies that have logged at least one delivery. */
+  async companyIdsAnyCompany(): Promise<string[]> {
+    const ids = await this.model.distinct('companyId').setOptions(ANY_COMPANY);
+    return ids.map(String);
   }
 }

@@ -1,12 +1,14 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type { CustomerLanguages, FailedSend } from '@octo/shared';
+import type { CustomerLanguages, CustomerRow, FailedSend } from '@octo/shared';
+import { SETUP_STEPS } from '../flows/onboarding.service';
+import { setupProgress } from '../flows/onboarding.service.impl';
 import { Wire } from '../common/wire';
 import { isLang, langOf } from '../common/i18n';
 import { CATEGORY_LABEL, ExpenseCategory } from '../common/types';
 import { istDateKey, istDayRange } from '../common/util';
 import { LedgerService } from '../core/ledger.service';
 import { periodRange } from '../flows/query.flow';
-import { Lead } from '../schemas';
+import { Company, Lead, Site, User } from '../schemas';
 import type { LeadStatus } from '@octo/shared';
 import {
   isRecordId,
@@ -201,7 +203,7 @@ export class PlatformServiceImpl implements PlatformService {
 
   async customers() {
     const month = periodRange('MONTH').from!;
-    const [companies, users, sites, dealers, trades, activity, spend, alerts, leads] = await Promise.all([
+    const [companies, users, sites, dealers, trades, activity, spend, alerts, leads, delivered] = await Promise.all([
       this.companyRepo.all(),
       this.userRepo.all(),
       this.siteRepo.all(),
@@ -211,6 +213,7 @@ export class PlatformServiceImpl implements PlatformService {
       this.spendByCompany(month),
       this.alerts.openCountByCompany(),
       this.leads.converted(),
+      this.receipts.companyIdsAnyCompany(),
     ]);
     const count = <T extends { companyId: unknown }>(xs: T[], cid: string) => xs.filter((x) => idStr(x.companyId) === cid).length;
     return companies.map((c) => {
@@ -231,9 +234,25 @@ export class PlatformServiceImpl implements PlatformService {
         spendAll: spend.get(cid)?.all ?? 0,
         openAlerts: alerts.find((x) => x.companyId === cid)?.n ?? 0,
         fromLead: leads.some((l) => idStr(l.companyId) === cid),
+        setup: this.setupOf(c, cid, { sites, users, spend, delivered }),
         createdAt: c.createdAt,
       };
     });
+  }
+
+  private setupOf(
+    c: Company,
+    cid: string,
+    d: { sites: Site[]; users: User[]; spend: Map<string, { entries: number }>; delivered: string[] },
+  ): CustomerRow['setup'] {
+    const p = setupProgress({
+      sites: d.sites.filter((s) => idStr(s.companyId) === cid && s.active).length,
+      supervisors: d.users.filter((u) => idStr(u.companyId) === cid && u.role === 'SUPERVISOR' && u.active).length,
+      ownerOnSite: !!c.ownerOnSite,
+      expenses: d.spend.get(cid)?.entries ?? 0,
+      deliveries: d.delivered.includes(cid) ? 1 : 0,
+    });
+    return { done: p.done.length, total: SETUP_STEPS.length, next: p.next };
   }
 
   /** Everything about one customer: people, each site's money/material/labour/progress, usage, alerts. */

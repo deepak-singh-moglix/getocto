@@ -2,7 +2,8 @@
 // Graph API (no real Meta call is made): a delivery logged without a challan photo goes to the
 // dealer as the approved octo_delivery_confirm template with the "no photo" card as its image
 // header; delivery receipts move a message forward (never back) and a failed receipt records
-// Meta's reason; a send Meta refuses is marked failed; the admin's Failed sends list shows both.
+// Meta's reason; a send Meta refuses is marked failed; the admin's Failed sends list shows both;
+// a new owner's setup nudge (free message inside 24h, octo_setup_step template outside).
 // Needs a build (npm run build -w @octo/api) and MongoDB.  Usage: node apps/api/test/whatsapp-sends.mjs
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
@@ -161,6 +162,32 @@ try {
     'each row has its company and the reason',
   );
   expect((await http('GET', '/admin/failed-sends')).status === 401, 'Failed sends needs the admin');
+
+  // 5. A new owner signs up in the web chat; the setup nudge gives the next step.
+  const NEW_OWNER = '919999000077';
+  const own = (await http('POST', '/auth/phone/login', { body: { phone: NEW_OWNER } })).json.token;
+  for (const text of ['Hi', 'Gupta Builders', 'Ramesh', 'Sector 21']) await say(own, text);
+  const row = ((await http('GET', '/admin/customers', { token: admin })).json ?? []).find((c) => c.name === 'Gupta Builders');
+  expect(row?.setup?.done === 1 && row.setup.next === 'team', 'Customers shows setup 1/4, next: team');
+  const lastTo = async (phone) => (await col('messagelogs').find({ phone, direction: 'out' }).sort({ _id: -1 }).limit(1).toArray())[0];
+  await http('POST', '/admin/run/onboarding', { token: admin, body: { companyId: row?.id } });
+  const open = await lastTo(NEW_OWNER);
+  expect(
+    open?.type === 'buttons' && /1\/4/.test(open.text) && /site kaun dekhta/i.test(open.text),
+    'inside 24h: the nudge is a free message with the team step',
+  );
+  await http('POST', `/admin/expire-window/${NEW_OWNER}`, { token: admin });
+  await http('POST', '/admin/run/onboarding', { token: admin, body: { companyId: row?.id } });
+  const closed = await lastTo(NEW_OWNER);
+  expect(closed?.payload?.name === 'octo_setup_step' && closed.payload.params?.[0] === '1/4', 'outside 24h: the octo_setup_step template, "1/4"');
+  // The owner runs the site, logs an expense and a delivery: setup is done, one well done, no more nudges.
+  const cid = new mongoose.Types.ObjectId(row?.id);
+  await col('companies').updateOne({ _id: cid }, { $set: { ownerOnSite: true } });
+  await say(own, '800 ka diesel liya');
+  await col('materialreceipts').insertOne({ companyId: cid, status: 'PENDING_DEALER', items: [], mediaIds: [], createdAt: new Date() });
+  await http('POST', '/admin/run/onboarding', { token: admin, body: { companyId: row?.id } });
+  expect(/Setup poora/.test((await lastTo(NEW_OWNER))?.text ?? ''), 'all 4 steps done: one "Setup poora" message');
+  expect(!!(await col('companies').findOne({ _id: cid }))?.onboarding?.doneAt, 'setup marked done');
 } catch (e) {
   failures++;
   console.error(e);

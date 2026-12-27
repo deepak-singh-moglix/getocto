@@ -41,4 +41,14 @@ export class CompanyRepository extends BaseRepository<Company> {
   setOwnerOnSite(id: Ref) {
     return this.model.updateOne({ _id: id }, { $set: { ownerOnSite: true } });
   }
+
+  /** A setup nudge went out on this IST day. */
+  setOnboardingNudged(id: Ref, dayKey: string) {
+    return this.model.updateOne({ _id: id }, { $set: { 'onboarding.nudgedOn': dayKey } });
+  }
+
+  /** Every setup step is done: no more setup nudges. */
+  setOnboardingDone(id: Ref) {
+    return this.model.updateOne({ _id: id, 'onboarding.doneAt': null }, { $set: { 'onboarding.doneAt': new Date() } });
+  }
 }

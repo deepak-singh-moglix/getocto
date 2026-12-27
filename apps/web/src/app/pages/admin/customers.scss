@@ -1,0 +1,26 @@
+.o-seg .n {
+  opacity: 0.6;
+  margin-left: 4px;
+}
+.o-actions .o-input[type='search'] {
+  width: 260px;
+}
+tr.click {
+  cursor: pointer;
+}
+.sub {
+  display: block;
+  color: var(--o-text-3);
+  font-size: 12px;
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+td.quiet {
+  color: var(--o-warn-ink);
+}
+.tiny {
+  margin-left: 8px;
+  font-size: 10.5px;
+}

@@ -16,6 +16,8 @@ export interface Company {
   settings: { timezone: string; progressPromptAt: string; summaryAt: string; wageDay: number; language?: Lang };
   /** The owner runs the site themself ("I am the supervisor"): they get the supervisor prompts too. */
   ownerOnSite?: boolean;
+  /** First-week setup nudges: the IST day of the last one, and when every setup step was done. */
+  onboarding?: { nudgedOn?: string | null; doneAt?: Date | null };
   createdAt: Date;
 }
 export const CompanySchema = new Schema<Company>(
@@ -30,6 +32,7 @@ export const CompanySchema = new Schema<Company>(
       language: { type: String, enum: LANGS, default: 'hinglish' },
     },
     ownerOnSite: { type: Boolean, default: false },
+    onboarding: { nudgedOn: { type: String, default: null }, doneAt: { type: Date, default: null } },
   },
   ts,
 );

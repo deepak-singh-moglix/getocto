@@ -1,4 +1,4 @@
-export type JobName = 'progress-prompt' | 'daily-summary' | 'pending-upi' | 'haazri-prompt' | 'rental-nudge' | 'wage-sheet' | 'billing';
+export type JobName = 'progress-prompt' | 'daily-summary' | 'pending-upi' | 'haazri-prompt' | 'rental-nudge' | 'wage-sheet' | 'billing' | 'onboarding';
 
 /**
  * Daily jobs in IST. 9 AM: haazri prompt to supervisors. 6 PM: progress prompt to supervisors. 7 PM: unknown-payee question
@@ -10,6 +10,8 @@ export abstract class SchedulerService {
   abstract eightAm(): Promise<void>;
   /** Monday 10 AM: what each piece of hired equipment has cost so far. */
   abstract mondayTen(): Promise<void>;
+  /** 11 AM: new owners' next setup step, once a day in their first week. */
+  abstract elevenAm(): Promise<void>;
   /** 5 PM on each company's pay day: the week's hafta sheet per site to the owner. */
   abstract fivePm(): Promise<void>;
   abstract sixPm(): Promise<void>;

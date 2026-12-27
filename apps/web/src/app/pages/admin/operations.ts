@@ -3,7 +3,7 @@ import { Store } from '../../store';
 import { Icon } from '../../ui/icon';
 import { Ui } from '../../ui/ui.service';
 
-type Job = 'haazri-prompt' | 'progress-prompt' | 'pending-upi' | 'daily-summary' | 'rental-nudge';
+type Job = 'haazri-prompt' | 'progress-prompt' | 'pending-upi' | 'daily-summary' | 'rental-nudge' | 'onboarding';
 
 @Component({
   selector: 'octo-operations',
@@ -43,6 +43,12 @@ export class OperationsPage {
     },
     { id: 'progress-prompt', time: '6:00 PM', title: 'Progress & labour prompt', desc: 'Asks each site engineer for work done, labour count and photos.' },
     { id: 'pending-upi', time: '7:00 PM', title: 'Unknown-payee question', desc: 'Asks the owner to tag UPI payments OCTO could not match.' },
+    {
+      id: 'onboarding',
+      time: '11:00 AM',
+      title: 'Setup nudge',
+      desc: 'Sends a new owner the next setup step (site, team, first expense, first delivery). Runs now even outside the first week.',
+    },
     { id: 'rental-nudge', time: 'Mon 10 AM', title: 'Rental clock nudge', desc: 'Tells the owner what each hired item (shuttering, mixer…) has accrued.' },
     { id: 'daily-summary', time: '7:00 PM', title: 'Malik Summary PDF', desc: 'Sends the owner the day’s spend, cash in hand and deliveries.' },
   ];

@@ -55,6 +55,8 @@ import { RaBillFlow } from './flows/ra-bill.flow';
 import { BudgetFlow } from './flows/budget.flow';
 import { BudgetService } from './flows/budget.service';
 import { BudgetServiceImpl } from './flows/budget.service.impl';
+import { OnboardingService } from './flows/onboarding.service';
+import { OnboardingServiceImpl } from './flows/onboarding.service.impl';
 import { WagesFlow } from './flows/wages.flow';
 import { WagesService } from './flows/wages.service';
 import { WagesServiceImpl } from './flows/wages.service.impl';
@@ -167,6 +169,7 @@ const SERVICES = [
   { provide: GroupService, useClass: GroupServiceImpl },
   { provide: LedgerService, useClass: LedgerServiceImpl },
   { provide: BudgetService, useClass: BudgetServiceImpl },
+  { provide: OnboardingService, useClass: OnboardingServiceImpl },
   { provide: WagesService, useClass: WagesServiceImpl },
   { provide: LlmAuditService, useClass: LlmAuditServiceImpl },
   { provide: LlmUsageService, useClass: LlmUsageServiceImpl },

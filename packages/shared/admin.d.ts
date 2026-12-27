@@ -43,6 +43,8 @@ export interface CustomerRow {
   spendAll: number;
   openAlerts: number;
   fromLead: boolean;
+  /** First-week setup: steps done (site, team, expense, material) and the next one. */
+  setup: { done: number; total: number; next: 'site' | 'team' | 'expense' | 'material' | null };
   createdAt: string;
 }
 

@@ -241,7 +241,7 @@ export class Store {
     await this.loadDashboard();
   }
 
-  runJob(job: 'haazri-prompt' | 'progress-prompt' | 'pending-upi' | 'daily-summary' | 'rental-nudge') {
+  runJob(job: 'haazri-prompt' | 'progress-prompt' | 'pending-upi' | 'daily-summary' | 'rental-nudge' | 'onboarding') {
     return this.post<{ sent: number }>(`/api/admin/run/${job}`, { companyId: this.companyId() });
   }
 

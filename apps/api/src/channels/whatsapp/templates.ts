@@ -44,6 +44,7 @@ export const TEMPLATES: Record<string, TemplateShape> = {
   octo_pdf_share: { language: 'en', params: 3, buttons: 0 },
   octo_budget_alert: { language: 'hi', params: 2, buttons: 1 },
   octo_new_lead: { language: 'en', params: 3, buttons: 0 },
+  octo_setup_step: { language: 'hi', params: 2, buttons: 0 },
   octo_login_otp: { language: 'en', params: 1, buttons: 0, copyCode: true },
 };
 

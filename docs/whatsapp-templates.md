@@ -62,6 +62,7 @@ All templates below were submitted for review as Utility, except `octo_login_otp
   `octo_welcome_supervisor`. They still send, at the Marketing price. You can ask for a review
   within 60 days (Business Support Home, *Category updates*), or reword the template and submit
   it again.
+- **Not submitted yet:** `octo_setup_step` (added after the first batch).
 - **Not submitted:** `octo_login_otp`. Meta answers "This WhatsApp business account doesn't have
   permission to create message template" for the Authentication category. It needs Meta
   Business Verification first. Until then, dashboard login codes only reach people who
@@ -96,6 +97,7 @@ All templates below were submitted for review as Utility, except `octo_login_otp
 | `octo_pdf_share` | – | 📄 Document from {{1}}: "{{2}}" has been shared with your OCTO account. ⏎ View it here: {{3}} ⏎ This is a private link for your account. | Sharma Builders · Malik Summary · 25 Dec 2026 · https://octo.example/api/s/abc | – | Owner taps [📤 Share PDF] on the summary, or sends an invoice from the billing page; each person gets their own link and opens are counted |
 | `octo_budget_alert` | – | 💰 Site budget alert, {{1}} site: ⏎ {{2}} ⏎ Ye aapki site ke kharche ki jaankari hai. Budget OCTO par dekhein. | Jhatikara · Total budget 85% use ho gaya: Rs. 42,50,000 / Rs. 50,00,000, Rs. 7,50,000 bacha. Is speed (Rs. 85,000/din) se baaki budget ~9 din mein khatam (22 Dec 2026). | Budget dekho | A site's spend crosses 80% or 100% of a budget the owner set |
 | `octo_new_lead` | – | 🆕 New demo request on the OCTO website: {{1}}, phone {{2}}, sites: {{3}}. Please call them back today. | Ramesh, Shiv Infra, Jaipur · +91 98765 43210 · 3–5 | – | Someone fills the website's “Book a demo” form (to LEADS_NOTIFY_PHONE) |
+| `octo_setup_step` | – | ⚙️ Aapka OCTO account setup {{1}} poora hua hai. ⏎ {{2}} ⏎ Koi sawaal ho to isi chat mein reply karein. | 2/4 · 🎙️ *Agla step: pehla kharcha likhein* · Voice note bolo ya likho: "Aaj 5 beldar aaye 3000, 800 ka diesel". | – | 11 AM in a new owner's first week, while a setup step (site, team, first expense, first delivery) is left |
 | `octo_login_otp` | – | *Authentication* category, language English: Meta's standard "{{1}} is your verification code" body with a Copy code button. | 482913 | Copy code | Dashboard login by code (Flow 7) |
 
 `octo_login_otp` is the one exception to "Utility": create it under **Authentication**.
