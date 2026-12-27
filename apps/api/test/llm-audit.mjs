@@ -187,7 +187,7 @@ try {
   expect(fallback?.provider === 'gemini' && fallback.attempt === 2 && fallback.status === 'ok', 'fallback call saved as attempt 2');
 
   console.log('Detail and storage size');
-  const d = await j(`/admin/ai-calls/${voice._id}`, {}, admin);
+  const d = await j(`/admin/ai-calls/${voice.id}`, {}, admin);
   expect((d.systemPrompt ?? '').length > 5000, `system prompt available by version (${(d.systemPrompt ?? '').length} chars)`);
   expect(d.input?.userPrompt?.includes('voice note'), 'user prompt stored');
   expect(JSON.parse(d.output?.text ?? '{}').intent === 'HELP' && d.output.parsed?.intent === 'HELP', 'output text and parsed answer stored');

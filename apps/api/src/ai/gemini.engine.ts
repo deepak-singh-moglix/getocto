@@ -77,7 +77,7 @@ export class GeminiEngine implements AiEngine {
       .join('');
     trace.outputText = text;
     trace.finishReason = json?.candidates?.[0]?.finishReason ?? null;
-    const parsed = normalizeInterpretation(extractJson(text), this.name);
+    const parsed = normalizeInterpretation(extractJson(text), this.name, trace);
     if (input.audio && !parsed.transcript && input.transcriptHint) parsed.transcript = input.transcriptHint;
     const said = input.text || parsed.transcript;
     if (parsed.intent === 'EXPENSE' && parsed.expense && !parsed.expense.paidTo && said) parsed.expense.paidTo = paidToOf(preNormalize(said));

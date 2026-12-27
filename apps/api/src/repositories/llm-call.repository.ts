@@ -13,7 +13,7 @@ export interface CallFilter {
   companyId?: string;
   since?: Date;
   model?: string;
-  status?: 'ok' | 'error';
+  status?: 'ok' | 'error' | 'fixed';
   kind?: string;
 }
 
@@ -109,7 +109,7 @@ export class LlmCallRepository extends BaseRepository<LlmCall> {
     return this.many(
       this.model
         .find(
-          { ...this.match(f), status: 'ok' },
+          { ...this.match(f), status: { $in: ['ok', 'fixed'] } },
           {
             provider: 1,
             model: 1,

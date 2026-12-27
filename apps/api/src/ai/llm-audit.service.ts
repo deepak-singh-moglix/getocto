@@ -4,7 +4,8 @@ import { AiContext, AiInput, LlmTrace } from './ai.types';
 export interface CallOutcome {
   engine: string;
   attempt: number;
-  status: 'ok' | 'error';
+  /** fixed: the answer was repaired (a field renamed or filled in by the rules). */
+  status: 'ok' | 'error' | 'fixed';
   error?: string | null;
   latencyMs: number;
   input: AiInput;

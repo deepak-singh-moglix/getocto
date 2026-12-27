@@ -305,6 +305,7 @@
           <option value="">Any status</option>
           <option value="ok">Succeeded</option>
           <option value="error">Failed</option>
+          <option value="fixed">Fixed</option>
         </select>
         <select class="o-select sm" [value]="kindF()" (change)="kindF.set(val($event)); loadCalls(1)" aria-label="Kind">
           <option value="">Any kind</option>
@@ -345,6 +346,8 @@
               <td>
                 @if (c.status === 'ok') {
                   <span class="o-badge success">OK</span>
+                } @else if (c.status === 'fixed') {
+                  <span class="o-badge warn" [title]="c.error ?? ''">Fixed</span>
                 } @else {
                   <span class="o-badge danger">Failed</span>
                 }
@@ -398,6 +401,9 @@
           · fallback #{{ d.attempt }}
         }
       </p>
+      @if (d.status === 'fixed') {
+        <div class="o-badge warn err">Fixed: {{ d.error }}</div>
+      }
       @if (d.status === 'error') {
         <div class="o-badge danger err">Failed{{ d.httpStatus ? ' (HTTP ' + d.httpStatus + ')' : '' }}: {{ d.error }}</div>
       }

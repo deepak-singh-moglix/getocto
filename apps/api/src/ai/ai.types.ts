@@ -61,6 +61,8 @@ export interface LlmTrace {
   finishReason?: string | null;
   httpStatus?: number;
   usage?: LlmUsage | null;
+  /** Answer fields renamed to the schema's spelling ("impres → imprest"). */
+  fixes?: string[];
 }
 
 export interface AiEngine {

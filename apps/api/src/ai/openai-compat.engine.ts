@@ -62,7 +62,7 @@ export class OpenAICompatEngine implements AiEngine {
       ],
       trace,
     );
-    const parsed = normalizeInterpretation(extractJson(raw), this.name);
+    const parsed = normalizeInterpretation(extractJson(raw), this.name, trace);
     if (spoken && !parsed.transcript) parsed.transcript = spoken;
     if (hasImage && !this.cfg.vision && !input.text) parsed.ocrConfidence = 0;
     // The model sometimes leaves the payee only in the item ("Shyam ko 1512 diye" → item "Shyam").
@@ -144,8 +144,10 @@ export function extractJson(text: string): any {
   return JSON.parse(cleaned.slice(start, end + 1));
 }
 
-export function normalizeInterpretation(p: any, engine: string): Interpretation {
+export function normalizeInterpretation(p: any, engine: string, trace?: LlmTrace): Interpretation {
   const out = (p ?? {}) as Interpretation;
+  const fixes = repairKeys(out);
+  if (fixes.length && trace) trace.fixes = fixes;
   if (!INTENTS.includes(out.intent)) out.intent = 'UNKNOWN';
   out.confidence = typeof out.confidence === 'number' ? out.confidence : 0.7;
   out.engine = engine;
@@ -180,4 +182,36 @@ export function contextOf(ctx: AiContext): string {
     `- Reply language: ${ctx.replyLanguage === 'en' ? 'English (write any reply in plain English; the user may still type Hinglish)' : 'Hinglish (Roman-script Hindi + English)'}\n` +
     (ctx.recent?.length ? `Recent chat (oldest first; for context only, read the new message below):\n${ctx.recent.map((l) => `  ${l}`).join('\n')}\n` : '')
   );
+}
+
+const KNOWN_KEYS = new Set(Object.keys(SCHEMA.properties));
+
+/**
+ * A model now and then misspells a field ("impres" for "imprest"), and the reply then asks for
+ * data the user already gave. Unknown keys within one or two letters of a schema field that the
+ * answer lacks are renamed in place. Returns what was renamed, e.g. ["impres → imprest"].
+ */
+export function repairKeys(p: any): string[] {
+  if (!p || typeof p !== 'object') return [];
+  const fixes: string[] = [];
+  for (const key of Object.keys(p)) {
+    if (KNOWN_KEYS.has(key) || key.length < 3) continue;
+    const target = [...KNOWN_KEYS].find((k) => !(k in p) && editDistance(key.toLowerCase(), k.toLowerCase()) <= (k.length <= 5 ? 1 : 2));
+    if (!target) continue;
+    p[target] = p[key];
+    delete p[key];
+    fixes.push(`${key} → ${target}`);
+  }
+  return fixes;
+}
+
+/** Levenshtein distance; the strings here are short field names. */
+export function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
 }

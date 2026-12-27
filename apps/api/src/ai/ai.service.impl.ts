@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Interpretation } from '../common/types';
+import { Intent, Interpretation } from '../common/types';
 import { mentionsName } from '../common/util';
 import { config } from '../config';
 import { AiContext, AiEngine, AiInput, LlmTrace } from './ai.types';
@@ -65,25 +65,57 @@ export class AiServiceImpl implements AiService {
     if (media && this.gemini) order.push(this.gemini);
     if (this.llm) order.push(this.llm);
     if (this.gemini && !order.includes(this.gemini)) order.push(this.gemini);
-    for (const [i, engine] of order.entries()) {
+    let askedAgain = false;
+    for (let i = 0; i < order.length; i++) {
+      const engine = order[i];
       const trace: LlmTrace = {};
       const started = Date.now();
       try {
-        const r = await engine.interpret(input, ctx, trace);
-        this.audit.record(trace, { engine: engine.name, attempt: i + 1, status: 'ok', latencyMs: Date.now() - started, input, ctx, parsed: r });
+        const raw = await engine.interpret(input, ctx, trace);
+        const { r, fix, again } = await this.check(raw, input, ctx, trace, askedAgain);
+        const outcome = { engine: engine.name, attempt: i + 1, latencyMs: Date.now() - started, input, ctx, parsed: r };
+        if (again) {
+          // Asked once more: the next engine, or this one again when it is the last.
+          askedAgain = true;
+          if (i === order.length - 1) order.push(engine);
+          this.audit.record(trace, { ...outcome, status: 'error', error: again });
+          this.traces.step(`AI ${engine.name} answer incomplete`, again, { ms: Date.now() - started, ok: false });
+          this.log.warn(`${engine.name}: ${again}`);
+          continue;
+        }
+        this.audit.record(trace, { ...outcome, status: fix ? 'fixed' : 'ok', error: fix });
         this.traces.step(`AI ${engine.name}`, aiDetail(r, trace, ctx), { ms: Date.now() - started });
+        if (fix) this.traces.step('AI answer fixed', fix);
         const g = await this.guard(input, ctx, tidyItems(r));
         if (g.intent !== r.intent || g.siteName !== r.siteName) this.traces.step('AI answer corrected by rules', `${r.intent} → ${g.intent}`);
         return g;
       } catch (e) {
         this.audit.record(trace, { engine: engine.name, attempt: i + 1, status: 'error', error: e.message, latencyMs: Date.now() - started, input, ctx });
         this.traces.step(`AI ${engine.name} failed`, e.message, { ms: Date.now() - started, ok: false });
-        this.log.error(`${engine.name} failed${order.at(-1) === engine ? ', using heuristic' : ', trying next'}: ${e.message}`);
+        this.log.error(`${engine.name} failed${i === order.length - 1 ? ', using heuristic' : ', trying next'}: ${e.message}`);
       }
     }
     const h = tidyItems(await this.heuristic.interpret(input, ctx));
     this.traces.step('Rules (no AI)', aiDetail(h, {}, ctx));
     return h;
+  }
+
+  /**
+   * An answer whose intent lacks the data it needs ("IMPREST_CREDIT" with no imprest) would
+   * make OCTO ask for what the user already said. The rules fill it in when they read the same
+   * intent; otherwise the model is asked once more. A second incomplete answer is used as it
+   * is, and the flow asks the user.
+   */
+  private async check(r: Interpretation, input: AiInput, ctx: AiContext, trace: LlmTrace, askedAgain: boolean) {
+    const renamed = trace.fixes?.length ? `Renamed ${trace.fixes.join(', ')}` : null;
+    const field = missingPayload(r);
+    if (!field) return { r, fix: renamed, again: null };
+    const h = await this.heuristic.interpret(input, ctx);
+    if (h.intent === r.intent && h[field]) {
+      return { r: { ...r, [field]: h[field], engine: `${r.engine ?? 'llm'}+rules` }, fix: `${r.intent} had no ${field}; filled in by the rules`, again: null };
+    }
+    if (askedAgain) return { r, fix: renamed, again: null };
+    return { r, fix: null, again: `${r.intent} had no ${field}; asked again` };
   }
 
   /**
@@ -117,6 +149,27 @@ export class AiServiceImpl implements AiService {
     this.log.warn(`${r.engine ?? 'engine'} read "${t}" as ${r.intent}; using MATERIAL_TOTAL`);
     return { ...h, engine: `${r.engine ?? 'llm'}+rules` };
   }
+}
+
+/** The field each intent's flow reads its data from. */
+const NEEDS: Partial<Record<Intent, keyof Interpretation>> = {
+  IMPREST_CREDIT: 'imprest',
+  EXPENSE: 'expense',
+  UPI_PAYMENT: 'upi',
+  MATERIAL_RECEIPT: 'material',
+  TRANSFER: 'material',
+  PROGRESS_UPDATE: 'progress',
+  CORRECTION: 'correction',
+  ADD_WORKER: 'worker',
+  BUDGET_SET: 'budget',
+  RENTAL_START: 'rental',
+  STOCK_REGISTER: 'register',
+};
+
+/** The field an intent needs and the answer lacks, or null. */
+export function missingPayload(r: Interpretation): keyof Interpretation | null {
+  const field = NEEDS[r.intent];
+  return field && !r[field] ? field : null;
 }
 
 // STOCK_USED: "cement kitna laga?" asks for a total; it does not report usage.

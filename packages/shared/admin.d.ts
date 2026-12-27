@@ -183,7 +183,8 @@ export interface AiCallRow {
   purpose: string;
   hint?: string | null;
   attempt: number;
-  status: 'ok' | 'error';
+  /** fixed: the answer was repaired (a field renamed or filled in by the rules); `error` says how. */
+  status: 'ok' | 'error' | 'fixed';
   error?: string | null;
   latencyMs: number;
   who: { companyId?: string | null; phone?: string | null; role?: string | null; siteId?: string | null };

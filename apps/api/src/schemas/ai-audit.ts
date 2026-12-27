@@ -47,7 +47,7 @@ export interface LlmCall {
   inputKind: 'voice' | 'image' | 'text';
   hint?: string | null;
   attempt: number;
-  status: 'ok' | 'error';
+  status: 'ok' | 'error' | 'fixed';
   error?: string | null;
   httpStatus?: number | null;
   latencyMs: number;
@@ -75,7 +75,7 @@ export const LlmCallSchema = new Schema<LlmCall>(
     inputKind: { type: String, enum: ['voice', 'image', 'text'], required: true },
     hint: { type: String, default: null },
     attempt: { type: Number, default: 1 },
-    status: { type: String, enum: ['ok', 'error'], required: true },
+    status: { type: String, enum: ['ok', 'error', 'fixed'], required: true },
     error: { type: String, default: null },
     httpStatus: { type: Number, default: null },
     latencyMs: { type: Number, default: 0 },

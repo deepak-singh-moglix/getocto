@@ -60,7 +60,7 @@ export class LlmUsageServiceImpl implements LlmUsageService {
     const match: CallFilter = { since: this.since(q) };
     if (q.companyId && isRecordId(q.companyId)) match.companyId = q.companyId;
     if (q.model) match.model = q.model;
-    if (q.status === 'ok' || q.status === 'error') match.status = q.status;
+    if (q.status === 'ok' || q.status === 'error' || q.status === 'fixed') match.status = q.status;
     if (q.kind) match.kind = q.kind;
     const [items, total] = await Promise.all([this.calls.page(match, page, size), this.calls.count(match)]);
     const names = await this.companyNames(items.map((i) => i.who?.companyId));
