@@ -62,7 +62,7 @@ All templates below were submitted for review as Utility, except `octo_login_otp
   `octo_welcome_supervisor`. They still send, at the Marketing price. You can ask for a review
   within 60 days (Business Support Home, *Category updates*), or reword the template and submit
   it again.
-- **Not submitted yet:** `octo_setup_step` (added after the first batch).
+- `octo_setup_step` (added after the first batch) was submitted on 27 Dec 2026 and is In review.
 - **Not submitted:** `octo_login_otp`. Meta answers "This WhatsApp business account doesn't have
   permission to create message template" for the Authentication category. It needs Meta
   Business Verification first. Until then, dashboard login codes only reach people who
