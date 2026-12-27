@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'crypto';
+import { MessagingService } from '../../core/messaging.service';
 import { config } from '../../config';
 import { GroupService } from '../../core/group.service';
 import { RouterService } from '../../flows/router.service';
@@ -16,6 +17,7 @@ export class WhatsAppWebhookServiceImpl implements WhatsAppWebhookService {
     private readonly adapter: WhatsAppAdapter,
     private readonly router: RouterService,
     private readonly groups: GroupService,
+    private readonly messaging: MessagingService,
   ) {}
 
   verify(mode: string, token: string, challenge: string): string {
@@ -40,7 +42,7 @@ export class WhatsAppWebhookServiceImpl implements WhatsAppWebhookService {
     const receivedAt = new Date();
     setImmediate(async () => {
       try {
-        for (const st of this.adapter.parseStatuses(body)) this.logStatus(st);
+        for (const st of this.adapter.parseStatuses(body)) await this.onStatus(st);
         for (const ev of this.adapter.parseGroupEvents(body)) await this.onGroupEvent(ev);
         for (const msg of await this.adapter.parseWebhook(body)) await this.router.accept(msg, { receivedAt });
       } catch (e) {
@@ -52,14 +54,16 @@ export class WhatsAppWebhookServiceImpl implements WhatsAppWebhookService {
 
   /**
    * One line per delivery receipt; a failed send is an error with Meta's reason, so a blocked template
-   * (no payment method, number not on WhatsApp, 24h window closed) shows up in error.log.
+   * (no payment method, number not on WhatsApp, 24h window closed) shows up in error.log and on
+   * the message, for the admin's Failed sends page.
    */
-  private logStatus(st: DeliveryStatus) {
+  private async onStatus(st: DeliveryStatus) {
     const line = `status: ${st.status.toUpperCase()} - to: ${st.to} - wamid: ${st.id}${st.category ? ` - category: ${st.category}` : ''}`;
-    if (st.status === 'failed') {
-      const why = st.errors.map((e) => `${e.code ?? '?'} ${e.title}${e.detail ? ` (${e.detail})` : ''}`).join('; ') || 'no reason given';
-      this.log.error(`${line} - error: ${why}`);
-    } else this.log.log(line);
+    const why =
+      st.status === 'failed' ? st.errors.map((e) => `${e.code ?? '?'} ${e.title}${e.detail ? ` (${e.detail})` : ''}`).join('; ') || 'no reason given' : null;
+    if (why) this.log.error(`${line} - error: ${why}`);
+    else this.log.log(line);
+    await this.messaging.recordDelivery(st.id, st.status, why);
   }
 
   /** A group we asked Meta to create now exists: store its id and invite link. */

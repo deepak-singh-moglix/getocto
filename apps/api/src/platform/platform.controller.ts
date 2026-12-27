@@ -2,7 +2,17 @@ import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '
 import { CallsQuery, LlmUsageService, UsageQuery } from '../ai/llm-usage.service';
 import { AdminGuard } from '../auth/auth.guards';
 import { PlatformService } from './platform.service';
-import type { AiCallDetail, AiCallPage, AiUsageSummary, Customer, CustomerLanguages, CustomerRow, MessageTraceDto, PlatformStats } from '@octo/shared';
+import type {
+  AiCallDetail,
+  AiCallPage,
+  AiUsageSummary,
+  Customer,
+  CustomerLanguages,
+  CustomerRow,
+  FailedSend,
+  MessageTraceDto,
+  PlatformStats,
+} from '@octo/shared';
 import { TraceService } from '../core/trace.service';
 import { Wire } from '../common/wire';
 
@@ -41,6 +51,12 @@ export class PlatformController {
   @HttpCode(200)
   async setLanguage(@Param('id') id: string, @Body() body: { team?: unknown; userId?: unknown; language?: unknown }): Promise<CustomerLanguages> {
     return this.platform.setLanguage(id, body);
+  }
+
+  /** Messages that did not reach the person: our send failed, or Meta's receipt said failed. */
+  @Get('failed-sends')
+  async failedSends(@Query('days') days?: string): Promise<Wire<FailedSend[]>> {
+    return this.platform.failedSends(Number(days) || 7);
   }
 
   /** AI spend: totals, breakdowns, most expensive calls. */

@@ -16,5 +16,7 @@ export abstract class MessagingService {
    * Business-initiated message (scheduler, dealer ping, alerts). Sends the free-form version
    * when the 24h window is open, otherwise the approved template.
    */
+  /** A channel's delivery receipt for a message we sent (delivered, read, or failed with why). */
+  abstract recordDelivery(externalId: string, status: string, error: string | null): Promise<void>;
   abstract sendProactive(phone: string, freeform: OutboundMessage | OutboundMessage[], template: TemplateSpec, meta?: any): Promise<'template' | 'freeform'>;
 }

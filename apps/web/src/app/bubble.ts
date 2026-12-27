@@ -57,7 +57,7 @@ import { timeLabel, WaFormatPipe } from './wa-format';
           <span class="ticks" [class.read]="m.status === 'read'">✓✓</span>
         }
         @if (m.status === 'failed') {
-          <span class="failed" [title]="m.meta?.error">⚠ failed</span>
+          <span class="failed" [title]="m.error ?? m.meta?.error">⚠ failed</span>
         }
       </div>
 

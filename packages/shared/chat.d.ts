@@ -22,6 +22,8 @@ export interface ChatMessage {
   mediaId?: string | null;
   payload?: any;
   status: string;
+  /** Why an outbound message failed. */
+  error?: string | null;
   meta?: any;
   createdAt: string;
 }

@@ -93,6 +93,23 @@ export interface CustomerLanguages {
   people: { id: string; name: string; phone: string; role: 'OWNER' | 'SUPERVISOR'; language: 'hinglish' | 'en' | null }[];
 }
 
+/** GET /admin/failed-sends: an outbound message that did not reach the person. */
+export interface FailedSend {
+  id: string;
+  /** Conversation key: a phone, or g:<group>. */
+  phone: string;
+  /** Companies this number belongs to (a dealer can supply several). */
+  companies: string[];
+  channel: string;
+  /** text, buttons, template… */
+  type: string;
+  /** Template name, for a template send. */
+  template: string | null;
+  text: string | null;
+  error: string | null;
+  createdAt: string;
+}
+
 /** GET /admin/platform/stats */
 export interface PlatformStats {
   generatedAt: string;

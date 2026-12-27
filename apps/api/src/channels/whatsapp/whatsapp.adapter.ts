@@ -4,6 +4,10 @@ import { MediaService } from '../../core/media.service';
 import { ChannelAdapter, InboundMessage, OutboundMessage, SendContext } from '../channel.types';
 type TemplateMessage = Extract<OutboundMessage, { kind: 'template' }>;
 import { config } from '../../config';
+import { NO_PHOTO_PNG } from './no-photo';
+import { TEMPLATES, templateProblem } from './templates';
+
+const NO_PHOTO_KEY = 'no-photo';
 
 /** Group lifecycle webhook (`group_lifecycle_update`): the result of a create-group call. */
 export interface GroupEvent {
@@ -42,7 +46,7 @@ export class WhatsAppAdapter implements ChannelAdapter {
   }
 
   private url(path: string) {
-    return `https://graph.facebook.com/${this.version}/${path}`;
+    return `${config.whatsapp.graphUrl}/${this.version}/${path}`;
   }
 
   private async graph(path: string, body: any, method: 'POST' | 'GET' = 'POST') {
@@ -62,15 +66,39 @@ export class WhatsAppAdapter implements ChannelAdapter {
     if (cached) return cached;
     const m = await this.media.get(mediaId);
     if (!m) throw new Error(`media ${mediaId} not found`);
+    const id = await this.upload(await this.media.read(m), m.mimeType, m.filename ?? m.storageKey);
+    this.uploaded.set(mediaId, id);
+    return id;
+  }
+
+  /** The "no photo" card, for an image template sent without a photo (Meta requires the header). */
+  private async noPhotoId(): Promise<string> {
+    const cached = this.uploaded.get(NO_PHOTO_KEY);
+    if (cached) return cached;
+    const id = await this.upload(NO_PHOTO_PNG, 'image/png', 'no-photo.png');
+    this.uploaded.set(NO_PHOTO_KEY, id);
+    return id;
+  }
+
+  private async upload(buffer: Buffer, mimeType: string, filename: string): Promise<string> {
     const form = new FormData();
     form.append('messaging_product', 'whatsapp');
-    form.append('type', m.mimeType);
-    form.append('file', new Blob([new Uint8Array(await this.media.read(m))], { type: m.mimeType }), m.filename ?? m.storageKey);
+    form.append('type', mimeType);
+    form.append('file', new Blob([new Uint8Array(buffer)], { type: mimeType }), filename);
     const res = await fetch(this.url(`${this.phoneId}/media`), { method: 'POST', headers: { Authorization: `Bearer ${this.token}` }, body: form });
     const json: any = await res.json();
     if (!res.ok) throw new Error(`media upload ${res.status}: ${JSON.stringify(json)}`);
-    this.uploaded.set(mediaId, json.id);
     return json.id;
+  }
+
+  /** The header component an approved template needs: the message's media, or the no-photo card. */
+  private async templateHeader(msg: TemplateMessage): Promise<any[]> {
+    const kind = TEMPLATES[msg.name]?.header;
+    if (!kind) return [];
+    if (!msg.headerMediaId && kind === 'document') throw new Error(`template ${msg.name} needs a document header`);
+    const id = msg.headerMediaId ? await this.waMediaId(msg.headerMediaId) : await this.noPhotoId();
+    const param = kind === 'image' ? { type: 'image', image: { id } } : { type: 'document', document: { id, filename: msg.headerFilename } };
+    return [{ type: 'header', parameters: [param] }];
   }
 
   async send(to: string, msg: OutboundMessage, _ctx: SendContext) {
@@ -129,14 +157,9 @@ export class WhatsAppAdapter implements ChannelAdapter {
         payload = { ...base, type: 'document', document: { id: await this.waMediaId(msg.mediaId), filename: msg.filename, caption: msg.caption } };
         break;
       case 'template': {
-        const components: any[] = [];
-        if (msg.headerMediaId && msg.headerType) {
-          const id = await this.waMediaId(msg.headerMediaId);
-          components.push({
-            type: 'header',
-            parameters: [msg.headerType === 'image' ? { type: 'image', image: { id } } : { type: 'document', document: { id, filename: msg.headerFilename } }],
-          });
-        }
+        const problem = templateProblem(msg);
+        if (problem) throw new Error(problem);
+        const components: any[] = await this.templateHeader(msg);
         if (msg.params.length) components.push({ type: 'body', parameters: msg.params.map((p) => ({ type: 'text', text: templateParam(p) })) });
         components.push(...templateButtons(msg));
         payload = { ...base, type: 'template', template: { name: msg.name, language: { code: msg.language }, components } };

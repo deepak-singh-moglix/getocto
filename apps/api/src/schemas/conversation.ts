@@ -105,7 +105,10 @@ export interface MessageLog {
   text?: string | null;
   mediaId?: Id | null;
   payload?: any;
+  /** queued → sent → delivered → read, or failed (outbound). */
   status: string;
+  /** Why an outbound message failed: our send, or Meta's delivery receipt. */
+  error?: string | null;
   meta?: any;
   createdAt: Date;
 }
@@ -120,11 +123,14 @@ export const MessageLogSchema = new Schema<MessageLog>(
     mediaId: { type: ObjectId, default: null },
     payload: { type: Schema.Types.Mixed, default: null },
     status: { type: String, default: 'sent' },
+    error: { type: String, default: null },
     meta: { type: Schema.Types.Mixed, default: null },
   },
   ts,
 );
 MessageLogSchema.index({ channel: 1, externalId: 1 }, { unique: true, partialFilterExpression: { direction: 'in', externalId: { $type: 'string' } } });
+MessageLogSchema.index({ externalId: 1 }, { partialFilterExpression: { direction: 'out', externalId: { $type: 'string' } } });
+MessageLogSchema.index({ createdAt: -1 }, { partialFilterExpression: { status: 'failed' } });
 
 export interface Media {
   id: string;

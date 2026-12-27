@@ -27,6 +27,20 @@ approved, messages outside the window fail with Meta error `132001`. The message
 
 Approval usually takes minutes to a few hours.
 
+**Keeping code and Meta in step.** `apps/api/src/channels/whatsapp/templates.ts` lists every
+approved template (language, number of params and buttons, header). The WhatsApp adapter refuses
+a send that does not match, with the reason, instead of letting Meta reject it. The unit test
+`whatsapp-templates.test.ts` checks that list against this table and against every template the
+code sends. Change a template here, in `templates.ts` and in WhatsApp Manager together.
+
+**Image header without a photo.** `octo_delivery_confirm` and `octo_trade_verify` have an image
+header, which Meta requires on every send. When there is no photo, OCTO sends a teal
+"Photo nahi bheji gayi" card instead.
+
+**Failed sends.** A send Meta refuses, and a message Meta later reports as failed (delivery
+receipt), are marked failed with Meta's reason. The admin console lists them under *Failed
+sends*, with the common Meta error codes in plain words.
+
 Parameters may not contain line breaks. OCTO turns line breaks into ` · ` before sending.
 
 In the table, ` ⏎ ` in a body is an empty line (two line breaks) in the template.

@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type { CustomerLanguages } from '@octo/shared';
+import type { CustomerLanguages, FailedSend } from '@octo/shared';
+import { Wire } from '../common/wire';
 import { isLang, langOf } from '../common/i18n';
 import { CATEGORY_LABEL, ExpenseCategory } from '../common/types';
 import { istDateKey, istDayRange } from '../common/util';
@@ -29,6 +30,7 @@ import { PlatformService } from './platform.service';
 
 const DAY = 86_400_000;
 const QUIET_DAYS = 3;
+const FAILED_LIMIT = 200;
 const idStr = (v: unknown) => String(v);
 
 /**
@@ -383,5 +385,23 @@ export class PlatformServiceImpl implements PlatformService {
       await this.userRepo.setLanguage(id, userId, language);
     }
     return this.languages(id);
+  }
+
+  async failedSends(days: number): Promise<Wire<FailedSend[]>> {
+    const since = new Date(Date.now() - Math.min(Math.max(days, 1), 90) * DAY);
+    const [rows, map] = await Promise.all([this.messages.failedSinceAnyCompany(since, FAILED_LIMIT), this.phoneMap()]);
+    const ids = [...new Set(rows.flatMap((m) => [...(map.get(m.phone) ?? [])]))];
+    const names = new Map((await this.companyRepo.names(ids)).map((c) => [idStr(c.id), c.name]));
+    return rows.map((m) => ({
+      id: idStr(m.id),
+      phone: m.phone,
+      companies: [...(map.get(m.phone) ?? [])].map((cid) => names.get(cid) ?? cid),
+      channel: m.channel,
+      type: m.type,
+      template: m.type === 'template' ? (m.payload?.name ?? null) : null,
+      text: m.text ?? null,
+      error: m.error ?? m.meta?.error ?? null,
+      createdAt: m.createdAt,
+    }));
   }
 }

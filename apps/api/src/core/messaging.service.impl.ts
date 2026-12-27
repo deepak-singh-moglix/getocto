@@ -61,20 +61,24 @@ export class MessagingServiceImpl implements MessagingService {
       doc.externalId = res.externalId ?? null;
     } catch (e) {
       doc.status = 'failed';
-      doc.meta = { ...(doc.meta ?? {}), error: e.message };
+      doc.error = e.message;
     }
-    await this.logs.update(doc.id, { status: doc.status, externalId: doc.externalId, meta: doc.meta });
+    await this.logs.update(doc.id, { status: doc.status, externalId: doc.externalId, error: doc.error ?? null });
     const what = msg.kind === 'template' ? `template:${msg.name}` : msg.kind;
     const line = `send: ${doc.status.toUpperCase()} - to: ${phone} - via: ${channel} - type: ${what} - log: ${doc.id}${doc.externalId ? ` - wamid: ${doc.externalId}` : ''} - et: ${Date.now() - started}ms`;
-    if (doc.status === 'failed') this.log.error(`${line} - error: ${doc.meta?.error}`);
+    if (doc.status === 'failed') this.log.error(`${line} - error: ${doc.error}`);
     else this.log.log(line);
     this.trace.step(
       `Sent ${msg.kind === 'template' ? `template ${msg.name}` : msg.kind} via ${channel}${doc.status === 'failed' ? ' (FAILED)' : ''}`,
-      [clip(this.previewText(msg)), doc.status === 'failed' ? doc.meta?.error : null].filter(Boolean).join(' · ') || null,
+      [clip(this.previewText(msg)), doc.status === 'failed' ? doc.error : null].filter(Boolean).join(' · ') || null,
       { ms: Date.now() - started, ok: doc.status !== 'failed', reply: true, to: phone },
     );
     this.events.emit({ type: 'message', message: doc });
     return doc;
+  }
+
+  async recordDelivery(externalId: string, status: string, error: string | null) {
+    await this.logs.markDelivery(externalId, status, error);
   }
 
   /**

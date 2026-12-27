@@ -6,6 +6,7 @@ import { BaseRepository } from './base.repository';
 import { groupRows, toRecord } from './record';
 
 const TZ = 'Asia/Kolkata';
+const DELIVERY_ORDER = ['queued', 'sent', 'delivered', 'read'];
 
 /** Messaging activity of one conversation key (platform admin). */
 export interface ConvActivity {
@@ -35,6 +36,17 @@ export class MessageLogRepository extends BaseRepository<MessageLog> {
 
   update(id: string, $set: Record<string, unknown>) {
     return this.model.updateOne({ _id: id }, { $set });
+  }
+
+  /**
+   * A delivery receipt for a message we sent. Failed always wins; otherwise the status only moves
+   * forward (receipts can arrive out of order).
+   */
+  markDelivery(externalId: string, status: string, error: string | null) {
+    if (status === 'failed') return this.model.updateOne({ direction: 'out', externalId }, { $set: { status, error } });
+    const at = DELIVERY_ORDER.indexOf(status);
+    if (at <= 0) return null;
+    return this.model.updateOne({ direction: 'out', externalId, status: { $in: DELIVERY_ORDER.slice(0, at) } }, { $set: { status } });
   }
 
   /** A conversation's latest messages, newest first. */
@@ -92,6 +104,17 @@ export class MessageLogRepository extends BaseRepository<MessageLog> {
       },
     ]);
     return groupRows<ConvActivity>(rows, 'conv');
+  }
+
+  /** Outbound messages that failed since a time, newest first (every company). */
+  failedSinceAnyCompany(since: Date, limit: number) {
+    return this.many(
+      this.model
+        .find({ status: 'failed', createdAt: { $gte: since } })
+        .sort({ createdAt: -1 })
+        .limit(limit)
+        .lean(),
+    );
   }
 
   /** Messages since a time (inbound only if `inboundOnly`). */

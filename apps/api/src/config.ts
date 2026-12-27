@@ -132,13 +132,7 @@ function build() {
         cached: raw('LLM_PRICE_GATEWAY_CACHED_PER_M') === undefined ? null : num('LLM_PRICE_GATEWAY_CACHED_PER_M', 0, { min: 0 }),
       },
     },
-    whatsapp: {
-      phoneNumberId: str('WA_PHONE_NUMBER_ID'),
-      accessToken: str('WA_ACCESS_TOKEN'),
-      verifyToken: str('WA_VERIFY_TOKEN'),
-      appSecret: str('WA_APP_SECRET'),
-      graphVersion: str('WA_GRAPH_VERSION', 'v23.0'),
-    },
+    whatsapp: whatsappConfig(),
     /** Where replies go for a phone that never messaged: the web simulator or WhatsApp. */
     defaultChannel: oneOf('DEFAULT_CHANNEL', ['web', 'whatsapp'] as const, 'web'),
     /** "Chat on WhatsApp" number on the website. */
@@ -150,6 +144,19 @@ function build() {
 
   crossCheck(c, isProd);
   return c;
+}
+
+/** WhatsApp Cloud API. On only when the phone number id and access token are both set. */
+function whatsappConfig() {
+  return {
+    phoneNumberId: str('WA_PHONE_NUMBER_ID'),
+    accessToken: str('WA_ACCESS_TOKEN'),
+    verifyToken: str('WA_VERIFY_TOKEN'),
+    appSecret: str('WA_APP_SECRET'),
+    graphVersion: str('WA_GRAPH_VERSION', 'v23.0'),
+    /** Meta Graph API; tests point it at a local stand-in. */
+    graphUrl: str('WA_GRAPH_URL', 'https://graph.facebook.com').replace(/\/$/, ''),
+  };
 }
 
 /** Razorpay (subscriptions). Billing is on only when both API keys are set. */
