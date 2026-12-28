@@ -54,15 +54,24 @@ In the table, ` ⏎ ` in a body is an empty line (two line breaks) in the templa
   plain line like "Ye aapke account ki jaankari hai."
 - A body that asks someone to "verify" can be flagged as Authentication: use other words.
 
-## Status (27 Dec 2026)
+## Status (28 Dec 2026)
 
-All templates below were submitted for review as Utility, except `octo_login_otp`.
+All 25 templates of the first batch are approved (*Active*). `octo_login_otp` is not submitted.
 
-- **Re-categorised to Marketing by Meta:** `octo_delivery_status`, `octo_welcome_dealer`,
-  `octo_welcome_supervisor`. They still send, at the Marketing price. You can ask for a review
-  within 60 days (Business Support Home, *Category updates*), or reword the template and submit
-  it again.
-- `octo_setup_step` (added after the first batch) was submitted on 27 Dec 2026 and is In review.
+- **Approved as Marketing:** `octo_delivery_status`, `octo_welcome_dealer`,
+  `octo_welcome_supervisor`. They send, at the Marketing price, and people can turn marketing
+  messages off. Utility versions under new names were submitted on 28 Dec 2026 (below). Once
+  they are approved, the code switches to them and these three move out of the table.
+- **In review:** `octo_setup_step` (submitted 27 Dec 2026), and the three Utility versions:
+
+  | Name | Replaces | Body | Example values | Buttons |
+  | --- | --- | --- | --- | --- |
+  | `octo_delivery_confirmed` | `octo_delivery_status` | ✅ Delivery record: {{1}} ne {{2}} ki delivery confirm ki hai ({{3}} site). ⏎ Ye aapke site order ki jaankari hai. | Rakesh Traders · 200 bori UltraTech Cement · Jhatikara | – |
+  | `octo_dealer_added` | `octo_welcome_dealer` | 🙏 Namaste {{1}}! {{2}} ({{3}}) ne aapko apne material supplier ke roop mein OCTO account mein joda hai. ⏎ Aapki har delivery ka record isi number par aayega, Confirm / Dispute ke liye. ⏎ Ye aapke account ki jaankari hai. | Rakesh Traders · Singh Builders · Deepak | – |
+  | `octo_supervisor_added` | `octo_welcome_supervisor` | 👷 Namaste {{1}}! {{2}} ({{3}}) ne aapko {{4}} site ke supervisor ke roop mein OCTO account mein joda hai. ⏎ Is site ka kharcha aur maal ab isi number se record hoga. ⏎ Ye aapke account ki jaankari hai. | Sunil · Deepak · Singh Builders · Jhatikara | Kaise use karein |
+
+  `octo_delivery_confirmed` takes the site as {{3}}, where `octo_delivery_status` took the raw
+  status code ("VERIFIED"), which the supervisor saw as is.
 - **Not submitted:** `octo_login_otp`. Meta answers "This WhatsApp business account doesn't have
   permission to create message template" for the Authentication category. It needs Meta
   Business Verification first. Until then, dashboard login codes only reach people who
