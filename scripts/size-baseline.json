@@ -7,7 +7,7 @@
     "apps/api/src/config.ts build": 89,
     "apps/api/src/dashboard/dashboard.service.impl.ts DashboardServiceImpl.summary": 94,
     "apps/api/src/platform/platform.service.impl.ts PlatformServiceImpl.stats": 95,
-    "apps/api/src/platform/platform.service.impl.ts PlatformServiceImpl.customer": 124,
+    "apps/api/src/platform/platform.service.impl.ts PlatformServiceImpl.customer": 118,
     "apps/api/src/site/site.middleware.ts siteMiddleware": 114
   }
 }

@@ -109,7 +109,7 @@ export class LedgerEntryRepository extends BaseRepository<LedgerEntry> {
 
   /** The earliest line matching the query. */
   first(companyId: Ref, q: EntryQuery) {
-    return this.one(this.model.findOne(this.filter(companyId, q), { occurredAt: 1 }).sort({ occurredAt: 1 }).lean());
+    return this.one(this.model.findOne(this.filter(companyId, q), { occurredAt: 1, amount: 1, item: 1 }).sort({ occurredAt: 1 }).lean());
   }
 
   /* Groups: one user action. */

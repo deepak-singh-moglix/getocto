@@ -181,6 +181,11 @@ try {
   );
   const row = ((await http('GET', '/admin/customers', { token: admin })).json ?? []).find((c) => c.name === 'Gupta Builders');
   expect(row?.setup?.done === 1 && row.setup.next === 'team', 'Customers shows setup 1/4, next: team');
+  const detail = async () => (await http('GET', `/admin/customers/${row?.id}`, { token: admin })).json?.setup;
+  const d1 = await detail();
+  const site1 = d1?.steps?.find((s) => s.step === 'site');
+  expect(site1?.done && site1.detail === 'Sector 21' && !!site1.at && d1.next === 'team', 'customer page: site step done, "Sector 21", next: team');
+  expect(d1?.nudge?.state === 'upcoming' && !d1.nudge.lastOn, 'customer page: just signed up, first nudge upcoming');
   const lastTo = async (phone) => (await col('messagelogs').find({ phone, direction: 'out' }).sort({ _id: -1 }).limit(1).toArray())[0];
   await http('POST', '/admin/run/onboarding', { token: admin, body: { companyId: row?.id } });
   const open = await lastTo(NEW_OWNER);
@@ -200,6 +205,13 @@ try {
   await http('POST', '/admin/run/onboarding', { token: admin, body: { companyId: row?.id } });
   expect(/Setup poora/.test((await lastTo(NEW_OWNER))?.text ?? ''), 'all 4 steps done: one "Setup poora" message');
   expect(!!(await col('companies').findOne({ _id: cid }))?.onboarding?.doneAt, 'setup marked done');
+  const d2 = await detail();
+  const by = Object.fromEntries((d2?.steps ?? []).map((s) => [s.step, s]));
+  expect(
+    d2?.next === null && by.team?.detail === 'Owner runs the site' && /diesel/i.test(by.expense?.detail ?? '') && by.material?.done,
+    'customer page: all 4 steps with what did them',
+  );
+  expect(d2?.nudge?.state === 'done' && !!d2.nudge.doneAt && !!d2.nudge.lastOn, 'customer page: setup finished, last nudge day kept');
 } catch (e) {
   failures++;
   console.error(e);

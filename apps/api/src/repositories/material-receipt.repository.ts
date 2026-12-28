@@ -120,6 +120,11 @@ export class MaterialReceiptRepository extends BaseRepository<MaterialReceipt> {
     return !!(await this.model.exists({ companyId }));
   }
 
+  /** A company's first delivery entry (setup progress). */
+  first(companyId: Ref) {
+    return this.one(this.model.findOne({ companyId }, { createdAt: 1, dealerName: 1, items: 1 }).sort({ createdAt: 1 }).lean());
+  }
+
   /** Latest deliveries of a company (simulator). */
   recent(companyId: Ref, limit: number) {
     return this.many(this.model.find({ companyId }).sort({ createdAt: -1 }).limit(limit).lean());

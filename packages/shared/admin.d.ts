@@ -44,7 +44,7 @@ export interface CustomerRow {
   openAlerts: number;
   fromLead: boolean;
   /** First-week setup: steps done (site, team, expense, material) and the next one. */
-  setup: { done: number; total: number; next: 'site' | 'team' | 'expense' | 'material' | null };
+  setup: { done: number; total: number; next: SetupStepKey | null };
   createdAt: string;
 }
 
@@ -87,6 +87,23 @@ export interface Customer {
   groups: { name: string; members: number; site: string | null }[];
   alerts: { id: string; kind: string; message: string; status: string; at: string }[];
   engineers: { engineer: string; site: string; given: number; spent: number; balance: number }[];
+  /** First-week setup: the 4 steps and the daily 11 AM nudge. */
+  setup: CustomerSetup;
+}
+
+export type SetupStepKey = 'site' | 'team' | 'expense' | 'material';
+
+export interface CustomerSetup {
+  done: SetupStepKey[];
+  next: SetupStepKey | null;
+  total: number;
+  steps: { step: SetupStepKey; done: boolean; at: string | null; detail: string | null }[];
+  /**
+   * upcoming: signed up under 20 hours ago · active: in the first week with a step left ·
+   * done: every step done · ended: the first week is over with steps left. from / until: the first
+   * and last 11 AM runs that can nudge (20 hours to 8 days after signup).
+   */
+  nudge: { state: 'upcoming' | 'active' | 'done' | 'ended'; lastOn: string | null; doneAt: string | null; from: string; until: string };
 }
 
 /** GET /admin/customers/:id/language: the bot's reply language for the company and each person. */

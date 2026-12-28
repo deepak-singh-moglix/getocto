@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { CustomerLanguages, CustomerRow, FailedSend } from '@octo/shared';
-import { SETUP_STEPS } from '../flows/onboarding.service';
+import { OnboardingService, SETUP_STEPS } from '../flows/onboarding.service';
 import { setupProgress } from '../flows/onboarding.service.impl';
 import { Wire } from '../common/wire';
 import { isLang, langOf } from '../common/i18n';
@@ -58,6 +58,7 @@ export class PlatformServiceImpl implements PlatformService {
     private readonly payments: UpiPaymentRepository,
     private readonly tradeJobs: TradeJobRepository,
     private readonly ledger: LedgerService,
+    private readonly onboarding: OnboardingService,
   ) {}
 
   /** Every conversation key (phone or g:<group>) → the companies it belongs to. */
@@ -264,8 +265,8 @@ export class PlatformServiceImpl implements PlatformService {
     const month = periodRange('MONTH').from!;
     const since14 = new Date(Date.now() - 13 * DAY);
     const todayKey = istDateKey();
-    const [users, sites, dealers, trades, groups, spend, wallets, receipts, progress, attendance, alerts, pendingUpi, jobs, lead, activity] = await Promise.all(
-      [
+    const [users, sites, dealers, trades, groups, spend, wallets, receipts, progress, attendance, alerts, pendingUpi, jobs, lead, activity, setup] =
+      await Promise.all([
         this.userRepo.ofCompany(cid),
         this.siteRepo.ofCompany(cid),
         this.dealerRepo.ofCompany(cid),
@@ -281,8 +282,8 @@ export class PlatformServiceImpl implements PlatformService {
         this.tradeJobs.toVerifyCount(cid),
         this.leads.ofCompany(cid),
         this.activityByCompany(),
-      ],
-    );
+        this.onboarding.detail(cid),
+      ]);
     const owner = users.find((u) => idStr(u.id) === idStr(company.ownerId)) ?? users.find((u) => u.role === 'OWNER');
 
     // Inbound messages per day, last 14 days, from this company's people and groups.
@@ -351,14 +352,7 @@ export class PlatformServiceImpl implements PlatformService {
         pendingUpi,
         toVerify: jobs,
       },
-      usage: {
-        lastActive: a?.lastIn ?? null,
-        inbound7d: a?.in7 ?? 0,
-        inbound30d: a?.in30 ?? 0,
-        outbound30d: a?.out30 ?? 0,
-        templates30d: a?.templates30 ?? 0,
-        days,
-      },
+      usage: usageOf(a, days),
       sites: siteRows,
       people: [
         ...users.map((u) =>
@@ -378,6 +372,7 @@ export class PlatformServiceImpl implements PlatformService {
         spent: w.spent,
         balance: w.balance,
       })),
+      setup: setup!,
     };
   }
 
@@ -423,4 +418,18 @@ export class PlatformServiceImpl implements PlatformService {
       createdAt: m.createdAt,
     }));
   }
+}
+
+type Activity = { lastIn?: Date | null; in7?: number; in30?: number; out30?: number; templates30?: number } | undefined;
+
+/** A customer's messaging: last active, inbound and outbound counts, and messages per day. */
+function usageOf(a: Activity, days: { day: string; messages: number }[]) {
+  return {
+    lastActive: a?.lastIn ?? null,
+    inbound7d: a?.in7 ?? 0,
+    inbound30d: a?.in30 ?? 0,
+    outbound30d: a?.out30 ?? 0,
+    templates30d: a?.templates30 ?? 0,
+    days,
+  };
 }
