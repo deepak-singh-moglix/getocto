@@ -108,6 +108,10 @@ export class ReportServiceImpl implements ReportService {
     };
   }
 
+  sample(companyName: string, siteName: string, now = new Date()): DailySummary {
+    return sampleSummary(companyName, siteName, now);
+  }
+
   text(s: DailySummary, lang: Lang = DEFAULT_LANG): string {
     const t = REPORT(lang);
     const L: string[] = [t.head(s.dateLabel), `${s.companyName}`, ''];
@@ -142,6 +146,40 @@ export class ReportServiceImpl implements ReportService {
       kind: 'REPORT',
     });
   }
+}
+
+/** Demo numbers for a new owner, on their own firm and site name. */
+export function sampleSummary(companyName: string, siteName: string, now = new Date()): DailySummary {
+  const dateKey = istDateKey(now);
+  return {
+    companyName,
+    ownerName: 'Malik',
+    dateKey,
+    dateLabel: istDateLabel(dateKey),
+    generatedAt: now,
+    totals: { cash: 6200, upi: 4500, all: 10700 },
+    sites: [
+      {
+        siteId: 'sample',
+        name: siteName,
+        cash: 6200,
+        upi: 4500,
+        byCategory: [
+          { category: 'MATERIAL', amount: 6900 },
+          { category: 'LABOUR', amount: 3000 },
+          { category: 'FUEL', amount: 800 },
+        ],
+        wallets: [{ engineer: 'Supervisor', givenToday: 0, spentToday: 6200, balance: 13800 }],
+        materials: [{ text: '200 bori Cement', dealer: 'Sharma Traders', status: 'VERIFIED', at: '11:20 AM' }],
+        materialPaid: [],
+        progress: { work: ['2nd floor plaster', 'Lintel shuttering'], labour: '2 mistri, 5 beldar', photos: 3 },
+      },
+    ],
+    // No pending UPI: its line says to tap [Tag], and the sample has no buttons.
+    pendingUpi: [],
+    materialCounts: { VERIFIED: 1, PENDING: 0, DISPUTED: 0 },
+    alerts: [],
+  };
 }
 
 export function statusLabel(s: string) {

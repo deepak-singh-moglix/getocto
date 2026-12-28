@@ -167,6 +167,18 @@ try {
   const NEW_OWNER = '919999000077';
   const own = (await http('POST', '/auth/phone/login', { body: { phone: NEW_OWNER } })).json.token;
   for (const text of ['Hi', 'Gupta Builders', 'Ramesh', 'Sector 21']) await say(own, text);
+  const afterSite = await col('messagelogs').find({ phone: NEW_OWNER, direction: 'out' }).sort({ _id: -1 }).limit(3).toArray();
+  const [ask, sample, added] = afterSite;
+  expect(/Sector 21\* add ho gayi/.test(added?.text ?? ''), 'first site: added, with the three things to try');
+  expect(
+    /\*sample\*/.test(sample?.text ?? '') && /Malik Summary/.test(sample.text) && /Gupta Builders/.test(sample.text),
+    'then a sample Malik Summary for the firm',
+  );
+  expect(ask?.type === 'buttons' && /site kaun dekhta/i.test(ask.text), 'then who runs the site, with buttons');
+  expect(
+    (await col('ledgerentries').countDocuments({ companyId: (await col('companies').findOne({ name: 'Gupta Builders' }))?._id })) === 0,
+    'the sample saves nothing',
+  );
   const row = ((await http('GET', '/admin/customers', { token: admin })).json ?? []).find((c) => c.name === 'Gupta Builders');
   expect(row?.setup?.done === 1 && row.setup.next === 'team', 'Customers shows setup 1/4, next: team');
   const lastTo = async (phone) => (await col('messagelogs').find({ phone, direction: 'out' }).sort({ _id: -1 }).limit(1).toArray())[0];

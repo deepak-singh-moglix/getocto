@@ -55,7 +55,10 @@ Supervisor site par verify karenge, phir Malik payment karenge.`,
     accountCreated: (name: string) => `🎉 Account ban gaya, ${name} ji! 14 din free trial shuru.\nAb pehli site ka naam bhejein (jaise "Jhatikara").`,
     namaste:
       '🙏 Namaste! *OCTO* mein swagat hai — site ka hisaab, bina app, sirf WhatsApp par.\n\nShuru karne ke liye apni company / firm ka naam bhejein.\n(Agar aap supervisor/dealer hain, Malik se kahein aapka number add karein.)',
-    firstSiteAdded: (site: string, welcome: string) => `🏗️ Site *${site}* add ho gayi.\n\n${welcome}\n\nSite kaun dekhta hai?`,
+    firstSiteAdded: (site: string, welcome: string) => `🏗️ Site *${site}* add ho gayi.\n\n${welcome}`,
+    sampleSummary: (summary: string) =>
+      `👀 Har shaam 7 baje aapko aisi *Malik Summary* aayegi. Ye *sample* hai, numbers asli nahi:\n\n${summary}\n\n_Aapki entries aate hi asli summary banegi._`,
+    whoRunsSite: 'Site kaun dekhta hai?',
     hasSupervisor: '👷 Supervisor hai',
     myself: '🙋 Main khud',
     groupSite: (site: string) => `📍 Site: *${site}*`,
@@ -149,7 +152,10 @@ The supervisor will verify on site, then the owner will pay.`,
       `🎉 Your account is ready, ${name}! Your 14-day free trial has started.\nNow send the name of your first site (e.g. "Jhatikara").`,
     namaste:
       "🙏 Hello! Welcome to *OCTO* — site accounts with no app, just WhatsApp.\n\nTo get started, send your company / firm name.\n(If you're a supervisor/dealer, ask the owner to add your number.)",
-    firstSiteAdded: (site: string, welcome: string) => `🏗️ Site *${site}* added.\n\n${welcome}\n\nWho looks after the site?`,
+    firstSiteAdded: (site: string, welcome: string) => `🏗️ Site *${site}* added.\n\n${welcome}`,
+    sampleSummary: (summary: string) =>
+      `👀 Every evening at 7 PM you'll get an *Owner Summary* like this. This is a *sample*, the numbers aren't real:\n\n${summary}\n\n_Your real summary starts with your first entries._`,
+    whoRunsSite: 'Who looks after the site?',
     hasSupervisor: '👷 A supervisor',
     myself: '🙋 I do',
     groupSite: (site: string) => `📍 Site: *${site}*`,

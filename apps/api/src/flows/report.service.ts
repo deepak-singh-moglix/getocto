@@ -30,6 +30,8 @@ export interface DailySummary {
 /** Flow D: builds the 7 PM "Malik Summary" (WhatsApp text + 1-page PDF). */
 export abstract class ReportService {
   abstract build(companyId: string, dateKey?: string): Promise<DailySummary>;
+  /** A made-up summary for a new owner's firm and first site: what 7 PM will look like. Nothing is saved. */
+  abstract sample(companyName: string, siteName: string, now?: Date): DailySummary;
   /** The summary as WhatsApp text, in the owner's language (Hinglish by default). */
   abstract text(s: DailySummary, lang?: Lang): string;
   /** Renders the 1-page branded PDF and stores it as media. Only its title follows `lang`. */

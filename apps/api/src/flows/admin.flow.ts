@@ -9,6 +9,7 @@ import { MENU_BUTTON } from './menu';
 import { FlowHandler, FlowRoutes, IntentRoute } from './flow-registry';
 import { CompanyRepository } from '../repositories';
 import { ADMIN } from './text/admin.text';
+import { ReportService } from './report.service';
 
 /** "I am the supervisor", "mai hi hu", "site khud dekhta hu": the owner runs the site themself. */
 const SELF_SUPERVISOR: RegExp[] = [
@@ -51,6 +52,7 @@ export class AdminFlow implements FlowHandler {
     private readonly companyRepo: CompanyRepository,
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
+    private readonly report: ReportService,
   ) {}
 
   routes(): FlowRoutes {
@@ -123,9 +125,11 @@ export class AdminFlow implements FlowHandler {
     const { site } = await this.dir.addSite(turn.company.id, extractName(text));
     await this.dir.setActiveSite(turn.user.phone, site.id);
     const t = ADMIN(turn);
+    await turn.reply(t.firstSiteAdded(site.name, t.ownerWelcome));
+    await turn.reply(t.sampleSummary(this.report.text(this.report.sample(turn.company.name, site.name), turn.lang)));
     await turn.reply({
       kind: 'buttons',
-      text: t.firstSiteAdded(site.name, t.ownerWelcome),
+      text: t.whoRunsSite,
       buttons: [{ id: 'tip:people', title: t.hasSupervisor }, { id: 'owner_self', title: t.myself }, MENU_BUTTON],
     });
   }
