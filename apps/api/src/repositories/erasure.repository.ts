@@ -42,13 +42,20 @@ export class ErasureRepository {
     return out;
   }
 
-  /** Deletes everything the company owns, then the company. Returns what was removed. */
+  /**
+   * Deletes everything the company owns, then the company, then its people. The people go last:
+   * the delete finds the company through its owner, so if it stops halfway, running it again still
+   * finds what is left (at worst the owner alone, deleted as a person).
+   */
   async eraseCompany(companyId: Ref): Promise<CollectionCounts> {
     const out: CollectionCounts = {};
     out.LlmCall = (await this.model('LlmCall').deleteMany({ 'who.companyId': companyId })).deletedCount;
     out.MessageTrace = (await this.model('MessageTrace').deleteMany({ 'who.companyId': companyId })).deletedCount;
-    for (const m of this.companyModels()) out[m.modelName] = (await m.deleteMany({ companyId })).deletedCount;
+    const models = this.companyModels();
+    for (const m of models.filter((x) => x.modelName !== 'User')) out[m.modelName] = (await m.deleteMany({ companyId })).deletedCount;
     out.Company = (await this.model('Company').deleteOne({ _id: companyId })).deletedCount;
+    const users = models.find((x) => x.modelName === 'User');
+    if (users) out.User = (await users.deleteMany({ companyId })).deletedCount;
     return out;
   }
 

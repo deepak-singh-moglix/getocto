@@ -21,6 +21,16 @@ describe('signup rules (no model)', () => {
   for (const g of ['Hi', 'hello ji', 'ok', 'haan', 'nahi'])
     test(`"${g}" is never a name`, () => assert.deepEqual([rulesReading(g, draft()).company, rulesReading(g, draft()).name], [null, null]));
   test('"haan" confirms the summary', () => assert.equal(rulesReading('haan', draft({ asked: 'confirm' })).confirm, 'yes'));
+  test('"haan" after Badlo goes back to the summary, not round the change question again', () => {
+    const d = draft({ company: 'A', name: 'B', site: 'C', asked: 'change' });
+    const r = rulesReading('sahi hai', d);
+    assert.equal(r.confirm, 'yes');
+    assert.equal(applyReading(d, r).asked, 'confirm');
+  });
+  test('a model "yes" after Badlo also goes back to the summary', () => {
+    const d = draft({ company: 'A', name: 'B', site: 'C', asked: 'change' });
+    assert.equal(applyReading(d, { company: null, name: null, site: null, confirm: 'yes', answer: null, by: 'ai' }).asked, 'confirm');
+  });
   test('"nahi" on the summary asks what to change', () => assert.equal(rulesReading('nahi', draft({ asked: 'confirm' })).confirm, 'no'));
 });
 

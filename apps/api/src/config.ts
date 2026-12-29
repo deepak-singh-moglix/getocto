@@ -181,7 +181,8 @@ function crossCheck(c: Config, isProd: boolean) {
     errors.push('DEFAULT_CHANNEL=whatsapp needs WA_PHONE_NUMBER_ID and WA_ACCESS_TOKEN');
   if (!!c.whatsapp.phoneNumberId !== !!c.whatsapp.accessToken)
     warnings.push('WhatsApp needs both WA_PHONE_NUMBER_ID and WA_ACCESS_TOKEN; only one is set, so WhatsApp is off');
-  if (c.whatsapp.phoneNumberId && !c.whatsapp.appSecret && isProd) warnings.push('WA_APP_SECRET is not set: webhook calls are not signature-checked');
+  if (c.whatsapp.phoneNumberId && !c.whatsapp.appSecret && isProd)
+    warnings.push('WA_APP_SECRET is not set: WhatsApp webhook calls are refused, so no messages come in');
   if (!c.auth.secret) warnings.push('AUTH_SECRET is not set: a random one is used, so everyone is logged out on restart');
   if (!c.auth.adminPassword) warnings.push('ADMIN_PASSWORD is not set: the admin console cannot be signed in to');
   if (isProd && !c.publicUrl) warnings.push('PUBLIC_URL is not set: links sent on WhatsApp use the last address a request came from');

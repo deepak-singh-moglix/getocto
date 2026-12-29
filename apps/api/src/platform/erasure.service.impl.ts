@@ -49,8 +49,11 @@ export const ERASE_LABELS: [string, string][] = [
   ['Lead', 'Website demo requests'],
 ];
 
-/** Razorpay states in which the customer can still be charged. */
-const CHARGEABLE = ['authenticated', 'active', 'pending', 'halted'];
+/**
+ * Razorpay states in which the customer can still be charged. 'created' too: the auto-pay link was
+ * sent but not used yet, and authorising it later would charge an account that no longer exists.
+ */
+const CHARGEABLE = ['created', 'authenticated', 'active', 'pending', 'halted'];
 
 /** Counts from several sweeps, added up and labelled; zeros left out. */
 export function itemsOf(...parts: CollectionCounts[]): ErasureItem[] {
@@ -206,7 +209,9 @@ export class ErasureServiceImpl implements ErasureService {
     const sub = await this.subs.ofCompany(companyId);
     if (sub?.razorpaySubscriptionId && CHARGEABLE.includes(sub.razorpayStatus ?? ''))
       return [
-        `Razorpay subscription ${sub.razorpaySubscriptionId} is ${sub.razorpayStatus}. Cancel it on the customer page first, or Razorpay keeps charging.`,
+        sub.razorpayStatus === 'created'
+          ? `An auto-pay link (Razorpay ${sub.razorpaySubscriptionId}) was sent and not used yet. Cancel it on the customer page first, or the owner can still set up auto-pay with it.`
+          : `Razorpay subscription ${sub.razorpaySubscriptionId} is ${sub.razorpayStatus}. Cancel it on the customer page first, or Razorpay keeps charging.`,
       ];
     return [];
   }

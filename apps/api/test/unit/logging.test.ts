@@ -174,7 +174,7 @@ describe('entry points and secrets', () => {
     assert.match(out[1], /^method: Entry\.summary: COMPLETED - args: \("919026922007"\) - result: "919026922007" - total_time/);
   });
 
-  test('sign-in calls are logged with their values as they are', async () => {
+  test('arguments are logged as they are; only secret keys (token, password…) are hidden', async () => {
     const out = [
       ...(await run(() => new EntryImpl().verifyOtp('919026922007', '482913'))),
       ...(await run(() => new EntryImpl().adminLogin('admin', 'hunter2'))),
@@ -183,7 +183,7 @@ describe('entry points and secrets', () => {
     assert.equal(out[2], 'method: Entry.adminLogin: START - args: ("admin", "hunter2")');
     assert.equal(
       show({ phone: '919026922007', code: '482913', token: 'eyJrIjoiZGFzaCJ9.c2ln' }),
-      '{"phone":"919026922007","code":"482913","token":"eyJrIjoiZGFzaCJ9.c2ln"}',
+      '{"phone":"919026922007","code":"482913","token":"[redacted]"}',
     );
     assert.equal(show({ setHeader() {} }), '"res"');
   });

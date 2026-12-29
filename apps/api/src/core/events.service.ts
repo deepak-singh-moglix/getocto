@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Subject } from 'rxjs';
 
-export type LiveEvent = { type: 'message'; message: any } | { type: 'typing'; phone: string; on: boolean } | { type: 'data-changed'; companyId?: string };
+export type LiveEvent =
+  { type: 'message'; message: any; receipt?: boolean } | { type: 'typing'; phone: string; on: boolean } | { type: 'data-changed'; companyId?: string };
 
 /** In-process event bus. The web simulator subscribes via SSE. */
 @Injectable()

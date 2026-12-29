@@ -246,6 +246,9 @@ try {
   const blocked = (await erase('preview', { phone: NEW_OWNER })).json;
   expect(blocked?.blockers?.length === 1 && /Cancel it on the customer page/.test(blocked.blockers[0]), 'a live Razorpay subscription blocks the delete');
   expect((await erase('confirm', { phone: NEW_OWNER, fingerprint: blocked?.fingerprint })).status === 409, '… the delete is refused while it is live');
+  await col('subscriptions').updateOne({ companyId: cid }, { $set: { razorpayStatus: 'created' } });
+  const unused = (await erase('preview', { phone: NEW_OWNER })).json;
+  expect(unused?.blockers?.length === 1 && /auto-pay link/.test(unused.blockers[0]), 'an auto-pay link sent but not used yet also blocks the delete');
   await col('subscriptions').updateOne({ companyId: cid }, { $set: { razorpayStatus: 'cancelled', status: 'cancelled' } });
 
   expect((await erase('confirm', { phone: NEW_OWNER })).status === 409, 'no delete without the preview’s fingerprint');

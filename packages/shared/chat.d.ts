@@ -29,7 +29,8 @@ export interface ChatMessage {
 }
 
 export type LiveEvent =
-  { type: 'message'; message: ChatMessage } | { type: 'typing'; phone: string; on: boolean } | { type: 'data-changed' } | { type: 'ping' };
+  /** `receipt`: only the delivery status of a message already sent changed (not a new message). */
+  { type: 'message'; message: ChatMessage; receipt?: boolean } | { type: 'typing'; phone: string; on: boolean } | { type: 'data-changed' } | { type: 'ping' };
 
 /** GET /auth/me for a phone login. */
 export interface ChatMe {

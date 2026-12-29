@@ -92,7 +92,8 @@ export function rulesReading(text: string, draft: SignupDraft): SignupReading {
   const r: SignupReading = { ...NOTHING, by: 'rules' };
   const t = text.trim();
   const confirming = draft.asked === 'confirm' || draft.asked === 'change';
-  if (confirming && YES_RE.test(t)) return { ...r, confirm: draft.asked === 'confirm' ? 'yes' : null };
+  // "haan" after Badlo means nothing needs changing: back to the summary (the flow re-asks there).
+  if (confirming && YES_RE.test(t)) return { ...r, confirm: 'yes' };
   if (NO_RE.test(t)) return confirming ? { ...r, confirm: 'no' } : r;
   const fix = t.match(CORRECTION_RE)?.[1];
   if (fix) {
@@ -110,7 +111,7 @@ export function rulesReading(text: string, draft: SignupDraft): SignupReading {
 export function applyReading(d: SignupDraft, r: SignupReading): SignupDraft {
   const next = { company: r.company ?? d.company, name: r.name ?? d.name, site: r.site ?? d.site };
   const changed = SIGNUP_FIELDS.some((f) => r[f]);
-  if (d.asked === 'change' && !changed) return { ...next, asked: 'change' };
+  if (d.asked === 'change' && !changed) return { ...next, asked: r.confirm === 'yes' ? 'confirm' : 'change' };
   if (r.confirm === 'no' && !changed) return { ...next, asked: 'change' };
   return { ...next, asked: nextStep(next) };
 }
@@ -142,7 +143,7 @@ Rules:
   asked for name, collected company "Moglix", message "nhi Moglix Pvt Ltd" -> company "Moglix Pvt Ltd", name null (it fixes the company, it is not a person's name).
   asked for site, message "naam galat hai, Deepak Singh" -> name "Deepak Singh".
 - A greeting ("hi", "hello", "namaste"), "haan", "ok", "nahi" is never a detail.
-- "confirm" only when OCTO asked "Sahi hai?": "yes" for haan / ha / ok / sahi / yes / theek hai / 👍; "no" for nahi / galat / badlo / change. A correction that carries a new value is "no" plus that value.
+- "confirm" only when OCTO asked "Sahi hai?" or which detail to change: "yes" for haan / ha / ok / sahi / yes / theek hai / 👍 (after "which detail to change" it means nothing needs changing); "no" for nahi / galat / badlo / change. A correction that carries a new value is "no" plus that value.
 - "answer": if the user asks a question, reply in their language in at most 2 short sentences, else null. Facts you may use:
   OCTO keeps a construction site's hisaab on WhatsApp, with no app: kharcha, labour attendance and wages, material and dealer khata, daily summary and PDF reports.
   The first 14 days are a free trial. Plans and prices are shown in OCTO before the trial ends; do not state a price.

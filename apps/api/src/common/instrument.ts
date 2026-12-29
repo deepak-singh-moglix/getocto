@@ -5,12 +5,29 @@ import { elapsedMs } from './request-context';
  * Timing lines for service and flow methods, without touching each method:
  *   method: LedgerService.creditImprest: COMPLETED - args: ({"amount":5000,…}) - result: "83acdf6a-…" - total_time: 23.41ms
  *   method: AiService.interpret: FAILED - args: (…) - total_time: 9001.2ms - error: timeout
- * Arguments and results are logged as they are (JSON).
+ * Arguments and results are logged as they are (JSON), except secrets: passwords, tokens and
+ * login codes show as [redacted] (see SECRET_ARGS, SECRET_RESULTS and SECRET_KEYS).
  * Only async methods are timed (sync helpers would only add noise). The wrapper keeps the
  * method's decorator metadata (@Cron and the like), so Nest still finds it.
  */
 
 const log = new Logger('Method');
+const REDACTED = '[redacted]';
+
+/** Arguments that are secrets, by position: 'all' hides every argument. */
+const SECRET_ARGS: Record<string, number[] | 'all'> = {
+  'AuthService.adminLogin': [1],
+  'AuthService.safeEq': 'all',
+  'AuthService.verify': [0],
+  'AuthService.verifyLink': [0],
+  'DashboardService.verifyOtp': [1],
+};
+/** Methods whose result is itself a secret (a signed token). */
+const SECRET_RESULTS = new Set(['AuthService.sign', 'AuthService.signLink']);
+/** Object keys whose value is a secret, wherever they appear in an argument or a result. */
+const SECRET_KEYS = /^(password|pass|token|accesstoken|access_token|secret|apikey|api_key|authorization|signature)$/i;
+/** Extra secret keys for one method (an OTP body's `code`, which elsewhere is a harmless error code). */
+const SECRET_KEYS_FOR: Record<string, RegExp> = { 'DashboardController.verifyOtp': /^code$/i };
 const DONE = Symbol('octo.instrumented');
 
 type Ctor = { prototype: any; name: string };
@@ -32,13 +49,14 @@ export function instrument(cls: Ctor, opts: InstrumentOptions = {}, name = cls.n
     const orig = desc.value as (...a: unknown[]) => unknown;
     const wrapped = function (this: unknown, ...args: unknown[]) {
       const t0 = process.hrtime.bigint();
-      const shown = () => args.map(show).join(', ');
+      const shown = () => showArgs(`${name}.${key}`, args);
       if (opts.start) log.log(`method: ${name}.${key}: START - args: (${shown()})`);
       const out = orig.apply(this, args);
       if (!isPromise(out)) return out;
       return out.then(
         (r) => {
-          log.log(`method: ${name}.${key}: COMPLETED - args: (${shown()}) - result: ${show(r)} - total_time: ${elapsedMs(t0)}ms`);
+          const result = SECRET_RESULTS.has(`${name}.${key}`) ? REDACTED : show(r);
+          log.log(`method: ${name}.${key}: COMPLETED - args: (${shown()}) - result: ${result} - total_time: ${elapsedMs(t0)}ms`);
           return r;
         },
         (e) => {
@@ -75,15 +93,22 @@ function copyMetadata(from: object, to: object) {
   for (const k of R.getOwnMetadataKeys(from)) R.defineMetadata(k, R.getOwnMetadata(k, from), to);
 }
 
-/** One argument or result, in full, as JSON (ids and dates readable; binary data shows only its size; Razorpay key ids masked). */
-export function show(v: unknown): string {
-  return json(v).replace(/rzp_(test|live)_[A-Za-z0-9]+/g, 'rzp_$1_[redacted]');
+/** A method's arguments for its log line, with the secret ones hidden. */
+export function showArgs(method: string, args: unknown[]): string {
+  const secret = SECRET_ARGS[method];
+  const extra = SECRET_KEYS_FOR[method];
+  return args.map((a, i) => (secret === 'all' || secret?.includes(i) ? REDACTED : show(a, extra))).join(', ');
 }
 
-function json(v: unknown): string {
+/** One argument or result, in full, as JSON (ids and dates readable; binary data shows only its size; secrets and Razorpay key ids masked). */
+export function show(v: unknown, extraKeys?: RegExp): string {
+  return json(v, extraKeys).replace(/rzp_(test|live)_[A-Za-z0-9]+/g, 'rzp_$1_[redacted]');
+}
+
+function json(v: unknown, extraKeys?: RegExp): string {
   const seen = new WeakSet<object>();
   try {
-    return JSON.stringify(plain(v, seen)) ?? String(v);
+    return JSON.stringify(plain(v, seen), (k, x) => (k && (SECRET_KEYS.test(k) || extraKeys?.test(k)) && x != null && x !== '' ? REDACTED : x)) ?? String(v);
   } catch {
     return String(v);
   }

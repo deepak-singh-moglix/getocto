@@ -114,7 +114,7 @@ export class Store {
       case 'message':
         this.upsertMessage(e.message);
         if (!this.people().some((p) => p.phone === e.message.phone)) this.scheduleRefresh();
-        if (e.message.phone !== this.activePhone()) {
+        if (!e.receipt && e.message.phone !== this.activePhone()) {
           this.unread.update((u) => ({ ...u, [e.message.phone]: (u[e.message.phone] ?? 0) + 1 }));
         }
         if (e.message.direction === 'in') this.windows.update((w) => ({ ...w, [e.message.phone]: e.message.createdAt }));

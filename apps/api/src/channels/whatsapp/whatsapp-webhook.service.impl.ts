@@ -27,6 +27,11 @@ export class WhatsAppWebhookServiceImpl implements WhatsAppWebhookService {
 
   receive(rawBody: Buffer | undefined, sig: string, body: unknown): { ok: true } {
     const secret = config.whatsapp.appSecret;
+    // In production an unsigned call could be anyone posing as any number: refuse it.
+    if (!secret && config.isProd && this.adapter.enabled) {
+      this.log.error('webhook: REFUSED - WA_APP_SECRET is not set, so the call cannot be checked');
+      throw new ForbiddenException('webhook signature cannot be checked');
+    }
     if (secret) {
       const expected =
         'sha256=' +

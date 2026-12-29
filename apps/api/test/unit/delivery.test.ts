@@ -35,6 +35,7 @@ describe('delivery receipt', () => {
     await m.recordDelivery('wamid.1', 'delivered', null);
     assert.equal(emitted.length, 1);
     assert.equal(emitted[0].message.status, 'delivered');
+    assert.equal(emitted[0].receipt, true, 'marked as a receipt so the admin unread count does not go up');
   });
 
   test('a late or unknown receipt changes nothing and sends nothing', async () => {
