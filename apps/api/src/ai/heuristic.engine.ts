@@ -124,6 +124,13 @@ export const GREETING_RE = /^\s*(help|madad|menu|\?|hi|hello|hey|namaste|namaska
 /** "subscription", "mera plan", "octo bill", "renew": OCTO's own subscription (never a dealer's bill). */
 export const SUBSCRIPTION_RE = /^\s*(subscription|subscribe|my plan|mera plan|plan|billing|octo (?:bill|payment|subscription|plan)|renew|recharge)\s*\??\s*$/;
 
+/** "cancel subscription", "auto-pay band karo", "octo plan stop": stop OCTO's own auto-pay (never "cancel last"). */
+export const CANCEL_SUBSCRIPTION_RE =
+  /\b(cancel|band|bandh|stop|rok|roko|khatam|hatao)\b.*\b(subscription|auto-?pay)\b|\b(subscription|auto-?pay)\b.*\b(cancel|band|bandh|stop|rok|roko|khatam|hatao)\b|^\s*(unsubscribe|octo (?:band|bandh|stop|cancel)(?: karo| kar do)?)\s*$/;
+
+/** In a subscription message: the owner wants to stop it ("i want to cancel", "band karo"). */
+export const STOP_WISH_RE = /\b(cancel|band|bandh|stop|rok|roko|khatam|unsubscribe|nahi chahiye)\b/i;
+
 /** Exact-ish one-word commands. */
 const commandStage: Stage = ({ t }) => {
   if (/^\s*(undo|cancel last|delete last|galat entry|last entry hatao|hatao)\s*$/.test(t)) return { intent: 'UNDO' };
@@ -131,7 +138,7 @@ const commandStage: Stage = ({ t }) => {
   if (/^\s*(balance|bal|kitna bacha|bacha|cash balance|imprest)\s*\??\s*$/.test(t)) return { intent: 'BALANCE' };
   if (/^\s*(sites?|meri sites|site list)\s*$/.test(t)) return { intent: 'LIST_SITES' };
   if (/^\s*(pending|untagged|tag|pending tag)\s*$/.test(t)) return { intent: 'PENDING_TAGS' };
-  if (SUBSCRIPTION_RE.test(t)) return { intent: 'SUBSCRIPTION' };
+  if (SUBSCRIPTION_RE.test(t) || CANCEL_SUBSCRIPTION_RE.test(t)) return { intent: 'SUBSCRIPTION' };
   if (isLanguageCommand(t)) return { intent: 'LANGUAGE', language: languageCommand(t) ?? null };
   if (GREETING_RE.test(t)) return { intent: 'HELP' };
   return null;

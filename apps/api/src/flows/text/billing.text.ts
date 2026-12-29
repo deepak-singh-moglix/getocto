@@ -18,6 +18,14 @@ export const BILLING = catalogue({
     autopayOn: (total: string, on: string, url: string) =>
       `✅ *OCTO auto-pay chalu ho gaya.*\nAgla charge ${total}, ${on} ko. Payment hote hi invoice WhatsApp par aayega.\n\nSubscription dekhein:\n${url}`,
     ownerOnly: '💳 OCTO subscription Malik ke account se chalta hai. Malik se baat karein.',
+    stopButton: 'Auto-pay band karein',
+    stopAsk: (headline: string) =>
+      `🛑 *OCTO auto-pay band karein?*\n${headline}\n\nBand karne par aage koi charge nahi hoga. Jitne din ka payment ho chuka hai, OCTO tab tak chalta rahega.`,
+    stopYes: 'Haan, band karo',
+    stopNo: 'Nahi, chalu rakho',
+    stopKept: '👍 Theek hai, auto-pay chalu hai. Kuch nahi badla.',
+    stopNotOn: (headline: string) => `💳 *OCTO subscription*\n${headline}\n\nAuto-pay chalu nahi hai, isliye koi charge nahi hoga.`,
+    stopFailed: '⚠️ Auto-pay abhi band nahi ho paya. Thodi der baad dobara try karein, ya dashboard par band karein:',
     notSetUp: '\n\nOnline payment abhi set nahi hua. OCTO team se baat karein.',
     locked: (url: string | null) =>
       `🔒 OCTO subscription ka payment baaki hai, isliye nayi entry abhi nahi le sakta. Report aur hisaab dekh sakte hain.${url ? `\n\nPayment karke turant chalu karein:\n${url}` : ''}`,
@@ -50,6 +58,13 @@ export const BILLING = catalogue({
     autopayOn: (total: string, on: string, url: string) =>
       `✅ *OCTO auto-pay is on.*\nNext charge ${total} on ${on}. The invoice comes on WhatsApp as soon as it is paid.\n\nSee your subscription:\n${url}`,
     ownerOnly: "💳 The OCTO subscription is on the owner's account. Please ask the owner.",
+    stopButton: 'Stop auto-pay',
+    stopAsk: (headline: string) => `🛑 *Stop OCTO auto-pay?*\n${headline}\n\nNothing more will be charged. OCTO keeps working for the days already paid.`,
+    stopYes: 'Yes, stop it',
+    stopNo: 'No, keep it',
+    stopKept: '👍 OK, auto-pay stays on. Nothing changed.',
+    stopNotOn: (headline: string) => `💳 *OCTO subscription*\n${headline}\n\nAuto-pay is not on, so nothing will be charged.`,
+    stopFailed: "⚠️ Couldn't stop auto-pay right now. Please try again in a bit, or stop it on the dashboard:",
     notSetUp: '\n\nOnline payment is not set up yet. Please contact the OCTO team.',
     locked: (url: string | null) =>
       `🔒 The OCTO subscription payment is due, so I can't take new entries right now. Reports and balances still work.${url ? `\n\nPay to switch everything back on:\n${url}` : ''}`,

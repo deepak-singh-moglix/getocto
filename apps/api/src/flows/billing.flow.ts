@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { langOf } from '../common/i18n';
+import { STOP_WISH_RE } from '../ai/heuristic.engine';
 import { Intent } from '../common/types';
 import { publicUrl } from '../common/util';
 import { BillingService, READ_ONLY_INTENTS } from '../billing/billing.service';
@@ -13,8 +14,9 @@ import { Turn } from './turn';
 const OPEN: readonly string[] = READ_ONLY_INTENTS;
 
 /**
- * OCTO's own subscription in the chat: "subscription" shows it with the auto-pay link, the
- * daily reminder goes to the owner, and once access is read-only new entries get the pay link.
+ * OCTO's own subscription in the chat: "subscription" shows it with the auto-pay link,
+ * "cancel subscription" asks once and stops the auto-pay, the daily reminder goes to the owner,
+ * and once access is read-only new entries get the pay link.
  */
 @Injectable()
 export class BillingFlow implements FlowHandler {
@@ -30,7 +32,12 @@ export class BillingFlow implements FlowHandler {
   routes(): FlowRoutes {
     return {
       intents: { SUBSCRIPTION: (t) => this.status(t) },
-      buttons: { bill_pay: (t) => this.status(t) },
+      buttons: {
+        bill_pay: (t) => this.status(t),
+        bill_stop: (t) => this.askStop(t),
+        bill_stop_yes: (t) => this.stop(t),
+        bill_stop_no: (t) => t.reply(BILLING(t).stopKept),
+      },
     };
   }
 
@@ -48,6 +55,7 @@ export class BillingFlow implements FlowHandler {
   async status(turn: Turn) {
     const t = BILLING(turn);
     if (turn.user.role !== 'OWNER') return turn.reply(t.ownerOnly);
+    if (STOP_WISH_RE.test(turn.msg.text ?? '')) return this.askStop(turn);
     const view = await this.billing.view(turn.company.id);
     const headline = String(view.headline);
     if (view.status === 'free' && !view.currentPeriodEnd) return turn.reply(t.free(headline));
@@ -56,7 +64,38 @@ export class BillingFlow implements FlowHandler {
       const url = await this.payUrl(turn.company.id);
       text += url ? t.payLink(url) : '';
     } else if (!view.paymentsEnabled) text += t.notSetUp;
+    if (view.canCancel) return turn.reply({ kind: 'buttons', text, buttons: [{ id: 'bill_stop', title: t.stopButton }] });
     return turn.reply(text);
+  }
+
+  /** "cancel subscription": one question before the auto-pay stops. */
+  async askStop(turn: Turn) {
+    const t = BILLING(turn);
+    if (turn.user.role !== 'OWNER') return turn.reply(t.ownerOnly);
+    const view = await this.billing.view(turn.company.id);
+    if (!view.canCancel) return turn.reply(t.stopNotOn(String(view.headline)));
+    return turn.reply({
+      kind: 'buttons',
+      text: t.stopAsk(String(view.headline)),
+      buttons: [
+        { id: 'bill_stop_yes', title: t.stopYes },
+        { id: 'bill_stop_no', title: t.stopNo },
+      ],
+    });
+  }
+
+  /** "Yes, stop it": the same cancel as the dashboard; BillingService tells the owner it stopped. */
+  async stop(turn: Turn) {
+    const t = BILLING(turn);
+    if (turn.user.role !== 'OWNER') return turn.reply(t.ownerOnly);
+    const view = await this.billing.view(turn.company.id);
+    if (!view.canCancel) return turn.reply(t.stopNotOn(String(view.headline)));
+    try {
+      await this.billing.cancel(turn.company.id);
+    } catch (e) {
+      this.log.error(`stop: FAILED - company: ${turn.company.id} - ${e?.message ?? e}`);
+      return turn.reply(`${t.stopFailed}\n${publicUrl()}/dash/billing`);
+    }
   }
 
   /** Scheduler: the reminder due today to the owner, with the auto-pay link. Returns messages sent. */
