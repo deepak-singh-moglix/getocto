@@ -54,42 +54,35 @@ In the table, ` ⏎ ` in a body is an empty line (two line breaks) in the templa
   plain line like "Ye aapke account ki jaankari hai."
 - A body that asks someone to "verify" can be flagged as Authentication: use other words.
 
-## Status (28 Dec 2026)
+## Status (29 Dec 2026)
 
-All 25 templates of the first batch are approved (*Active*). `octo_login_otp` is not submitted: until it
-is approved, the dashboard login code and the admin "Delete a number" code reach a number only inside its
-24-hour chat window (the number messages OCTO first).
+All 25 templates of the first batch, and the 4 sent later, are approved (*Active*). `octo_login_otp` is not submitted: until it
+is approved, the dashboard login code reaches a number only inside its 24-hour chat window (the number
+messages OCTO first). The admin "Delete a number" page sends no code: the admin confirms in a popup.
 
-- **Approved as Marketing:** `octo_delivery_status`, `octo_welcome_dealer`,
-  `octo_welcome_supervisor`. They send, at the Marketing price, and people can turn marketing
-  messages off. Utility versions under new names were submitted on 28 Dec 2026 (below). Once
-  they are approved, the code switches to them and these three move out of the table.
-- **In review:** `octo_setup_step` (submitted 27 Dec 2026), and the three Utility versions:
-
-  | Name | Replaces | Body | Example values | Buttons |
-  | --- | --- | --- | --- | --- |
-  | `octo_delivery_confirmed` | `octo_delivery_status` | ✅ Delivery record: {{1}} ne {{2}} ki delivery confirm ki hai ({{3}} site). ⏎ Ye aapke site order ki jaankari hai. | Rakesh Traders · 200 bori UltraTech Cement · Jhatikara | – |
-  | `octo_dealer_added` | `octo_welcome_dealer` | 🙏 Namaste {{1}}! {{2}} ({{3}}) ne aapko apne material supplier ke roop mein OCTO account mein joda hai. ⏎ Aapki har delivery ka record isi number par aayega, Confirm / Dispute ke liye. ⏎ Ye aapke account ki jaankari hai. | Rakesh Traders · Singh Builders · Deepak | – |
-  | `octo_supervisor_added` | `octo_welcome_supervisor` | 👷 Namaste {{1}}! {{2}} ({{3}}) ne aapko {{4}} site ke supervisor ke roop mein OCTO account mein joda hai. ⏎ Is site ka kharcha aur maal ab isi number se record hoga. ⏎ Ye aapke account ki jaankari hai. | Sunil · Deepak · Singh Builders · Jhatikara | Kaise use karein |
-
+- **Switched to Utility (29 Dec 2026):** `octo_supervisor_added`, `octo_dealer_added` and
+  `octo_delivery_confirmed` (approved as Utility, Active) replaced `octo_welcome_supervisor`,
+  `octo_welcome_dealer` and `octo_delivery_status`, which Meta had approved as Marketing. The
+  three old templates are no longer sent; they can be deleted in WhatsApp Manager.
   `octo_delivery_confirmed` takes the site as {{3}}, where `octo_delivery_status` took the raw
-  status code ("VERIFIED"), which the supervisor saw as is.
+  status code ("VERIFIED"). `octo_setup_step` is Active too.
 - **Not submitted:** `octo_login_otp`. Meta answers "This WhatsApp business account doesn't have
-  permission to create message template" for the Authentication category. It needs Meta
-  Business Verification first. Until then, dashboard login codes only reach people who
+  permission to create message template" for the Authentication category (tried again on
+  29 Dec 2026, Copy code). It needs Meta Business Verification first: Business settings →
+  Security Center → Business Verification → Start verification. Until then, dashboard login codes only reach people who
   messaged OCTO in the last 24 hours.
 
 ## Templates
 
 | Name | Header | Body | Params (example) | Quick-reply buttons | Sent when |
 |---|---|---|---|---|---|
-| `octo_welcome_supervisor` | – | 🙏 Namaste {{1}}! {{2}} ({{3}}) ne aapko OCTO par {{4}} site ke liye add kiya hai. Kharcha, maal aur kaam ki update yahin WhatsApp par bhejein. | Sunil · Deepak · Singh Builders · Jhatikara | Kaise use karein | Owner maps a contact as Supervisor (Flow 1) |
+| `octo_supervisor_added` | – | 👷 Namaste {{1}}! {{2}} ({{3}}) ne aapko {{4}} site ke supervisor ke roop mein OCTO account mein joda hai. ⏎ Is site ka kharcha aur maal ab isi number se record hoga. ⏎ Ye aapke account ki jaankari hai. | Sunil · Deepak · Singh Builders · Jhatikara | Kaise use karein | Owner maps a contact as Supervisor (Flow 1) |
 | `octo_welcome_trade` | – | 🙏 Namaste {{1}}! {{2}} ({{3}}) ne aapko OCTO par {{4}} ke roop mein add kiya hai. Kaam ki photo, naap aur payment request yahin bhejein. | Raju · Deepak · Singh Builders · Plumber | – | Owner maps a contact as Trade/Subcon (Flow 1) |
-| `octo_welcome_dealer` | – | 🙏 Namaste {{1}}! {{2}} ({{3}}) ab OCTO par maal ka hisaab rakhte hain. Delivery aane par yahan Confirm / Dispute ka message aayega. | Rakesh Traders · Singh Builders · Deepak | – | Owner maps a contact as Material Dealer (Flow 1) |
+| `octo_dealer_added` | – | 🙏 Namaste {{1}}! {{2}} ({{3}}) ne aapko apne material supplier ke roop mein OCTO account mein joda hai. ⏎ Aapki har delivery ka record isi number par aayega, Confirm / Dispute ke liye. ⏎ Ye aapke account ki jaankari hai. | Rakesh Traders · Singh Builders · Deepak | – | Owner maps a contact as Material Dealer (Flow 1) |
 | `octo_imprest_credit` | – | 💰 {{1}} ne {{2}} site ke liye {{3}} cash diya. Aapka site cash balance: {{4}}. Kharche ki entry isi chat mein bhejte rahein. | Deepak · Jhatikara · ₹20,000 · ₹24,500 | – | Owner hands imprest to an engineer (Flow 2) |
 | `octo_pending_upi` | – | 🧾 Aaj {{1}} UPI payment ({{2}}) ka site/head batana baaki hai. Neeche button dabakar tag karein. | 3 · ₹18,400 | Tag karein | 7 PM, untagged UPI payees (Flow 3) |
 | `octo_delivery_confirm` | image (challan) | 📦 Delivery record: {{1}} ne {{2}} site par delivery di: {{3}} (Challan {{4}}). Kya ye sahi hai? Neeche button se batayein. | Singh Builders · Jhatikara · 200 bori UltraTech Cement · 4471 | Confirm Delivery · Dispute / Wrong Qty | Material logged against a dealer (Flow 4) |
-| `octo_delivery_status` | – | 📦 Delivery update: {{1}} ne {{2}} ki delivery {{3}} ki hai. Ye aapke site order ki jaankari hai. | Rakesh Traders · 200 bori Cement · VERIFIED | – | Dealer confirmed/disputed, tells the supervisor (Flow 4) |
+| `octo_delivery_confirmed` | – | ✅ Delivery record: {{1}} ne {{2}} ki delivery confirm ki hai ({{3}} site). ⏎ Ye aapke site order ki jaankari hai. | Rakesh Traders · 200 bori UltraTech Cement · Jhatikara | – | Dealer confirmed a delivery, tells the supervisor (Flow 4) |
 | `octo_daily_progress` | – | 🏗️ {{1}} Site: Aaj ka kaam, labour count aur 2 site photos bhejein. | Jhatikara | Abhi bhejta hoon | 6 PM, each supervisor × site (Flow 5) |
 | `octo_daily_summary` | document (PDF) | 📊 Malik Summary {{1}}: aaj ka site kharcha {{2}}. {{3}} UPI payment ka tag baaki hai. Poori report PDF mein attached hai. | 12 Dec · ₹42,300 · 2 | Details dekhein | 7 PM to the owner (Flow 6) |
 | `octo_owner_alert` | – | 🔒 OCTO entry check: ⏎ {{1}} ⏎ Ye aapke account ki ek entry ki jaankari hai. Neeche button se jawab dein ya OCTO dashboard par dekhein. | Duplicate parchi? Sunil ne abhi jo photo bheji (₹3,800) vo 3 Dec ki ek purani photo jaisi hai. | View Both Photos · Approve Anyway · Entry Hatao | Fraud shield, disputes (Flow 8) |

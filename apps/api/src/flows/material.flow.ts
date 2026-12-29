@@ -281,9 +281,9 @@ export class MaterialFlow implements FlowHandler {
         { kind: 'text', text: msg + ask },
         {
           kind: 'template',
-          name: 'octo_delivery_status',
+          name: 'octo_delivery_confirmed',
           language: 'hi',
-          params: [dealer.name, itemsText(r), 'VERIFIED'],
+          params: [dealer.name, itemsText(r), site?.name ?? 'aapki'],
           preview: msg,
         },
       );

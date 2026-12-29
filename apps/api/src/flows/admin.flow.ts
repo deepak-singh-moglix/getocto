@@ -202,7 +202,7 @@ export class AdminFlow implements FlowHandler {
         { kind: 'text', text: welcome },
         {
           kind: 'template',
-          name: 'octo_welcome_supervisor',
+          name: 'octo_supervisor_added',
           language: 'hi',
           params: [user.name, turn.user.name, turn.company.name, siteNames],
           preview: welcome,
@@ -228,7 +228,7 @@ export class AdminFlow implements FlowHandler {
         { kind: 'text', text: welcome },
         {
           kind: 'template',
-          name: 'octo_welcome_dealer',
+          name: 'octo_dealer_added',
           language: 'hi',
           params: [dealer.name, turn.company.name, turn.user.name],
           preview: welcome,

@@ -19,13 +19,13 @@ export interface TemplateShape {
  * `test/unit/whatsapp-templates.test.ts` keeps this, the doc and every call site in step.
  */
 export const TEMPLATES: Record<string, TemplateShape> = {
-  octo_welcome_supervisor: { language: 'hi', params: 4, buttons: 1 },
+  octo_supervisor_added: { language: 'hi', params: 4, buttons: 1 },
   octo_welcome_trade: { language: 'hi', params: 4, buttons: 0 },
-  octo_welcome_dealer: { language: 'hi', params: 3, buttons: 0 },
+  octo_dealer_added: { language: 'hi', params: 3, buttons: 0 },
   octo_imprest_credit: { language: 'hi', params: 4, buttons: 0 },
   octo_pending_upi: { language: 'hi', params: 2, buttons: 1 },
   octo_delivery_confirm: { language: 'hi', params: 4, buttons: 2, header: 'image' },
-  octo_delivery_status: { language: 'hi', params: 3, buttons: 0 },
+  octo_delivery_confirmed: { language: 'hi', params: 3, buttons: 0 },
   octo_daily_progress: { language: 'hi', params: 1, buttons: 1 },
   octo_daily_summary: { language: 'hi', params: 3, buttons: 1, header: 'document' },
   octo_owner_alert: { language: 'hi', params: 1, buttons: 3 },
