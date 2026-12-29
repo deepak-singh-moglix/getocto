@@ -10,6 +10,21 @@ import { FlowHandler, FlowRoutes, IntentRoute } from './flow-registry';
 import { CompanyRepository } from '../repositories';
 import { ADMIN } from './text/admin.text';
 import { ReportService } from './report.service';
+import { OutboundMessage } from '../channels/channel.types';
+import { Company } from '../schemas';
+import { SIGNUP_FIELDS, SignupDraft, SignupField, SignupService } from './signup.service';
+import { applyReading } from './signup.service.impl';
+
+/**
+ * The signup so far, from the chat state. Chats that started before AI signup (ONBOARD_COMPANY,
+ * ONBOARD_NAME) carry on from where they were.
+ */
+function draftOf(a: { type: string; data?: any } | null | undefined): SignupDraft | null {
+  if (a?.type === 'ONBOARD_SIGNUP' && a.data?.asked) return a.data as SignupDraft;
+  if (a?.type === 'ONBOARD_COMPANY') return { company: null, name: null, site: null, asked: 'company' };
+  if (a?.type === 'ONBOARD_NAME') return { company: a.data?.company ?? null, name: null, site: null, asked: 'name' };
+  return null;
+}
 
 /** "I am the supervisor", "mai hi hu", "site khud dekhta hu": the owner runs the site themself. */
 const SELF_SUPERVISOR: RegExp[] = [
@@ -53,6 +68,7 @@ export class AdminFlow implements FlowHandler {
     private readonly dir: DirectoryService,
     private readonly messaging: MessagingService,
     private readonly report: ReportService,
+    private readonly signup: SignupService,
   ) {}
 
   routes(): FlowRoutes {
@@ -95,39 +111,90 @@ export class AdminFlow implements FlowHandler {
     };
   }
 
-  /* ───────── Unknown number → owner onboarding ───────── */
-  async onboarding(phone: string, text: string | undefined, awaiting: { type: string; data?: any } | null | undefined) {
-    const say = (t: string) => this.messaging.send(phone, { kind: 'text', text: t });
-    // No user yet, so no language choice: onboarding is in Hinglish (the default).
-    const t = ADMIN('hinglish');
+  /* ───────── Unknown number → owner signup ───────── */
+
+  /**
+   * A new owner gives company, own name and first site, in any order and in their own words;
+   * the model reads each reply (rules when it can't), and nothing is made until they tap
+   * "Haan, sahi hai" on the summary. iid: the button they tapped, if any.
+   */
+  async onboarding(phone: string, text: string | undefined, awaiting: { type: string; data?: any } | null | undefined, iid?: string) {
+    const t = ADMIN('hinglish'); // No user yet, so no language choice: signup is in Hinglish (the default).
+    const say = (m: string | OutboundMessage) => this.messaging.send(phone, typeof m === 'string' ? { kind: 'text', text: m } : m);
+    let draft = draftOf(awaiting);
     const clean = (text ?? '').trim();
-    switch (awaiting?.type) {
-      case 'ONBOARD_COMPANY':
-        // "Hi" again is a greeting, not the firm's name (it ended up on every summary PDF).
-        if (clean.length < 2 || isGreeting(clean)) return say(t.askCompany);
-        const companyName = extractName(clean);
-        await this.dir.setAwaiting(phone, 'ONBOARD_NAME', { company: companyName }, 60);
-        return say(t.askName(companyName));
-      case 'ONBOARD_NAME': {
-        if (clean.length < 2 || isGreeting(clean)) return say(t.askOwnName);
-        const { company, owner } = await this.dir.createCompany(phone, extractName(clean), awaiting.data.company);
-        await this.dir.setAwaiting(phone, 'ONBOARD_SITE', { companyId: String(company.id) }, 60);
-        return say(t.accountCreated(owner.name));
-      }
-      default:
-        await this.dir.setAwaiting(phone, 'ONBOARD_COMPANY', {}, 60);
-        return say(t.namaste);
+    if (!draft) {
+      draft = { company: null, name: null, site: null, asked: 'company' };
+      // "Hi" opens signup; a first message with details in it ("Moglix Pvt Ltd, main Deepak") is read as well.
+      if (!clean || isGreeting(clean)) return this.askSignup(phone, draft, say, t.namaste);
     }
+    if (iid === 'signup_yes' && draft.asked === 'confirm') return this.finishSignup(phone, draft, say);
+    if (iid === 'signup_edit') return this.askSignup(phone, { ...draft, asked: 'change' }, say);
+    const fix = iid?.startsWith('signup_fix:') ? (iid.slice('signup_fix:'.length) as SignupField) : null;
+    if (fix && SIGNUP_FIELDS.includes(fix)) return this.askSignup(phone, { ...draft, asked: fix }, say);
+    // An old button (✅ on a summary that has since changed): show where things stand.
+    if (iid?.startsWith('signup_')) return this.askSignup(phone, draft, say);
+    if (!clean) return this.askSignup(phone, draft, say, iid ? undefined : t.signupTextOnly);
+    const reading = await this.signup.read(phone, clean, draft);
+    if (reading.confirm === 'yes' && draft.asked === 'confirm') return this.finishSignup(phone, draft, say);
+    return this.askSignup(phone, applyReading(draft, reading), say, reading.answer ?? undefined);
   }
 
+  /** Saves the draft and asks for what is still missing, or shows the summary to confirm. */
+  private async askSignup(phone: string, d: SignupDraft, say: (m: string | OutboundMessage) => Promise<unknown>, before?: string) {
+    const t = ADMIN('hinglish');
+    await this.dir.setAwaiting(phone, 'ONBOARD_SIGNUP', d, 120);
+    if (before) await say(before);
+    if (d.asked === 'confirm')
+      return say({
+        kind: 'buttons',
+        text: t.signupCheck(d.company!, d.name!, d.site!),
+        buttons: [
+          { id: 'signup_yes', title: t.signupYes },
+          { id: 'signup_edit', title: t.signupEdit },
+        ],
+      });
+    if (d.asked === 'change')
+      return say({
+        kind: 'buttons',
+        text: t.signupWhich,
+        buttons: [
+          { id: 'signup_fix:company', title: t.fixCompany },
+          { id: 'signup_fix:name', title: t.fixName },
+          { id: 'signup_fix:site', title: t.fixSite },
+        ],
+      });
+    // The welcome already asks for the company.
+    if (before === t.namaste) return;
+    const ask = {
+      company: d.company ? t.askFixCompany : t.askCompany,
+      name: d.name ? t.askFixName : d.company ? t.askName(d.company) : t.askOwnName,
+      site: d.site ? t.askFixSite : t.askSite(d.name ?? ''),
+    };
+    return say(ask[d.asked]);
+  }
+
+  /** Account, first site, then the same first-site welcome a site added later gets. */
+  private async finishSignup(phone: string, d: SignupDraft, say: (m: string | OutboundMessage) => Promise<unknown>) {
+    await this.dir.setAwaiting(phone, null);
+    const { company, owner } = await this.dir.createCompany(phone, d.name!, d.company!);
+    await say(ADMIN('hinglish').accountReady(owner.name));
+    await this.firstSite(phone, company, d.site!, DEFAULT_LANG, say);
+  }
+
+  /** Before AI signup, the site came after the account (ONBOARD_SITE); kept for chats mid-way. */
   async onboardSite(turn: Turn, text: string) {
     await this.dir.setAwaiting(turn.user.phone, null);
-    const { site } = await this.dir.addSite(turn.company.id, extractName(text));
-    await this.dir.setActiveSite(turn.user.phone, site.id);
-    const t = ADMIN(turn);
-    await turn.reply(t.firstSiteAdded(site.name, t.ownerWelcome));
-    await turn.reply(t.sampleSummary(this.report.text(this.report.sample(turn.company.name, site.name), turn.lang)));
-    await turn.reply({
+    await this.firstSite(turn.user.phone, turn.company, extractName(text), turn.lang, (m) => turn.reply(m));
+  }
+
+  private async firstSite(phone: string, company: Company, name: string, lang: Lang, say: (m: string | OutboundMessage) => Promise<unknown>) {
+    const { site } = await this.dir.addSite(company.id, name);
+    await this.dir.setActiveSite(phone, site.id);
+    const t = ADMIN(lang);
+    await say(t.firstSiteAdded(site.name, t.ownerWelcome));
+    await say(t.sampleSummary(this.report.text(this.report.sample(company.name, site.name), lang)));
+    await say({
       kind: 'buttons',
       text: t.whoRunsSite,
       buttons: [{ id: 'tip:people', title: t.hasSupervisor }, { id: 'owner_self', title: t.myself }, MENU_BUTTON],

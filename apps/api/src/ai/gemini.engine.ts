@@ -39,7 +39,6 @@ export class GeminiEngine implements AiEngine {
     if (input.audio) parts.push({ inline_data: { mime_type: audioMime(input.audio.mimeType), data: input.audio.buffer.toString('base64') } });
     for (const img of input.images ?? []) parts.push({ inline_data: { mime_type: img.mimeType, data: img.buffer.toString('base64') } });
 
-    const base = (this.cfg.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
     const system = `${SYSTEM}\n\nJSON schema of your answer:\n${JSON.stringify(SCHEMA)}`;
     const generationConfig = { temperature: 0.1, responseMimeType: 'application/json', maxOutputTokens: 2048 };
     const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig };
@@ -60,6 +59,31 @@ export class GeminiEngine implements AiEngine {
         ],
       },
     });
+    const text = await this.generate(body, trace);
+    const parsed = normalizeInterpretation(extractJson(text), this.name, trace);
+    if (input.audio && !parsed.transcript && input.transcriptHint) parsed.transcript = input.transcriptHint;
+    const said = input.text || parsed.transcript;
+    if (parsed.intent === 'EXPENSE' && parsed.expense && !parsed.expense.paidTo && said) parsed.expense.paidTo = paidToOf(preNormalize(said));
+    return parsed;
+  }
+
+  async ask(system: string, user: string, trace: LlmTrace = {}): Promise<string> {
+    const generationConfig = { temperature: 0.1, responseMimeType: 'application/json', maxOutputTokens: 1024 };
+    const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig };
+    Object.assign(trace, {
+      provider: 'gemini',
+      model: this.cfg.model,
+      system,
+      userPrompt: user,
+      params: generationConfig,
+      request: { ...body, systemInstruction: { parts: [{ text: SYSTEM_PLACEHOLDER }] } },
+    });
+    return this.generate(body, trace);
+  }
+
+  /** One generateContent call: the answer's text, with usage and the raw response on the trace. */
+  private async generate(body: any, trace: LlmTrace): Promise<string> {
+    const base = (this.cfg.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
     const res = await fetch(`${base}/models/${encodeURIComponent(this.cfg.model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.cfg.apiKey },
@@ -77,11 +101,7 @@ export class GeminiEngine implements AiEngine {
       .join('');
     trace.outputText = text;
     trace.finishReason = json?.candidates?.[0]?.finishReason ?? null;
-    const parsed = normalizeInterpretation(extractJson(text), this.name, trace);
-    if (input.audio && !parsed.transcript && input.transcriptHint) parsed.transcript = input.transcriptHint;
-    const said = input.text || parsed.transcript;
-    if (parsed.intent === 'EXPENSE' && parsed.expense && !parsed.expense.paidTo && said) parsed.expense.paidTo = paidToOf(preNormalize(said));
-    return parsed;
+    return text;
   }
 }
 

@@ -68,6 +68,16 @@ export interface LlmTrace {
 export interface AiEngine {
   readonly name: string;
   interpret(input: AiInput, ctx: AiContext, trace?: LlmTrace): Promise<Interpretation>;
+  /** A task with its own prompt (signup, …): the model's JSON answer as text. */
+  ask?(system: string, user: string, trace?: LlmTrace): Promise<string>;
+}
+
+/** A small reading task with its own prompt, answered as one JSON object. */
+export interface JsonTask {
+  /** Saved as the call's purpose in llm_calls ("signup"). */
+  purpose: string;
+  system: string;
+  user: string;
 }
 
 /** "<base64: 48213 bytes>" in place of media, so logs stay small. */

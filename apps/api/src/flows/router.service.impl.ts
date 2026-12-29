@@ -298,7 +298,7 @@ export class RouterServiceImpl implements RouterService {
 
     /* ── Unknown number: owner onboarding ── */
     if (actor.kind === 'unknown') {
-      return this.admin.onboarding(phone, text, awaiting);
+      return this.admin.onboarding(phone, text, awaiting, iid);
     }
 
     /* ── Dealer: only delivery confirmations ── */

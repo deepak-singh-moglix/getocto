@@ -168,6 +168,13 @@ try {
   const NEW_OWNER = '919999000077';
   const own = (await http('POST', '/auth/phone/login', { body: { phone: NEW_OWNER } })).json.token;
   for (const text of ['Hi', 'Gupta Builders', 'Ramesh', 'Sector 21']) await say(own, text);
+  const [check] = await col('messagelogs').find({ phone: NEW_OWNER, direction: 'out' }).sort({ _id: -1 }).limit(1).toArray();
+  expect(
+    check?.type === 'buttons' && /Gupta Builders/.test(check.text) && /Ramesh/.test(check.text) && /Sector 21/.test(check.text),
+    'signup: company, name and site shown to confirm',
+  );
+  expect(!(await col('companies').findOne({ name: 'Gupta Builders' })), 'signup: no account before the owner says yes');
+  await say(own, 'haan');
   const afterSite = await col('messagelogs').find({ phone: NEW_OWNER, direction: 'out' }).sort({ _id: -1 }).limit(3).toArray();
   const [ask, sample, added] = afterSite;
   expect(/Sector 21\* add ho gayi/.test(added?.text ?? ''), 'first site: added, with the three things to try');

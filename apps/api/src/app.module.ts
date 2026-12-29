@@ -51,6 +51,8 @@ import { KhataServiceImpl } from './flows/khata.service.impl';
 import { LabourFlow } from './flows/labour.flow';
 import { LabourService } from './flows/labour.service';
 import { LabourServiceImpl } from './flows/labour.service.impl';
+import { SignupService } from './flows/signup.service';
+import { SignupServiceImpl } from './flows/signup.service.impl';
 import { RaBillFlow } from './flows/ra-bill.flow';
 import { BudgetFlow } from './flows/budget.flow';
 import { BudgetService } from './flows/budget.service';
@@ -189,6 +191,7 @@ const SERVICES = [
   { provide: GuardService, useClass: GuardServiceImpl },
   { provide: KhataService, useClass: KhataServiceImpl },
   { provide: LabourService, useClass: LabourServiceImpl },
+  { provide: SignupService, useClass: SignupServiceImpl },
   { provide: StockService, useClass: StockServiceImpl },
   { provide: FLOW_HANDLERS, useFactory: (...flows: FlowHandler[]) => flows, inject: [...FLOW_HANDLER_CLASSES, GuardService] },
   FlowRegistry,

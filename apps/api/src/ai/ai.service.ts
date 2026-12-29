@@ -1,5 +1,5 @@
 import { Interpretation } from '../common/types';
-import { AiContext, AiInput } from './ai.types';
+import { AiContext, AiInput, JsonTask } from './ai.types';
 
 /**
  * Which model reads which message:
@@ -15,4 +15,9 @@ export abstract class AiService {
   /** Whether WhatsApp voice notes are understood (the web simulator also sends a browser transcript). */
   abstract get hearsVoice(): boolean;
   abstract interpret(input: AiInput, ctx: AiContext): Promise<Interpretation>;
+  /**
+   * A small task with its own prompt (signup): the first model that answers with a JSON object
+   * wins. null when no model is set up or none answered, so the caller falls back to its rules.
+   */
+  abstract readJson(task: JsonTask, ctx: AiContext): Promise<Record<string, unknown> | null>;
 }

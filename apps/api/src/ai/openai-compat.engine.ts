@@ -71,14 +71,28 @@ export class OpenAICompatEngine implements AiEngine {
     return parsed;
   }
 
-  private async complete(messages: any[], trace: LlmTrace): Promise<string> {
+  async ask(system: string, user: string, trace: LlmTrace = {}): Promise<string> {
+    Object.assign(trace, { provider: 'gateway', model: this.cfg.model, system, userPrompt: user });
+    return this.complete(
+      [
+        { role: 'system', content: system },
+        { role: 'user', content: user },
+      ],
+      trace,
+      false,
+    );
+  }
+
+  /** withSchema: the interpretation schema; otherwise any JSON object. */
+  private async complete(messages: any[], trace: LlmTrace, withSchema = true): Promise<string> {
     const body = (mode: 'json_schema' | 'json_object') => ({
       model: this.cfg.model,
       messages,
       temperature: 0.1,
       max_tokens: 1200,
       chat_template_kwargs: { enable_thinking: false },
-      response_format: mode === 'json_schema' ? { type: 'json_schema', json_schema: { name: 'octo_interpretation', schema: SCHEMA } } : { type: 'json_object' },
+      response_format:
+        mode === 'json_schema' && withSchema ? { type: 'json_schema', json_schema: { name: 'octo_interpretation', schema: SCHEMA } } : { type: 'json_object' },
     });
     const note = (b: any) => {
       const { messages: _m, ...params } = b;

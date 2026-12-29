@@ -8,6 +8,7 @@ export type AwaitingType =
   | 'ONBOARD_NAME'
   | 'ONBOARD_COMPANY'
   | 'ONBOARD_SITE'
+  | 'ONBOARD_SIGNUP'
   | 'ADD_PERSON'
   | 'PICK_SITE'
   | 'PAYEE_LABEL'

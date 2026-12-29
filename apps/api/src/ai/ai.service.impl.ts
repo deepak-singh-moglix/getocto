@@ -2,11 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Intent, Interpretation } from '../common/types';
 import { mentionsName } from '../common/util';
 import { config } from '../config';
-import { AiContext, AiEngine, AiInput, LlmTrace } from './ai.types';
+import { AiContext, AiEngine, AiInput, JsonTask, LlmTrace } from './ai.types';
 import { LlmAuditService } from './llm-audit.service';
 import { GeminiEngine } from './gemini.engine';
 import { GREETING_RE, HeuristicEngine, isLanguageCommand } from './heuristic.engine';
-import { OpenAICompatEngine } from './openai-compat.engine';
+import { extractJson, OpenAICompatEngine } from './openai-compat.engine';
 import { AiService } from './ai.service';
 import { TraceService } from '../core/trace.service';
 
@@ -98,6 +98,28 @@ export class AiServiceImpl implements AiService {
     const h = tidyItems(await this.heuristic.interpret(input, ctx));
     this.traces.step('Rules (no AI)', aiDetail(h, {}, ctx));
     return h;
+  }
+
+  async readJson(task: JsonTask, ctx: AiContext): Promise<Record<string, unknown> | null> {
+    const engines = [this.llm, this.gemini].filter((e): e is OpenAICompatEngine | GeminiEngine => !!e);
+    const audited = { ...ctx, audit: { ...ctx.audit, purpose: task.purpose } };
+    for (const [i, engine] of engines.entries()) {
+      const trace: LlmTrace = {};
+      const started = Date.now();
+      const outcome = { engine: engine.name, attempt: i + 1, input: { text: task.user }, ctx: audited };
+      try {
+        const out = extractJson(await engine.ask(task.system, task.user, trace));
+        if (!out || typeof out !== 'object' || Array.isArray(out)) throw new Error('answer is not a JSON object');
+        this.audit.record(trace, { ...outcome, status: 'ok', latencyMs: Date.now() - started });
+        this.traces.step(`AI ${engine.name}: ${task.purpose}`, JSON.stringify(out).slice(0, 160), { ms: Date.now() - started });
+        return out;
+      } catch (e) {
+        this.audit.record(trace, { ...outcome, status: 'error', error: e.message, latencyMs: Date.now() - started });
+        this.traces.step(`AI ${engine.name} failed: ${task.purpose}`, e.message, { ms: Date.now() - started, ok: false });
+        this.log.error(`${engine.name} ${task.purpose} failed${i === engines.length - 1 ? ', using rules' : ', trying next'}: ${e.message}`);
+      }
+    }
+    return null;
   }
 
   /**
