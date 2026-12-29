@@ -859,6 +859,33 @@ code {
   gap: 8px;
   margin-top: 8px;
 }
+.o-modal-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(45vh, 360px);
+  overflow-y: auto;
+  border: 1px solid var(--o-border);
+  border-radius: 12px;
+  font-size: 13px;
+}
+.o-modal-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--o-border);
+}
+.o-modal-items li:last-child {
+  border-bottom: 0;
+}
+.o-modal-items li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.o-modal-items li b {
+  font-variant-numeric: tabular-nums;
+}
 @keyframes o-fade {
   from {
     opacity: 0;

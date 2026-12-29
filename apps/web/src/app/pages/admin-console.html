@@ -82,6 +82,15 @@
     <div class="o-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
       <h3>{{ c.title }}</h3>
       <p>{{ c.message }}</p>
+      @if (c.items?.length) {
+        <ul class="o-modal-items">
+          @for (i of c.items; track i.label) {
+            <li>
+              <span>{{ i.label }}</span><b>{{ i.count }}</b>
+            </li>
+          }
+        </ul>
+      }
       <div class="o-actions">
         <button class="o-btn" (click)="ui.closeConfirm(false)">Cancel</button>
         <button class="o-btn" [class.primary]="!c.danger" [class.danger]="c.danger" (click)="ui.closeConfirm(true)">{{ c.confirmLabel }}</button>

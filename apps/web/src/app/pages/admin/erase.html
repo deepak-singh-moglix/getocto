@@ -2,7 +2,7 @@
   <div class="o-page-head">
     <div>
       <h1>Delete a number</h1>
-      <p>Removes everything OCTO has for one phone number, after the person confirms with a code sent to that number on WhatsApp.</p>
+      <p>Removes everything OCTO has for one phone number. You see what goes first, and confirm once more before anything is deleted.</p>
     </div>
   </div>
 
@@ -97,50 +97,10 @@
       </div>
     </section>
 
-    @if (canSend()) {
-      <section class="o-card danger-zone">
-        <div class="o-card-head">
-          <octo-icon name="whatsapp" [size]="17" />
-          <h3>Confirm with a WhatsApp code</h3>
-        </div>
-        <div class="o-card-body stack">
-          @if (sent(); as s) {
-            <p>
-              Code sent to <b>{{ s.sentTo }}</b> on WhatsApp, valid {{ s.validMinutes }} minutes. Ask the person for it, or read it on your phone if this is
-              your number.
-            </p>
-            <form class="confirm" (ngSubmit)="erase()">
-              <input
-                class="o-input code"
-                name="code"
-                [(ngModel)]="code"
-                placeholder="6-digit code"
-                inputmode="numeric"
-                autocomplete="one-time-code"
-                maxlength="6"
-                aria-label="Code from WhatsApp"
-                [disabled]="busy()"
-              />
-              <button class="o-btn danger" type="submit" [disabled]="busy() || code.trim().length !== 6">
-                <octo-icon name="trash" [size]="16" /> Delete permanently
-              </button>
-              <button class="o-btn" type="button" (click)="sendCode()" [disabled]="busy() || resendIn() > 0">
-                {{ resendIn() > 0 ? 'Resend in ' + resendIn() + ' s' : 'Resend code' }}
-              </button>
-            </form>
-            <p class="o-muted small">No message? It may be in Failed sends. A number outside the 24-hour chat window gets the login code template.</p>
-          } @else {
-            <p>
-              A 6-digit code goes to <b>{{ p.phone }}</b> on WhatsApp. Nothing is deleted until the code is entered here.
-            </p>
-            <div>
-              <button class="o-btn danger" (click)="sendCode()" [disabled]="busy()">
-                <octo-icon name="whatsapp" [size]="16" /> Send code to {{ p.phone }}
-              </button>
-            </div>
-          }
-        </div>
-      </section>
+    @if (canDelete()) {
+      <div class="delete-row">
+        <button class="o-btn danger" (click)="erase()" [disabled]="busy()"><octo-icon name="trash" [size]="16" /> Delete {{ p.phone }}</button>
+      </div>
     }
   }
 

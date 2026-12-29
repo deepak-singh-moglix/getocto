@@ -6,6 +6,8 @@ const THEME_KEY = 'octo.admin.theme';
 interface ConfirmRequest {
   title: string;
   message: string;
+  /** Optional rows shown under the message, e.g. what a delete removes. */
+  items?: { label: string; count: number }[];
   confirmLabel: string;
   danger: boolean;
   resolve: (ok: boolean) => void;
@@ -36,7 +38,7 @@ export class Ui {
     this.toastTimer = setTimeout(() => this.toast.set(null), 3500);
   }
 
-  confirm(opts: { title: string; message: string; confirmLabel?: string; danger?: boolean }): Promise<boolean> {
+  confirm(opts: { title: string; message: string; items?: { label: string; count: number }[]; confirmLabel?: string; danger?: boolean }): Promise<boolean> {
     return new Promise((resolve) => this.confirmReq.set({ confirmLabel: 'Confirm', danger: false, ...opts, resolve }));
   }
 

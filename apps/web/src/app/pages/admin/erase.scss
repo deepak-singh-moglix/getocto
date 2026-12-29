@@ -16,8 +16,7 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.find,
-.confirm {
+.find {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
@@ -27,13 +26,12 @@
   flex: 1 1 min(260px, 100%);
   min-width: 0;
 }
-.confirm .code {
-  flex: 0 1 160px;
-  min-width: 0;
-  font-size: 18px;
-  letter-spacing: 0.25em;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+.delete-row {
+  display: flex;
+  justify-content: flex-end;
+}
+.delete-row .o-btn {
+  max-width: 100%;
 }
 .o-card-head .o-badge {
   white-space: normal;
@@ -86,9 +84,6 @@
 .notice octo-icon {
   flex: none;
   margin-top: 1px;
-}
-.small {
-  font-size: 12.5px;
 }
 .stack a {
   color: var(--o-primary-ink);

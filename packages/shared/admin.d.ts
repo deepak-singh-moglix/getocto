@@ -302,13 +302,8 @@ export interface ErasurePreview {
   kept: string[];
   /** Why deleting is refused right now (e.g. a live Razorpay subscription). */
   blockers: string[];
-}
-
-/** POST /admin/erase/code: a 6-digit code was sent on WhatsApp to the number itself. */
-export interface ErasureCodeSent {
-  sentTo: string;
-  validMinutes: number;
-  resendInSeconds: number;
+  /** Send back with the delete: it goes through only if the number still matches this preview. */
+  fingerprint: string;
 }
 
 /** POST /admin/erase/confirm */

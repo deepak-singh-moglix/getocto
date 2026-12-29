@@ -1,7 +1,7 @@
-import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import type { ErasureCodeSent, ErasurePreview, ErasureResult } from '@octo/shared';
+import type { ErasurePreview, ErasureResult } from '@octo/shared';
 import { Icon } from '../../ui/icon';
 import { Ui } from '../../ui/ui.service';
 import { AdminApi } from './biz';
@@ -14,8 +14,8 @@ const SCOPE: Record<ErasurePreview['scope'], { title: string; tone: string }> = 
 };
 
 /**
- * Admin "Delete a number": look the number up, see what goes, send a code on WhatsApp to that
- * number, and delete once the code is entered. Opened from a customer page with ?phone=.
+ * Admin "Delete a number": look the number up, see what goes, then delete after one confirmation
+ * that lists every collection and its count. Opened from a customer page with ?phone=.
  */
 @Component({
   selector: 'octo-erase',
@@ -23,24 +23,20 @@ const SCOPE: Record<ErasurePreview['scope'], { title: string; tone: string }> = 
   templateUrl: './erase.html',
   styleUrl: './erase.scss',
 })
-export class ErasePage implements OnInit, OnDestroy {
+export class ErasePage implements OnInit {
   private readonly api = inject(AdminApi);
   private readonly ui = inject(Ui);
   private readonly route = inject(ActivatedRoute);
   readonly scopes = SCOPE;
 
   phone = '';
-  code = '';
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly preview = signal<ErasurePreview | null>(null);
-  readonly sent = signal<ErasureCodeSent | null>(null);
   readonly result = signal<ErasureResult | null>(null);
-  readonly resendIn = signal(0);
-  private timer: ReturnType<typeof setInterval> | null = null;
 
   readonly total = computed(() => this.preview()?.items.reduce((a, i) => a + i.count, 0) ?? 0);
-  readonly canSend = computed(() => {
+  readonly canDelete = computed(() => {
     const p = this.preview();
     return !!p && p.scope !== 'none' && !p.blockers.length;
   });
@@ -53,42 +49,27 @@ export class ErasePage implements OnInit, OnDestroy {
     }
   }
 
-  ngOnDestroy() {
-    this.stopTimer();
-  }
-
   async lookUp() {
     this.reset();
     await this.call(async () => this.preview.set(await this.api.post<ErasurePreview>('/erase/preview', { phone: this.phone })));
   }
 
-  async sendCode() {
-    await this.call(async () => {
-      const s = await this.api.post<ErasureCodeSent>('/erase/code', { phone: this.phone });
-      this.sent.set(s);
-      this.code = '';
-      this.startTimer(s.resendInSeconds);
-      this.ui.notify(`Code sent on WhatsApp to ${s.sentTo}`);
-    });
-  }
-
   async erase() {
     const p = this.preview();
-    if (!p || !/^\d{6}$/.test(this.code.trim())) return;
+    if (!p || !this.canDelete()) return;
     const what = p.company ? `${p.company.name} and everything in it` : `the OCTO account and chats of ${p.phone}`;
     const ok = await this.ui.confirm({
-      title: 'Delete permanently?',
-      message: `This deletes ${what} (${this.total()} records). It cannot be undone.`,
-      confirmLabel: 'Delete permanently',
+      title: `Delete ${p.phone}?`,
+      message: `Are you sure? This deletes ${what}: ${this.total()} records from these collections. It cannot be undone.`,
+      items: p.items,
+      confirmLabel: 'Yes, delete',
       danger: true,
     });
     if (!ok) return;
     await this.call(async () => {
-      const r = await this.api.post<ErasureResult>('/erase/confirm', { phone: this.phone, code: this.code.trim() });
+      const r = await this.api.post<ErasureResult>('/erase/confirm', { phone: this.phone, fingerprint: p.fingerprint });
       this.result.set(r);
       this.preview.set(null);
-      this.sent.set(null);
-      this.stopTimer();
       this.ui.notify(`Deleted ${r.total} records for ${r.phone}`);
     });
   }
@@ -101,11 +82,8 @@ export class ErasePage implements OnInit, OnDestroy {
 
   private reset() {
     this.preview.set(null);
-    this.sent.set(null);
     this.result.set(null);
     this.error.set(null);
-    this.code = '';
-    this.stopTimer();
   }
 
   private async call(fn: () => Promise<void>) {
@@ -118,19 +96,5 @@ export class ErasePage implements OnInit, OnDestroy {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  private startTimer(seconds: number) {
-    this.stopTimer();
-    this.resendIn.set(seconds);
-    this.timer = setInterval(() => {
-      this.resendIn.update((s) => Math.max(0, s - 1));
-      if (!this.resendIn()) this.stopTimer();
-    }, 1000);
-  }
-
-  private stopTimer() {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
   }
 }
