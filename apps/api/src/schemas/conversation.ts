@@ -47,7 +47,8 @@ export interface ConversationState {
 export const ConversationStateSchema = new Schema<ConversationState>(
   {
     phone: { type: String, required: true, unique: true },
-    channel: { type: String, default: 'web' },
+    // Set by the first inbound message; empty until then, so sends fall back to DEFAULT_CHANNEL.
+    channel: { type: String, default: null },
     lastInboundAt: { type: Date, default: null },
     activeSiteId: { type: ObjectId, default: null },
     awaiting: { type: Schema.Types.Mixed, default: null },

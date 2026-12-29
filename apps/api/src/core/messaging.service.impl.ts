@@ -6,6 +6,7 @@ import { ConversationStateRepository, MessageLogRepository } from '../repositori
 import { MessagingService, TemplateSpec } from './messaging.service';
 import { TraceService } from './trace.service';
 import { clip } from '../common/util';
+import { isGroupKey } from './group.service';
 
 const WINDOW_MS = 24 * 3600 * 1000;
 
@@ -29,9 +30,14 @@ export class MessagingServiceImpl implements MessagingService {
     this.adapters.set(adapter.name, adapter);
   }
 
+  /**
+   * The channel the person last wrote to us on. A number that has never written (a supervisor or
+   * dealer just added, whose state exists only because OCTO set their site) gets the default.
+   * A group's channel is set when the group is made, so it counts before anyone writes.
+   */
   private async channelFor(phone: string): Promise<ChannelName> {
     const st = await this.states.byPhone(phone);
-    return (st?.channel as ChannelName) || config.defaultChannel;
+    return ((st?.lastInboundAt || isGroupKey(phone)) && (st?.channel as ChannelName)) || config.defaultChannel;
   }
 
   async isWindowOpen(phone: string): Promise<boolean> {
