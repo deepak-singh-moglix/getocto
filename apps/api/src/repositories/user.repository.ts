@@ -87,4 +87,12 @@ export class UserRepository extends BaseRepository<User> {
   countByRole(role: User['role']) {
     return this.model.countDocuments({ role }).setOptions(ANY_COMPANY);
   }
+
+  /**
+   * Deleting a supervisor's number: the login closes and the phone is freed (it can sign up again);
+   * the record stays, so the entries they recorded keep their name in the company's books.
+   */
+  closeLogin(companyId: Ref, id: Ref) {
+    return this.model.updateOne({ _id: id, companyId }, { $set: { phone: `deleted:${id}`, active: false, siteIds: [] } });
+  }
 }

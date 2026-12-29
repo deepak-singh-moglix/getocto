@@ -49,6 +49,7 @@ export const routes: Routes = [
       { path: 'failed-sends', loadComponent: () => import('./pages/admin/failed-sends').then((m) => m.FailedSendsPage), title: 'Failed sends · OCTO Admin' },
       { path: 'ai-usage', loadComponent: () => import('./pages/admin/ai-usage').then((m) => m.AiUsagePage), title: 'AI usage · OCTO Admin' },
       { path: 'operations', loadComponent: () => import('./pages/admin/operations').then((m) => m.OperationsPage), title: 'Tools · OCTO Admin' },
+      { path: 'erase', loadComponent: () => import('./pages/admin/erase').then((m) => m.ErasePage), title: 'Delete a number · OCTO Admin' },
       { path: '**', redirectTo: 'home' },
     ],
   },

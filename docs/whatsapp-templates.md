@@ -56,7 +56,9 @@ In the table, ` ⏎ ` in a body is an empty line (two line breaks) in the templa
 
 ## Status (28 Dec 2026)
 
-All 25 templates of the first batch are approved (*Active*). `octo_login_otp` is not submitted.
+All 25 templates of the first batch are approved (*Active*). `octo_login_otp` is not submitted: until it
+is approved, the dashboard login code and the admin "Delete a number" code reach a number only inside its
+24-hour chat window (the number messages OCTO first).
 
 - **Approved as Marketing:** `octo_delivery_status`, `octo_welcome_dealer`,
   `octo_welcome_supervisor`. They send, at the Marketing price, and people can turn marketing

@@ -65,4 +65,9 @@ export class DealerRepository extends BaseRepository<Dealer> {
   countAll() {
     return this.model.countDocuments().setOptions(ANY_COMPANY);
   }
+
+  /** Deleting a dealer's number: every company keeps the dealer by name, without the phone. */
+  async forgetPhoneAnyCompany(phone: string): Promise<number> {
+    return (await this.model.updateMany({ phone }, { $set: { phone: null } }).setOptions(ANY_COMPANY)).modifiedCount;
+  }
 }

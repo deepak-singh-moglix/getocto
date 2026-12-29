@@ -1,0 +1,172 @@
+<div class="o-page">
+  <div class="o-page-head">
+    <div>
+      <h1>Delete a number</h1>
+      <p>Removes everything OCTO has for one phone number, after the person confirms with a code sent to that number on WhatsApp.</p>
+    </div>
+  </div>
+
+  <section class="o-card">
+    <div class="o-card-head">
+      <octo-icon name="search" [size]="17" />
+      <h3>Find the number</h3>
+    </div>
+    <form class="o-card-body find" (ngSubmit)="lookUp()">
+      <input
+        class="o-input"
+        name="phone"
+        [(ngModel)]="phone"
+        placeholder="98765 43210"
+        inputmode="tel"
+        autocomplete="off"
+        aria-label="Mobile number"
+        [disabled]="busy()"
+      />
+      <button class="o-btn primary" type="submit" [disabled]="busy() || !phone.trim()">Look up</button>
+    </form>
+  </section>
+
+  @if (error(); as e) {
+    <p class="o-card notice danger" role="alert"><octo-icon name="alert" [size]="16" /> {{ e }}</p>
+  }
+
+  @if (preview(); as p) {
+    <section class="o-card" [class.danger-zone]="p.scope === 'company'">
+      <div class="o-card-head">
+        <octo-icon [name]="p.scope === 'none' ? 'check' : 'trash'" [size]="17" />
+        <h3>{{ p.phone }}</h3>
+        <span [class]="'o-badge ' + scopes[p.scope].tone">{{ scopes[p.scope].title }}</span>
+      </div>
+      <div class="o-card-body stack">
+        @if (p.scope === 'none') {
+          <p class="o-muted">OCTO has nothing stored for this number.</p>
+        } @else {
+          @if (p.roles.length) {
+            <div class="roles">
+              @for (r of p.roles; track r) {
+                <span class="o-badge">{{ r }}</span>
+              }
+            </div>
+          }
+          @if (p.company; as c) {
+            <p>
+              <b>{{ c.name }}</b> goes with all its data: {{ c.sites }} site{{ c.sites === 1 ? '' : 's' }}, {{ c.people }} login{{ c.people === 1 ? '' : 's' }}.
+              <a [routerLink]="['/admin/customers', c.id]">Open customer</a>
+            </p>
+          }
+
+          <div class="o-table-wrap">
+            <table class="o-table">
+              <thead>
+                <tr>
+                  <th>What is deleted</th>
+                  <th class="num">Records</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (i of p.items; track i.label) {
+                  <tr>
+                    <td>{{ i.label }}</td>
+                    <td class="num">{{ i.count }}</td>
+                  </tr>
+                }
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td><b>Total</b></td>
+                  <td class="num">
+                    <b>{{ total() }}</b>
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          @if (p.kept.length) {
+            <ul class="kept">
+              @for (k of p.kept; track k) {
+                <li>{{ k }}</li>
+              }
+            </ul>
+          }
+
+          @for (b of p.blockers; track b) {
+            <p class="notice danger" role="alert"><octo-icon name="alert" [size]="16" /> {{ b }}</p>
+          }
+        }
+      </div>
+    </section>
+
+    @if (canSend()) {
+      <section class="o-card danger-zone">
+        <div class="o-card-head">
+          <octo-icon name="whatsapp" [size]="17" />
+          <h3>Confirm with a WhatsApp code</h3>
+        </div>
+        <div class="o-card-body stack">
+          @if (sent(); as s) {
+            <p>
+              Code sent to <b>{{ s.sentTo }}</b> on WhatsApp, valid {{ s.validMinutes }} minutes. Ask the person for it, or read it on your phone if this is
+              your number.
+            </p>
+            <form class="confirm" (ngSubmit)="erase()">
+              <input
+                class="o-input code"
+                name="code"
+                [(ngModel)]="code"
+                placeholder="6-digit code"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+                aria-label="Code from WhatsApp"
+                [disabled]="busy()"
+              />
+              <button class="o-btn danger" type="submit" [disabled]="busy() || code.trim().length !== 6">
+                <octo-icon name="trash" [size]="16" /> Delete permanently
+              </button>
+              <button class="o-btn" type="button" (click)="sendCode()" [disabled]="busy() || resendIn() > 0">
+                {{ resendIn() > 0 ? 'Resend in ' + resendIn() + ' s' : 'Resend code' }}
+              </button>
+            </form>
+            <p class="o-muted small">No message? It may be in Failed sends. A number outside the 24-hour chat window gets the login code template.</p>
+          } @else {
+            <p>
+              A 6-digit code goes to <b>{{ p.phone }}</b> on WhatsApp. Nothing is deleted until the code is entered here.
+            </p>
+            <div>
+              <button class="o-btn danger" (click)="sendCode()" [disabled]="busy()">
+                <octo-icon name="whatsapp" [size]="16" /> Send code to {{ p.phone }}
+              </button>
+            </div>
+          }
+        </div>
+      </section>
+    }
+  }
+
+  @if (result(); as r) {
+    <section class="o-card">
+      <div class="o-card-head">
+        <octo-icon name="check" [size]="17" />
+        <h3>Deleted: {{ r.phone }}</h3>
+        <span class="o-badge success">{{ r.total }} records</span>
+      </div>
+      <div class="o-card-body stack">
+        <div class="o-table-wrap">
+          <table class="o-table">
+            <tbody>
+              @for (i of r.deleted; track i.label) {
+                <tr>
+                  <td>{{ i.label }}</td>
+                  <td class="num">{{ i.count }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="o-muted">The number can sign up again as a new customer.</p>
+        <div><button class="o-btn" (click)="startOver()">Delete another number</button></div>
+      </div>
+    </section>
+  }
+</div>

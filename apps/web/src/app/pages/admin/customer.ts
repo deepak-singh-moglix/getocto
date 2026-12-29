@@ -156,6 +156,18 @@ import type { Customer } from '@octo/shared';
             <octo-customer-setup [setup]="c.setup" />
             <octo-customer-billing [id]="id()" />
             <octo-customer-language [id]="id()" />
+            @if (c.owner) {
+              <section class="o-card delete-card">
+                <div class="o-card-head">
+                  <octo-icon name="trash" [size]="17" />
+                  <h3>Delete customer</h3>
+                </div>
+                <div class="o-card-body">
+                  <p>Deletes the company and all its data, after the owner confirms with a WhatsApp code.</p>
+                  <a class="o-btn danger sm" routerLink="/admin/erase" [queryParams]="{ phone: c.owner.phone }">Delete {{ c.name }}…</a>
+                </div>
+              </section>
+            }
             <section class="o-card">
               <div class="o-card-head">
                 <octo-icon name="whatsapp" [size]="17" />
@@ -233,6 +245,18 @@ import type { Customer } from '@octo/shared';
     </div>
   `,
   styles: `
+    .delete-card {
+      border-color: color-mix(in srgb, var(--o-danger) 35%, var(--o-border));
+    }
+    .delete-card p {
+      margin: 0 0 12px;
+      color: var(--o-text-2);
+      font-size: 13px;
+    }
+    .delete-card .o-btn {
+      max-width: 100%;
+      white-space: normal;
+    }
     .back {
       font-size: 13px;
       color: var(--o-text-3);

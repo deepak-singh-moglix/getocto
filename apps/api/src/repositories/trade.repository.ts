@@ -59,4 +59,16 @@ export class TradeRepository extends BaseRepository<Trade> {
   countAll() {
     return this.model.countDocuments().setOptions(ANY_COMPANY);
   }
+
+  /** Deleting a trade's number: their login closes in every company and the phone is freed; the records keep the name. */
+  async closeLoginsAnyCompany(phone: string): Promise<number> {
+    const ids = await this.model.find({ phone }, { _id: 1 }).setOptions(ANY_COMPANY).lean();
+    for (const { _id } of ids) await this.model.updateOne({ _id }, { $set: { phone: `deleted:${String(_id)}`, active: false } }).setOptions(ANY_COMPANY);
+    return ids.length;
+  }
+
+  /** Every company's trade entry for this phone. */
+  allByPhoneAnyCompany(phone: string) {
+    return this.many(this.model.find({ phone }).setOptions(ANY_COMPANY).lean());
+  }
 }

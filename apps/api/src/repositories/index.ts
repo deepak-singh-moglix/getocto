@@ -39,9 +39,12 @@ import { BillingEventRepository } from './billing-event.repository';
 import { PdfShareRepository } from './pdf-share.repository';
 
 import { DatabaseRepository } from './database.repository';
+import { ErasureRepository } from './erasure.repository';
 
 export { BaseRepository } from './base.repository';
 export { DatabaseRepository } from './database.repository';
+export { ErasureRepository } from './erasure.repository';
+export type { CollectionCounts } from './erasure.repository';
 export type { EntryQuery, EntryOrder, SiteCategorySpend, Wallet } from './ledger-entry.repository';
 export type { ReceiptQuery } from './material-receipt.repository';
 export type { ProgressQuery, ProgressAdd } from './daily-progress.repository';
@@ -92,6 +95,7 @@ export {
 
 export const REPOSITORIES = [
   DatabaseRepository,
+  ErasureRepository,
   LeadRepository,
   CompanyRepository,
   SiteRepository,

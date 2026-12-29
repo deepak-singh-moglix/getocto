@@ -3,7 +3,8 @@
 // dealer as the approved octo_delivery_confirm template with the "no photo" card as its image
 // header; delivery receipts move a message forward (never back) and a failed receipt records
 // Meta's reason; a send Meta refuses is marked failed; the admin's Failed sends list shows both;
-// a new owner's setup nudge (free message inside 24h, octo_setup_step template outside).
+// a new owner's setup nudge (free message inside 24h, octo_setup_step template outside); the admin
+// deleting a number (owner: the whole company; supervisor, dealer: their login and chats).
 // Needs a build (npm run build -w @octo/api) and MongoDB.  Usage: node apps/api/test/whatsapp-sends.mjs
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
@@ -212,6 +213,92 @@ try {
     'customer page: all 4 steps with what did them',
   );
   expect(d2?.nudge?.state === 'done' && !!d2.nudge.doneAt && !!d2.nudge.lastOn, 'customer page: setup finished, last nudge day kept');
+
+  // 6. Delete a number: preview, a code on WhatsApp to the number itself, then delete.
+  const erase = (step, body) => http('POST', `/admin/erase/${step}`, { token: admin, body });
+  const codeTo = async (phone) => {
+    const m = await lastTo(phone);
+    return m?.text?.match(/\*(\d{6})\*/)?.[1] ?? m?.payload?.params?.[0];
+  };
+  const marbella = await col('companies').findOne({ name: 'Marbella Infra' });
+  const booksBefore = await col('ledgerentries').countDocuments({ companyId: marbella._id });
+  expect((await http('POST', '/admin/erase/preview', { body: { phone: NEW_OWNER } })).status === 401, 'delete a number: admin only');
+  expect((await erase('preview', { phone: '12345' })).status === 400, 'a malformed number is refused');
+  const none = (await erase('preview', { phone: '9000000001' })).json;
+  expect(none?.scope === 'none' && none.items.length === 0, 'a number OCTO does not know: nothing to delete');
+  expect((await erase('code', { phone: '9000000001' })).status === 400, '… and no code is sent');
+
+  const pv = (await erase('preview', { phone: NEW_OWNER.slice(2) })).json;
+  const n = (label) => pv?.items?.find((i) => i.label === label)?.count ?? 0;
+  expect(pv?.scope === 'company' && pv.company?.name === 'Gupta Builders' && pv.roles.includes('Owner of Gupta Builders'), 'an owner: the whole company');
+  expect(
+    n('Company') === 1 && n('Sites') === 1 && n('Ledger entries') >= 1 && n('Chat messages') > 0,
+    'the preview counts the company, sites, entries and chats',
+  );
+  await col('subscriptions').updateOne(
+    { companyId: cid },
+    { $set: { razorpaySubscriptionId: 'sub_e2e', razorpayStatus: 'active', status: 'active' } },
+    { upsert: true },
+  );
+  const blocked = (await erase('preview', { phone: NEW_OWNER })).json;
+  expect(blocked?.blockers?.length === 1 && /Cancel it on the customer page/.test(blocked.blockers[0]), 'a live Razorpay subscription blocks the delete');
+  expect((await erase('code', { phone: NEW_OWNER })).status === 409, '… no code while it is live');
+  await col('subscriptions').updateOne({ companyId: cid }, { $set: { razorpayStatus: 'cancelled', status: 'cancelled' } });
+
+  expect((await erase('confirm', { phone: NEW_OWNER, code: '123456' })).status === 401, 'no delete before a code is sent');
+  const sent = (await erase('code', { phone: NEW_OWNER })).json;
+  const code = await codeTo(NEW_OWNER);
+  expect(
+    sent?.sentTo === `+${NEW_OWNER}` && /^\d{6}$/.test(code ?? '') && /delete/i.test((await lastTo(NEW_OWNER))?.text ?? ''),
+    'the code goes on WhatsApp to the number itself',
+  );
+  expect((await erase('code', { phone: NEW_OWNER })).status === 400, 'another code only after 30 seconds');
+  const wrong = await erase('confirm', { phone: NEW_OWNER, code: code === '111111' ? '222222' : '111111' });
+  expect(wrong.status === 401 && /4 tries left/.test(wrong.json?.message ?? ''), 'a wrong code is refused and counted');
+  const done = (await erase('confirm', { phone: NEW_OWNER, code })).json;
+  expect(done?.scope === 'company' && done.total > 0 && done.deleted.some((i) => i.label === 'Company'), 'the right code deletes it');
+  const left = [];
+  for (const c of await mongoose.connection.db.listCollections().toArray()) {
+    const k = await col(c.name).countDocuments({
+      $or: [{ _id: cid }, { companyId: cid }, { 'who.companyId': cid }, { phone: NEW_OWNER }, { 'who.phone': NEW_OWNER }],
+    });
+    if (k) left.push(`${c.name}: ${k}`);
+  }
+  expect(!left.length, `nothing of Gupta Builders or its owner's number is left${left.length ? ` (${left.join(', ')})` : ''}`);
+  expect((await erase('confirm', { phone: NEW_OWNER, code })).status === 401, 'the code works once');
+  const again = (await http('POST', '/auth/phone/login', { body: { phone: NEW_OWNER } })).json.token;
+  await say(again, 'Hi');
+  expect(/^ONBOARD/.test((await col('conversationstates').findOne({ phone: NEW_OWNER }))?.awaiting?.type ?? ''), 'the number signs up again as a new owner');
+
+  const sp = (await erase('preview', { phone: SUPERVISOR })).json;
+  expect(
+    sp?.scope === 'person' && sp.roles.some((r) => r.startsWith('Supervisor at Marbella Infra')) && sp.kept.some((k) => k.includes('Marbella Infra’s books')),
+    'a supervisor: their login and chats go, the books stay',
+  );
+  await erase('code', { phone: SUPERVISOR });
+  const supDone = (await erase('confirm', { phone: SUPERVISOR, code: await codeTo(SUPERVISOR) })).json;
+  const closedSup = await col('users').findOne({ companyId: marbella._id, phone: /^deleted:/ });
+  expect(
+    supDone?.scope === 'person' && !(await col('users').findOne({ phone: SUPERVISOR })) && closedSup?.active === false,
+    'supervisor: login closed, phone freed',
+  );
+  expect(
+    (await col('messagelogs').countDocuments({ phone: SUPERVISOR })) === 0 && (await col('groups').countDocuments({ members: SUPERVISOR })) === 0,
+    'supervisor: chats gone, out of every group',
+  );
+  expect((await col('ledgerentries').countDocuments({ companyId: marbella._id })) === booksBefore, 'Marbella Infra’s books are unchanged');
+
+  const dealersBefore = await col('dealers').countDocuments({ companyId: marbella._id });
+  const dp = (await erase('preview', { phone: DEALER })).json;
+  expect(dp?.scope === 'person' && dp.roles.some((r) => /^Dealer .+ for Marbella Infra$/.test(r)), 'a dealer: found in the company that uses them');
+  await erase('code', { phone: DEALER });
+  const dealerCode = await codeTo(DEALER);
+  expect((await lastTo(DEALER))?.payload?.name === 'octo_login_otp', 'no open chat: the code goes as the octo_login_otp template');
+  await erase('confirm', { phone: DEALER, code: dealerCode });
+  expect(
+    (await col('dealers').countDocuments({ phone: DEALER })) === 0 && (await col('dealers').countDocuments({ companyId: marbella._id })) === dealersBefore,
+    'dealer: phone removed, the dealer stays by name',
+  );
 } catch (e) {
   failures++;
   console.error(e);

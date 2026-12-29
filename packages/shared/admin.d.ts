@@ -273,3 +273,48 @@ export interface MessageTraceDto {
   steps: TraceStep[];
   createdAt: string;
 }
+
+/**
+ * Admin "Delete a number": what one phone number has in OCTO and what deleting it removes.
+ * - company: the number owns a company, so the whole company goes (sites, books, team, chats).
+ * - person: a supervisor, dealer or trade in someone's company. Their login and chats go; the
+ *   entries they recorded stay in that company's books, under their name.
+ * - chats: no account, only chats, a demo request or AI logs.
+ * - none: nothing stored for this number.
+ */
+export type ErasureScope = 'company' | 'person' | 'chats' | 'none';
+
+export interface ErasureItem {
+  label: string;
+  count: number;
+}
+
+/** POST /admin/erase/preview */
+export interface ErasurePreview {
+  phone: string;
+  scope: ErasureScope;
+  /** Who the number is in OCTO, e.g. "Owner of Gupta Builders", "Dealer Rakesh Traders for Marbella Infra". */
+  roles: string[];
+  company: { id: string; name: string; people: number; sites: number } | null;
+  /** What goes, only the non-zero ones. */
+  items: ErasureItem[];
+  /** What stays, and why. */
+  kept: string[];
+  /** Why deleting is refused right now (e.g. a live Razorpay subscription). */
+  blockers: string[];
+}
+
+/** POST /admin/erase/code: a 6-digit code was sent on WhatsApp to the number itself. */
+export interface ErasureCodeSent {
+  sentTo: string;
+  validMinutes: number;
+  resendInSeconds: number;
+}
+
+/** POST /admin/erase/confirm */
+export interface ErasureResult {
+  phone: string;
+  scope: ErasureScope;
+  deleted: ErasureItem[];
+  total: number;
+}

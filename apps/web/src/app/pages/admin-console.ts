@@ -52,9 +52,15 @@ export class AdminConsole implements OnInit, OnDestroy {
         { path: 'people', label: 'People & sites', icon: 'users' },
       ],
     },
-    { title: 'Administration', items: [{ path: 'operations', label: 'Tools', icon: 'settings' }] },
+    {
+      title: 'Administration',
+      items: [
+        { path: 'operations', label: 'Tools', icon: 'settings' },
+        { path: 'erase', label: 'Delete a number', icon: 'trash' },
+      ],
+    },
   ];
-  private static readonly BUSINESS = new Set(['home', 'leads', 'customers', 'ai-usage', 'failed-sends']);
+  private static readonly BUSINESS = new Set(['home', 'leads', 'customers', 'ai-usage', 'failed-sends', 'erase']);
 
   private readonly url = toSignal(
     this.router.events.pipe(

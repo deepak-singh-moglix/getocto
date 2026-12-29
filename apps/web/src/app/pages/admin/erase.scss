@@ -1,0 +1,95 @@
+:host {
+  display: block;
+}
+.o-page > * + * {
+  margin-top: 16px;
+}
+.danger-zone {
+  border-color: color-mix(in srgb, var(--o-danger) 35%, var(--o-border));
+}
+.stack {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.stack p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.find,
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.find .o-input {
+  flex: 1 1 min(260px, 100%);
+  min-width: 0;
+}
+.confirm .code {
+  flex: 0 1 160px;
+  min-width: 0;
+  font-size: 18px;
+  letter-spacing: 0.25em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.o-card-head .o-badge {
+  white-space: normal;
+  height: auto;
+  min-height: 24px;
+  padding: 3px 10px;
+}
+.roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.roles .o-badge {
+  white-space: normal;
+  height: auto;
+  min-height: 24px;
+  padding: 3px 10px;
+}
+.o-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.o-table tfoot td {
+  border-top: 1px solid var(--o-border);
+}
+.kept {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  color: var(--o-text-2);
+  font-size: 13px;
+}
+.notice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.notice.danger {
+  background: var(--o-danger-soft);
+  color: var(--o-danger-ink);
+  border-color: transparent;
+}
+.notice octo-icon {
+  flex: none;
+  margin-top: 1px;
+}
+.small {
+  font-size: 12.5px;
+}
+.stack a {
+  color: var(--o-primary-ink);
+}
