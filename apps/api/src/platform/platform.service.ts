@@ -1,4 +1,4 @@
-import type { Customer, CustomerLanguages, CustomerRow, FailedSend, PlatformStats } from '@octo/shared';
+import type { Customer, CustomerLanguages, CustomerRow, DeliveryStats, FailedSend, PlatformStats } from '@octo/shared';
 import { Wire } from '../common/wire';
 
 /** OCTO team portal: the business overview and every customer. Implemented by PlatformServiceImpl. */
@@ -13,5 +13,7 @@ export abstract class PlatformService {
   /** Sets the company default (`team`) and/or one person's language (`userId` + `language`, null = company default). */
   /** Outbound messages that failed in the last `days` days, newest first, with the companies they belong to. */
   abstract failedSends(days: number): Promise<Wire<FailedSend[]>>;
+  /** WhatsApp messages sent in the last `days` days, counted by delivery status. */
+  abstract deliveryStats(days: number): Promise<DeliveryStats>;
   abstract setLanguage(id: string, body: { team?: unknown; userId?: unknown; language?: unknown }): Promise<CustomerLanguages>;
 }

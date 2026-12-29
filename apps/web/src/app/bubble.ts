@@ -56,6 +56,11 @@ import { timeLabel, WaFormatPipe } from './wa-format';
         @if (m.direction === 'in' && !theirs()) {
           <span class="ticks" [class.read]="m.status === 'read'">✓✓</span>
         }
+        @if (receipts() && m.direction === 'out' && m.channel === 'whatsapp' && m.status !== 'failed') {
+          <span class="ticks" [class.read]="m.status === 'read'" [title]="receiptLabel(m.status)">{{
+            m.status === 'queued' ? '🕓' : m.status === 'sent' ? '✓' : '✓✓'
+          }}</span>
+        }
         @if (m.status === 'failed') {
           <span class="failed" [title]="m.error ?? m.meta?.error">⚠ failed</span>
         }
@@ -283,6 +288,8 @@ export class Bubble {
   readonly sender = input<string | null>(null);
   /** Group chats: an incoming message from someone else sits on the left. */
   readonly theirs = input(false);
+  /** Show WhatsApp delivery ticks on OCTO's messages (admin monitor). */
+  readonly receipts = input(false);
   readonly senderColor = computed(() => {
     const s = this.sender() ?? '';
     if (s === 'OCTO') return '#14b8a6';
@@ -298,6 +305,10 @@ export class Bubble {
   /** Admin monitor: show this message's step-by-step trace. */
   readonly trace = output<ChatMessage>();
   readonly time = timeLabel;
+
+  receiptLabel(status: string) {
+    return status === 'read' ? 'Read' : status === 'delivered' ? 'Delivered to the phone' : status === 'sent' ? 'Sent, not delivered yet' : 'Sending';
+  }
 
   readonly mediaUrl = computed(() => {
     const m = this.msg();

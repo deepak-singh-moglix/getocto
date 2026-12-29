@@ -42,11 +42,13 @@ export class MessageLogRepository extends BaseRepository<MessageLog> {
    * A delivery receipt for a message we sent. Failed always wins; otherwise the status only moves
    * forward (receipts can arrive out of order).
    */
-  markDelivery(externalId: string, status: string, error: string | null) {
-    if (status === 'failed') return this.model.updateOne({ direction: 'out', externalId }, { $set: { status, error } });
+  markDelivery(externalId: string, status: string, error: string | null): Promise<MessageLog | null> {
+    const opts = { new: true } as const;
+    if (status === 'failed') return this.one(this.model.findOneAndUpdate({ direction: 'out', externalId }, { $set: { status, error } }, opts).lean());
     const at = DELIVERY_ORDER.indexOf(status);
-    if (at <= 0) return null;
-    return this.model.updateOne({ direction: 'out', externalId, status: { $in: DELIVERY_ORDER.slice(0, at) } }, { $set: { status } });
+    if (at <= 0) return Promise.resolve(null);
+    const before = DELIVERY_ORDER.slice(0, at);
+    return this.one(this.model.findOneAndUpdate({ direction: 'out', externalId, status: { $in: before } }, { $set: { status } }, opts).lean());
   }
 
   /** A conversation's latest messages, newest first. */
@@ -148,5 +150,14 @@ export class MessageLogRepository extends BaseRepository<MessageLog> {
       { $group: { _id: '$phone', last: { $max: '$createdAt' }, n: { $sum: 1 } } },
     ]);
     return groupRows(rows, 'conv');
+  }
+
+  /** WhatsApp messages we sent since a time, counted by their latest delivery status (platform admin). */
+  async deliveryCountsAnyCompany(since: Date): Promise<{ status: string; n: number }[]> {
+    const rows = await this.model.aggregate<{ _id: string; n: number }>([
+      { $match: { direction: 'out', channel: 'whatsapp', createdAt: { $gte: since } } },
+      { $group: { _id: '$status', n: { $sum: 1 } } },
+    ]);
+    return groupRows(rows, 'status');
   }
 }

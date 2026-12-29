@@ -84,7 +84,9 @@ export class MessagingServiceImpl implements MessagingService {
   }
 
   async recordDelivery(externalId: string, status: string, error: string | null) {
-    await this.logs.markDelivery(externalId, status, error);
+    const updated = await this.logs.markDelivery(externalId, status, error);
+    // Live ticks in the admin conversation view.
+    if (updated) this.events.emit({ type: 'message', message: updated });
   }
 
   /**

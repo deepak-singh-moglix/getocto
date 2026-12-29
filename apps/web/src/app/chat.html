@@ -51,6 +51,7 @@
       <octo-bubble
         [msg]="m"
         [brain]="store.showBrain()"
+        [receipts]="true"
         [token]="store.token"
         [sender]="p.role === 'GROUP' ? (m.direction === 'out' ? 'OCTO' : (m.meta?.senderName ?? '+' + m.meta?.from)) : null"
         (tap)="readonly()"

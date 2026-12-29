@@ -113,6 +113,22 @@ export interface CustomerLanguages {
 }
 
 /** GET /admin/failed-sends: an outbound message that did not reach the person. */
+/** WhatsApp messages OCTO sent in a period, by how far each got (Meta's delivery receipts). */
+export interface DeliveryStats {
+  days: number;
+  /** Every WhatsApp message OCTO tried to send. */
+  total: number;
+  /** Accepted by WhatsApp (sent, delivered or read). */
+  sent: number;
+  /** Reached the phone (delivered or read). */
+  delivered: number;
+  /** Opened. Only counted when the person has read receipts on. */
+  read: number;
+  failed: number;
+  /** Still waiting for WhatsApp to accept it. */
+  queued: number;
+}
+
 export interface FailedSend {
   id: string;
   /** Conversation key: a phone, or g:<group>. */

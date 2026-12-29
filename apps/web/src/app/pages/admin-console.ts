@@ -37,7 +37,7 @@ export class AdminConsole implements OnInit, OnDestroy {
         { path: 'customers', label: 'Customers', icon: 'building' },
         { path: 'billing', label: 'Billing', icon: 'card' },
         { path: 'ai-usage', label: 'AI usage', icon: 'cpu' },
-        { path: 'failed-sends', label: 'Failed sends', icon: 'alert' },
+        { path: 'failed-sends', label: 'Delivery', icon: 'alert' },
       ],
     },
     {

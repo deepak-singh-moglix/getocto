@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type { CustomerLanguages, CustomerRow, FailedSend } from '@octo/shared';
+import type { CustomerLanguages, CustomerRow, DeliveryStats, FailedSend } from '@octo/shared';
 import { OnboardingService, SETUP_STEPS } from '../flows/onboarding.service';
 import { setupProgress } from '../flows/onboarding.service.impl';
 import { Wire } from '../common/wire';
@@ -401,8 +401,13 @@ export class PlatformServiceImpl implements PlatformService {
     return this.languages(id);
   }
 
+  async deliveryStats(days: number): Promise<DeliveryStats> {
+    const d = clampDays(days);
+    return deliveryTally(d, await this.messages.deliveryCountsAnyCompany(new Date(Date.now() - d * DAY)));
+  }
+
   async failedSends(days: number): Promise<Wire<FailedSend[]>> {
-    const since = new Date(Date.now() - Math.min(Math.max(days, 1), 90) * DAY);
+    const since = new Date(Date.now() - clampDays(days) * DAY);
     const [rows, map] = await Promise.all([this.messages.failedSinceAnyCompany(since, FAILED_LIMIT), this.phoneMap()]);
     const ids = [...new Set(rows.flatMap((m) => [...(map.get(m.phone) ?? [])]))];
     const names = new Map((await this.companyRepo.names(ids)).map((c) => [idStr(c.id), c.name]));
@@ -432,4 +437,15 @@ function usageOf(a: Activity, days: { day: string; messages: number }[]) {
     templates30d: a?.templates30 ?? 0,
     days,
   };
+}
+
+/** A report period in days: 1 to 90. */
+const clampDays = (days: number) => Math.min(Math.max(Math.floor(days) || 7, 1), 90);
+
+/** Counts by latest status, turned into how many got at least that far. */
+export function deliveryTally(days: number, rows: { status: string; n: number }[]): DeliveryStats {
+  const by = (s: string) => rows.find((r) => r.status === s)?.n ?? 0;
+  const read = by('read');
+  const delivered = by('delivered') + read;
+  return { days, total: rows.reduce((t, r) => t + r.n, 0), sent: by('sent') + delivered, delivered, read, failed: by('failed'), queued: by('queued') };
 }

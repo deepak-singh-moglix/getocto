@@ -9,6 +9,7 @@ import type {
   Customer,
   CustomerLanguages,
   CustomerRow,
+  DeliveryStats,
   FailedSend,
   MessageTraceDto,
   PlatformStats,
@@ -57,6 +58,12 @@ export class PlatformController {
   @Get('failed-sends')
   async failedSends(@Query('days') days?: string): Promise<Wire<FailedSend[]>> {
     return this.platform.failedSends(Number(days) || 7);
+  }
+
+  /** WhatsApp sends in the period, by how far they got: sent, delivered, read, failed. */
+  @Get('delivery-stats')
+  async deliveryStats(@Query('days') days?: string): Promise<DeliveryStats> {
+    return this.platform.deliveryStats(Number(days) || 7);
   }
 
   /** AI spend: totals, breakdowns, most expensive calls. */
