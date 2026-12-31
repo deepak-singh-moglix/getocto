@@ -101,6 +101,15 @@ describe('the same expense sent again', () => {
     assert.equal(s.recorded.length, 1);
   });
 
+  test('a bill photo is saved, so the reused-photo check can alert the owner', async () => {
+    const s = setup([{ groupId: 'g0', total: 3100, items: [], at: twoPm }]);
+    const t = { ...s.turn(), media: { id: 'img1', mimeType: 'image/jpeg' } };
+    const flow = s.flow as any;
+    flow.media = { setMeta: async () => undefined };
+    await s.flow.expense(t, { ...s.interp(), ocrConfidence: 0.95 });
+    assert.equal(s.recorded.length, 1);
+  });
+
   test('a tap (khata payment) is never asked about', async () => {
     const s = setup([{ groupId: 'g0', total: 3100, items: [], at: twoPm }]);
     await s.flow.expense(s.turn(), s.interp('tap'));

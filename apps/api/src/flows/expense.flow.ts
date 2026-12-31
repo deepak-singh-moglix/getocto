@@ -213,7 +213,8 @@ export class ExpenseFlow implements FlowHandler {
       how: res.how,
     };
     // "Abhi tak ka total 3100" after logging 3100 is the same money again: ask before counting it twice.
-    const earlier = interp.engine === 'tap' ? undefined : await this.repeatOf(turn, p);
+    // Not for a bill photo: the reused-photo check below alerts the owner, and a tap must not skip it.
+    const earlier = interp.engine === 'tap' || isImage || clarify.length ? undefined : await this.repeatOf(turn, p);
     if (earlier) return this.askRepeat(turn, p, earlier, res.site.name);
     if (clarify.length) await this.dir.setAwaiting(turn.user.phone, null);
     await this.save(turn, p, res.site.name);
