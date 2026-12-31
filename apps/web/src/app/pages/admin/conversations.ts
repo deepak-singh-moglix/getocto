@@ -13,6 +13,8 @@ import { Sidebar } from '../../sidebar';
       flex: 1;
       display: grid;
       grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+      /* One row the height of the page: an auto row grows to the whole chat and the newest messages get clipped. */
+      grid-template-rows: minmax(0, 1fr);
       min-height: 0;
       height: 100%;
       border-radius: var(--o-radius);
