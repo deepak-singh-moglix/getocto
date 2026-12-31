@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { CATEGORY_LABEL, ExpenseCategory, Interpretation, ExpenseItem } from '../common/types';
-import { fuzzyPick, inr } from '../common/util';
+import { fuzzyPick, inr, istTime } from '../common/util';
 import { AiService } from '../ai/ai.service';
 import { DirectoryService } from '../core/directory.service';
-import { LedgerService } from '../core/ledger.service';
+import { ExpenseGroup, LedgerService } from '../core/ledger.service';
 import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
 import { GuardService } from './guard.service';
@@ -16,6 +16,24 @@ import { langOf } from '../common/i18n';
 import { EXPENSE } from './text/expense.text';
 
 const OCR_MIN = 0.75;
+
+/** An expense with the same total from the same person and site within this time is asked about before saving. */
+export const REPEAT_WINDOW_MS = 2 * 60 * 60_000;
+const REPEAT_ADD_RE = /^(haan|han|ha|yes|naya|nayi|new|alag|add|save)\b/i;
+const REPEAT_SKIP_RE = /^(nahi|nhi|nahin|no|wahi|wohi|same|skip|chhodo|mat)\b/i;
+
+/** An expense waiting for "new or the same one?" */
+interface PendingExpense {
+  siteId: string;
+  items: ExpenseItem[];
+  paidTo: string | null;
+  mediaIds: string[];
+  how: 'explicit' | 'only' | 'active';
+  /** The message the expense came from, when saved later from a button. */
+  sourceId?: string | null;
+}
+
+const sumOf = (items: ExpenseItem[]) => items.reduce((a, b) => a + b.amount, 0);
 
 /** Flow A: imprest credit, cash expenses (voice/text/parchi), balance, undo, correction, site switch. */
 @Injectable()
@@ -41,11 +59,19 @@ export class ExpenseFlow implements FlowHandler {
       buttons: {
         undo: (t, [entry]) => this.undo(t, entry),
         fix_amt: (t, [entry, line]) => this.askFix(t, entry, line),
+        repeat_exp: (t, [choice, key]) => this.onRepeat(t, choice, key),
         switch_site: (t, [entry]) => this.askSwitch(t, entry),
         move: (t, [entry, site]) => this.moveGroup(t, entry, site),
         set_site: (t, [site]) => this.setActive(t, site),
       },
       replies: {
+        // "Naya hai" / "wahi hai" typed instead of tapping; anything else is a new message.
+        EXPENSE_REPEAT: async (turn, _a, ctx) => {
+          const choice = REPEAT_ADD_RE.test(ctx.text) ? 'add' : REPEAT_SKIP_RE.test(ctx.text) ? 'skip' : null;
+          if (!choice) return false;
+          await this.onRepeat(turn, choice);
+          return true;
+        },
         // After [Amount badlo]: "3500", "3.5k", or a voice note saying it.
         FIX_AMOUNT: async (turn, a, ctx) => {
           let amount = parseAmount(ctx.text);
@@ -178,30 +204,43 @@ export class ExpenseFlow implements FlowHandler {
     }
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
-    const site = res.site;
-    const mediaIds = turn.media ? [turn.media.id] : [];
-    const extraMedia = turn.state.awaiting?.type === 'EXPENSE_CLARIFY' ? [turn.state.awaiting.data.mediaId] : [];
+    const clarify = turn.state.awaiting?.type === 'EXPENSE_CLARIFY' ? [String(turn.state.awaiting.data.mediaId)] : [];
+    const p: PendingExpense = {
+      siteId: String(res.site.id),
+      items,
+      paidTo: interp.expense?.paidTo ?? null,
+      mediaIds: [...(turn.media ? [String(turn.media.id)] : []), ...clarify],
+      how: res.how,
+    };
+    // "Abhi tak ka total 3100" after logging 3100 is the same money again: ask before counting it twice.
+    const earlier = interp.engine === 'tap' ? undefined : await this.repeatOf(turn, p);
+    if (earlier) return this.askRepeat(turn, p, earlier, res.site.name);
+    if (clarify.length) await this.dir.setAwaiting(turn.user.phone, null);
+    await this.save(turn, p, res.site.name);
+  }
 
+  /** Writes the expense and replies with the saved total, the site cash left, and [Amount badlo] [Undo]. */
+  private async save(turn: Turn, p: PendingExpense, siteName: string) {
+    const t = EXPENSE(turn);
     const isSupervisor = turn.user.role === 'SUPERVISOR';
     const groupId = await this.ledger.recordExpenses({
       companyId: turn.company.id,
-      siteId: site.id,
-      items,
+      siteId: p.siteId,
+      items: p.items,
       mode: 'CASH',
       holderId: isSupervisor ? turn.user.id : null,
       createdBy: turn.user.id,
-      paidTo: interp.expense?.paidTo ?? null,
-      sourceMessageId: turn.logId,
-      mediaIds: [...mediaIds, ...extraMedia],
+      paidTo: p.paidTo,
+      sourceMessageId: p.sourceId ?? turn.logId,
+      mediaIds: p.mediaIds,
     });
     await this.dir.setLastAction(turn.user.phone, 'LEDGER', groupId);
-    if (extraMedia.length) await this.dir.setAwaiting(turn.user.phone, null);
 
-    const total = items.reduce((a, b) => a + b.amount, 0);
-    const breakdown = items.map((i) => `${CATEGORY_LABEL[i.category as ExpenseCategory] ?? i.category}: ${inr(i.amount)}`).join(', ');
-    let text = t.saved(inr(total), breakdown, site.name);
+    const total = sumOf(p.items);
+    const breakdown = p.items.map((i) => `${CATEGORY_LABEL[i.category as ExpenseCategory] ?? i.category}: ${inr(i.amount)}`).join(', ');
+    let text = t.saved(inr(total), breakdown, siteName);
     if (isSupervisor && !turn.group) {
-      const bal = await this.ledger.walletBalance(turn.company.id, turn.user.id, site.id);
+      const bal = await this.ledger.walletBalance(turn.company.id, turn.user.id, p.siteId);
       text += t.remaining(inr(bal.balance));
       if (bal.balance < 0) text += t.overspent;
     }
@@ -209,15 +248,49 @@ export class ExpenseFlow implements FlowHandler {
       { id: `fix_amt:${groupId}`, title: t.fixAmountBtn },
       { id: `undo:${groupId}`, title: t.undo },
     ];
-    if (res.how === 'active' && turn.sites.length > 1) buttons.unshift({ id: `switch_site:${groupId}`, title: t.switchSiteBtn });
+    if (p.how === 'active' && turn.sites.length > 1) buttons.unshift({ id: `switch_site:${groupId}`, title: t.switchSiteBtn });
     await turn.reply({ kind: 'buttons', text, buttons });
 
     // Silent owner-only checks.
-    if (turn.media && isImage) {
+    if (turn.media?.mimeType.startsWith('image/')) {
       await this.media.setMeta(turn.media.id, { kind: 'PARCHI' });
       await this.guard.checkDuplicateImage({ ...turn.media, kind: 'PARCHI' }, turn.user, total, { groupId });
     }
-    await this.guard.checkRateSpike(turn.company.id, groupId, items, site.name);
+    await this.guard.checkRateSpike(turn.company.id, groupId, p.items, siteName);
+  }
+
+  /** The same person's entry with the same total on the same site in the last two hours, if any. */
+  private async repeatOf(turn: Turn, p: PendingExpense): Promise<ExpenseGroup | undefined> {
+    const since = new Date(Date.now() - REPEAT_WINDOW_MS);
+    const total = sumOf(p.items);
+    return (await this.ledger.recentGroups(turn.company.id, turn.user.id, p.siteId, since)).find((g) => g.total === total);
+  }
+
+  /** "Rs. 3,100 was saved at 2:00 PM too: new, or the same one?" The entry waits 30 minutes for the answer. */
+  private async askRepeat(turn: Turn, p: PendingExpense, earlier: ExpenseGroup, siteName: string) {
+    const t = EXPENSE(turn);
+    const key = String(turn.logId ?? Date.now());
+    await this.dir.setAwaiting(turn.user.phone, 'EXPENSE_REPEAT', { ...p, sourceId: turn.logId ? String(turn.logId) : null, siteName, key }, 30);
+    await turn.reply({
+      kind: 'buttons',
+      text: t.repeatAsk(inr(sumOf(p.items)), istTime(earlier.at), earlier.items.join(', '), siteName),
+      buttons: [
+        { id: `repeat_exp:add:${key}`, title: t.repeatAdd },
+        { id: `repeat_exp:skip:${key}`, title: t.repeatSkip },
+      ],
+    });
+  }
+
+  /** The answer to askRepeat: save the waiting entry, or drop it. A button from an older question does nothing. */
+  async onRepeat(turn: Turn, choice: string, key?: string) {
+    const a = turn.state.awaiting;
+    const t = EXPENSE(turn);
+    if (a?.type !== 'EXPENSE_REPEAT' || (key && a.data?.key !== key)) return turn.reply(t.repeatGone);
+    await this.dir.setAwaiting(turn.user.phone, null);
+    if (choice !== 'add') return turn.reply(t.repeatSkipped);
+    const { siteName, key: _key, ...p } = a.data as PendingExpense & { siteName: string; key: string };
+    if (!turn.sites.some((s) => String(s.id) === p.siteId)) return turn.reply(t.siteNotFound);
+    return this.save(turn, p, siteName);
   }
 
   /* ───────── Balance ───────── */

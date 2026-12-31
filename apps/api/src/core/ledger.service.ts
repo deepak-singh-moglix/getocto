@@ -4,6 +4,14 @@ import { LedgerEntry } from '../schemas';
 
 type Oid = string;
 
+/** One saved expense (a group of lines), summed. */
+export interface ExpenseGroup {
+  groupId: string;
+  total: number;
+  items: string[];
+  at: Date;
+}
+
 /**
  * The money ledger. Every user action creates a *group* of entries (one voice note with
  * labour + diesel = one group of two). Undo/correct/move work on whole groups and never
@@ -28,6 +36,8 @@ export abstract class LedgerService {
     occurredAt?: Date;
   }): Promise<string>;
   abstract group(companyId: Oid, groupId: string): Promise<LedgerEntry[]>;
+  /** One person's active expense entries on a site since a time, newest first: what they already logged. */
+  abstract recentGroups(companyId: Oid, createdBy: Oid, siteId: Oid, since: Date): Promise<ExpenseGroup[]>;
   /** Whether a group still has active lines (a payment not undone). */
   abstract isGroupActive(companyId: Oid, groupId: string): Promise<boolean>;
   /** Marks a whole group (the fraud shield: DUPLICATE_IMAGE, RATE_SPIKE). */

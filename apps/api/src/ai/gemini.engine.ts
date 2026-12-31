@@ -9,7 +9,13 @@ export interface GeminiConfig {
   model: string;
   timeoutMs: number;
   baseUrl?: string;
+  /** Waits before each retry when Gemini is busy (429 / 5xx). */
+  retryDelaysMs?: number[];
 }
+
+/** Gemini answers 503 "high demand" in bursts that pass in a second or two: try again before giving up. */
+const RETRY_DELAYS_MS = [800, 2000];
+const BUSY = new Set([429, 500, 502, 503, 504]);
 
 /**
  * Google Gemini (native generateContent API). Hears WhatsApp voice notes (audio/ogg) and
@@ -81,8 +87,21 @@ export class GeminiEngine implements AiEngine {
     return this.generate(body, trace);
   }
 
-  /** One generateContent call: the answer's text, with usage and the raw response on the trace. */
+  /** generateContent, tried again after a short wait while Gemini says it is busy. */
   private async generate(body: any, trace: LlmTrace): Promise<string> {
+    const delays = this.cfg.retryDelaysMs ?? RETRY_DELAYS_MS;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.call(body, trace);
+      } catch (e) {
+        if (!BUSY.has((e as GeminiError).status) || attempt >= delays.length) throw e;
+        await new Promise((r) => setTimeout(r, delays[attempt]));
+      }
+    }
+  }
+
+  /** One generateContent call: the answer's text, with usage and the raw response on the trace. */
+  private async call(body: any, trace: LlmTrace): Promise<string> {
     const base = (this.cfg.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
     const res = await fetch(`${base}/models/${encodeURIComponent(this.cfg.model)}:generateContent`, {
       method: 'POST',
@@ -94,7 +113,7 @@ export class GeminiEngine implements AiEngine {
     trace.httpStatus = res.status;
     trace.response = json;
     trace.usage = geminiUsage(json?.usageMetadata);
-    if (!res.ok) throw new Error(`Gemini ${res.status}: ${json?.error?.message?.slice(0, 200) ?? 'request failed'}`);
+    if (!res.ok) throw new GeminiError(res.status, `Gemini ${res.status}: ${json?.error?.message?.slice(0, 200) ?? 'request failed'}`);
     const text = (json?.candidates?.[0]?.content?.parts ?? [])
       .filter((p: any) => !p.thought)
       .map((p: any) => p.text ?? '')
@@ -102,6 +121,16 @@ export class GeminiEngine implements AiEngine {
     trace.outputText = text;
     trace.finishReason = json?.candidates?.[0]?.finishReason ?? null;
     return text;
+  }
+}
+
+/** A failed call, with the HTTP status so a busy answer can be retried. */
+class GeminiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
   }
 }
 

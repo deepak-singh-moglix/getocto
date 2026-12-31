@@ -155,6 +155,12 @@ export class AiServiceImpl implements AiService {
       this.log.log(`${r.engine ?? 'engine'} named site "${r.siteName}" that "${said.slice(0, 60)}" does not mention; dropped`);
       r = { ...r, siteName: null };
     }
+    // The model's own words may say something was done ("sara kharcha zero kar diya", "aage se
+    // message nahi karenge"). Only a flow acts, so such a reply would be false: say what OCTO can do.
+    if ((r.intent === 'UNKNOWN' || r.intent === 'HELP') && r.reply && claimsAction(r.reply)) {
+      this.log.warn(`${r.engine ?? 'engine'} reply claimed an action: "${r.reply.slice(0, 80)}"; replaced`);
+      r = { ...r, reply: ctx.replyLanguage === 'en' ? CANT_DO.en : CANT_DO.hinglish };
+    }
     // "arrey ye upi tag nhi tha" is a remark, not a request to see pending payments.
     if (r.intent === 'PENDING_TAGS' && t && !input.audio && !asksForPending(t)) {
       this.log.warn(`${r.engine ?? 'engine'} read "${t}" as PENDING_TAGS; not a pending request`);
@@ -171,6 +177,29 @@ export class AiServiceImpl implements AiService {
     this.log.warn(`${r.engine ?? 'engine'} read "${t}" as ${r.intent}; using MATERIAL_TOTAL`);
     return { ...h, engine: `${r.engine ?? 'llm'}+rules` };
   }
+}
+
+/** Said instead of a model reply that claims an action no flow took. */
+export const CANT_DO = {
+  hinglish:
+    'Maaf kijiye, ye main khud nahi kar sakta. Galat entry ho to *undo* likhein (last entry hat jayegi), ya amount theek karne ke liye likhein: "3000 nahi 3500 tha". Baaki ke liye apne owner ko batayein.',
+  en: 'Sorry, I can\'t do that myself. To remove a wrong entry, type *undo* (it removes the last one), or to fix an amount type: "3000 not 3500". For anything else, please tell your owner.',
+};
+
+/**
+ * Whether a model's free reply says something was done or promised ("zero kar diya", "hata di",
+ * "message nahi karenge", "I've deleted"). Asking or offering ("kar sakte hain") is fine.
+ */
+export function claimsAction(reply: string): boolean {
+  const t = reply.toLowerCase();
+  return (
+    /\b(kar|kr)\s*(diya|diye|di|dia|denge|dunga|dungi|dega|degi)\b/.test(t) ||
+    /\b(hata|mita|badal|cancel|delete|band|update|save)\s*(kar\s*)?(diya|diye|di|dia|denge|dunga|diya hai|di hai)\b/.test(t) ||
+    /\bnahi\s+(karenge|karunga|bhejenge|bhejunga|aayega|aayenge|aayegi)\b/.test(t) ||
+    /\b(zero|delete|deleted|removed|cleared|cancelled|canceled|stopped|reset)\b/.test(t) ||
+    /\b(i|we)\s*('ve|'ll| have| will)\s+(deleted|removed|cleared|stopped|updated|changed|fixed|stop|delete|remove|clear)\b/.test(t) ||
+    /\bwon'?t\s+(message|send|text)\b/.test(t)
+  );
 }
 
 /** The field each intent's flow reads its data from. */

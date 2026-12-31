@@ -5,7 +5,7 @@ import { round2 } from '../common/util';
 import { LedgerEntry } from '../schemas';
 import { EventsService } from './events.service';
 import { LedgerEntryRepository } from '../repositories';
-import { LedgerService } from './ledger.service';
+import { ExpenseGroup, LedgerService } from './ledger.service';
 
 type Oid = string;
 
@@ -99,6 +99,11 @@ export class LedgerServiceImpl implements LedgerService {
     return this.entries.group(companyId, groupId);
   }
 
+  async recentGroups(companyId: Oid, createdBy: Oid, siteId: Oid, since: Date): Promise<ExpenseGroup[]> {
+    const rows = await this.entries.search(companyId, { kind: 'EXPENSE', siteIds: [siteId], createdBy, from: since }, { sort: 'created', limit: 100 });
+    return groupTotals(rows);
+  }
+
   /** Whether a group still has active lines (a payment not undone). */
   isGroupActive(companyId: Oid, groupId: string) {
     return this.entries.isGroupActive(companyId, groupId);
@@ -159,4 +164,17 @@ export class LedgerServiceImpl implements LedgerService {
     const rates = rows.map((r) => r.amount / (r.qty as number));
     return { avg: rates.reduce((a, b) => a + b, 0) / rates.length, n: rates.length };
   }
+}
+
+/** Lines summed per group, newest group first (rows come newest first). */
+export function groupTotals(rows: Pick<LedgerEntry, 'groupId' | 'amount' | 'item' | 'createdAt'>[]): ExpenseGroup[] {
+  const groups = new Map<string, ExpenseGroup>();
+  for (const r of rows) {
+    const g = groups.get(r.groupId) ?? { groupId: r.groupId, total: 0, items: [], at: r.createdAt };
+    g.total = round2(g.total + r.amount);
+    if (r.item) g.items.push(r.item);
+    if (r.createdAt > g.at) g.at = r.createdAt;
+    groups.set(r.groupId, g);
+  }
+  return [...groups.values()];
 }

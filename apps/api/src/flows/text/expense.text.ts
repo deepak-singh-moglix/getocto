@@ -50,6 +50,12 @@ export const EXPENSE = catalogue({
     siteCash: (site: string, bal: string) => `\n${site} Site Cash: *${bal}*`,
     whichActive: 'Kaunsi site active karein?',
     activeSite: (site: string) => `📍 Active site: *${site}*`,
+    repeatAsk: (total: string, at: string, items: string, site: string) =>
+      `⚠️ ${total} abhi ${at} par bhi save hua tha${items ? ` (${items})` : ''} · ${site}.\nYe *naya* kharcha hai, ya wahi dobara bheja?`,
+    repeatAdd: '➕ Naya kharcha',
+    repeatSkip: '✋ Wahi hai',
+    repeatSkipped: '👍 Theek hai, dobara save nahi kiya.',
+    repeatGone: 'Ye sawaal purana ho gaya. Kharcha naya hai to dobara bhejein.',
   },
   en: {
     parchiSkipped: 'Okay, skipped this bill.',
@@ -100,5 +106,11 @@ export const EXPENSE = catalogue({
     siteCash: (site: string, bal: string) => `\n${site} Site Cash: *${bal}*`,
     whichActive: 'Which site should be active?',
     activeSite: (site: string) => `📍 Active site: *${site}*`,
+    repeatAsk: (total: string, at: string, items: string, site: string) =>
+      `⚠️ ${total} was already saved at ${at}${items ? ` (${items})` : ''} · ${site}.\nIs this a *new* expense, or the same one again?`,
+    repeatAdd: '➕ New expense',
+    repeatSkip: '✋ Same one',
+    repeatSkipped: '👍 Okay, not saved again.',
+    repeatGone: 'That question has expired. If it is a new expense, please send it again.',
   },
 });
