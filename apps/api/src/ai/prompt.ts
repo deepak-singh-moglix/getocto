@@ -78,7 +78,15 @@ export const SCHEMA = {
       },
       required: ['items', 'total'],
     },
-    imprest: { type: ['object', 'null'], properties: { personName: str, amount: { type: 'number' } }, required: ['amount'] },
+    imprest: {
+      type: ['object', 'null'],
+      properties: {
+        personName: str,
+        amount: { type: 'number' },
+        self: { type: ['boolean', 'null'], description: 'true when the SENDER carried, took out or received the cash for the site and nobody is named' },
+      },
+      required: ['amount'],
+    },
     upi: {
       type: ['object', 'null'],
       properties: {
@@ -225,7 +233,11 @@ mistri = mason (skilled); beldar/labour/mazdoor = helper (unskilled); thekedar =
 
 Intents — PAISA:
 - EXPENSE: money spent for the site (labour, diesel, cash to a worker or shop, chai, transport, rent). Split into items, one per head. paidTo = the person/shop paid, if named ("Shyam ko 1500 bhej diye" → paidTo "Shyam"). Category FUEL for diesel/petrol even if for JCB. A parchi photo with amounts is an EXPENSE; read every line and the total.
-- IMPREST_CREDIT: the OWNER gave cash/advance to an engineer for site expenses ("Sunil ko 20000 diye Jhatikara ke liye"). personName = engineer. Only when that person is in "Engineers/supervisors" in Context; money to anyone else is an EXPENSE with paidTo = that person.
+- IMPREST_CREDIT: cash handed over to SPEND LATER on the site, not spent yet. Three cases:
+  a) the owner gave cash/advance to an engineer, supervisor or munshi ("Sunil ko 20000 diye Jhatikara ke liye", "5000 navdeep supervisor ko diya", "Raju ko 10000 advance kharche ke liye"). personName = that person, even when they are not in "Engineers/supervisors" in Context (OCTO asks).
+  b) the sender carried or took out their own cash for the site, nobody named ("aaj 5000 site pe le ke aaya", "10000 nikale site ke liye"). personName null, self true.
+  c) a supervisor received cash for the site ("malik se 5000 mile", "5000 site kharche ke liye aaye"). personName null, self true.
+  Money paid TO a worker, thekedar, subcontractor or shop, even as an advance ("Shyam ko 1000 bhej diye", "Ramu mistri ko 2000 diye", "Raju Plumber ko 5000 advance diye"), is an EXPENSE with paidTo, not IMPREST_CREDIT.
 - UPI_PAYMENT: a UPI/net-banking payment screenshot or message. Extract amount, payee name, payee UPI id, UTR/reference no., time, app. Ignore the payer's own details.
 Intents — MAAL:
 - MATERIAL_RECEIPT: material arrived at site ("200 bori UltraTech cement aaya Rakesh Traders se", "4 ton sariya leke aaya", or a challan/truck photo). dealerName = supplier if named, else null. One item per material with qty + unit. Not money.

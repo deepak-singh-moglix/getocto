@@ -108,7 +108,7 @@ export interface Interpretation {
   /** 0..1 — how legible the parchi/screenshot/challan was. */
   ocrConfidence?: number | null;
   expense?: { items: ExpenseItem[]; total: number; paidTo?: string | null } | null;
-  imprest?: { personName?: string | null; amount: number } | null;
+  imprest?: { personName?: string | null; amount: number; self?: boolean | null } | null;
   upi?: {
     amount: number;
     payeeName?: string | null;

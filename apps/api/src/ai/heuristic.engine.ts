@@ -176,13 +176,27 @@ const upiStage: Stage = ({ t, raw, hasImage, imageKind }) => {
   return upi ? { intent: 'UPI_PAYMENT', imageKind: hasImage ? 'UPI_SCREENSHOT' : null, upi } : null;
 };
 
-/** The owner gives cash to an engineer. */
+/** "diya / diye / diay / dia / de diye / dediya / bheja / bhja": gave, with the usual typos. */
+export const GIVE_RE = /\b(gave|given|give|transfer|imprest|advance|d[iy]{1,2}[aey]{1,2}|dia|de ?d[iy]+[aey]*|bhe?j[ae]?|bheji|bhej ?d[iy]+[aey]*)\b/;
+/** "supervisor / supervisior / suprvisor / spervisor / engineer / munshi". */
+export const ROLE_RE = /\b(su?p[ae]?r?v[aei]*[sz][aeiou]*r|engg?[iey]*n[iey]+r|munshi|munsi)\b/;
+/** The sender took or brought cash: "le ke aaya / leke aya / le aaya / laya / nikala / mile". */
+export const BROUGHT_RE = /\b(le ?ke ?a+y[ae]|le ?a+y[ae]|la+y[ae]|le ?ke ?ga+y[ae]|le ?ga+y[ae]|nikal[ae]|mil[aei]|mile)\b/;
+const CASH_FOR_SITE_RE = /\b(site|cash|nakad|paise|paisa|kharche?)\b/;
+
+/** Cash handed over to spend later: to an engineer, to someone named as a supervisor, or the sender's own. */
 const imprestStage: Stage = ({ t, ctx }) => {
-  if (ctx.role !== 'OWNER' || !/\b(gave|given|give|diya|diye|de diya|dediya|de diye|bheja|bheje|transfer|imprest|advance)\b/.test(t)) return null;
-  const person = fuzzyPick(t, ctx.engineers, (e) => [e]);
-  const hit = person && t.includes(person.toLowerCase().split(' ')[0]);
   const amt = amountsIn(t);
-  return hit && amt.length ? { intent: 'IMPREST_CREDIT', imprest: { personName: person, amount: amt[0] } } : null;
+  if (!amt.length) return null;
+  // "5000 site le ke aaya": own cash, not spending. A thing bought ("diesel laya", "cement aaya") is not.
+  if (BROUGHT_RE.test(t) && CASH_FOR_SITE_RE.test(t) && !GIVE_RE.test(t) && !CATEGORY_WORDS.some(([, re]) => re.test(t)))
+    return { intent: 'IMPREST_CREDIT', imprest: { personName: null, amount: amt[0], self: true } };
+  if (ctx.role !== 'OWNER' || !GIVE_RE.test(t)) return null;
+  const person = fuzzyPick(t, ctx.engineers, (e) => [e]);
+  if (person && t.includes(person.toLowerCase().split(' ')[0])) return { intent: 'IMPREST_CREDIT', imprest: { personName: person, amount: amt[0] } };
+  // "5000 navdeep supervisor ko diya": someone named as a supervisor but not on the team; the flow asks.
+  const named = t.match(new RegExp(`\\b([a-z]{3,})\\s+${ROLE_RE.source}`));
+  return named && !NOT_A_NAME.has(named[1]) ? { intent: 'IMPREST_CREDIT', imprest: { personName: titleCase(named[1]), amount: amt[0] } } : null;
 };
 
 /** A haazri caption on a labour photo. */

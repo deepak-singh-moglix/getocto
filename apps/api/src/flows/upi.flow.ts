@@ -19,6 +19,17 @@ const own = (t: Turn) => langOf(t.user, t.company);
 
 type Upi = NonNullable<Interpretation['upi']>;
 
+/** Where a new payment most likely belongs: a supervisor's active site, or the only site. */
+const siteHint = (turn: Turn) =>
+  turn.user.role === 'SUPERVISOR' && turn.state.activeSiteId ? turn.state.activeSiteId : turn.sites.length === 1 ? turn.sites[0].id : null;
+
+/** The payee is the sender ("Yogesh Patel" paid by Yogesh): same first name of 3+ letters. */
+export function sameName(payee: string | null | undefined, sender: string | null | undefined): boolean {
+  const a = normName(payee ?? '').split(' ')[0];
+  const b = normName(sender ?? '').split(' ')[0];
+  return a.length >= 3 && a === b;
+}
+
 /** A UPI screenshot this soon after a delivery entry is asked about ("is it for that material?"). */
 const MATERIAL_LINK_MINUTES = 5;
 
@@ -61,6 +72,7 @@ export class UpiFlow implements FlowHandler {
         payee_skip: (t, [payee]) => this.setPayeeLabel(t, payee, null),
         upi_mat: (t, [payment, receipt]) => this.linkToMaterial(t, payment, receipt),
         upi_mat_no: (t, [payment]) => this.notForMaterial(t, payment),
+        upi_self: (t, [payment, choice]) => this.onSelf(t, payment, choice),
       },
       replies: {
         // Optional: only a short name is saved. A question or a new entry skips the question.
@@ -131,6 +143,8 @@ export class UpiFlow implements FlowHandler {
     };
     const who = `${base.payeeName ?? t.unknownPayee}${payee?.label ? ` (${payee.label})` : ''}`;
 
+    // Paid to the sender's own name: usually money they received. Ask before it waits as a new payee.
+    if (!payee?.category && !payee?.ignore && sameName(base.payeeName, turn.user.name)) return this.askSelf(turn, base);
     if (payee?.ignore) {
       await this.payments.create({ ...base, status: 'IGNORED', category: 'PERSONAL' });
       await turn.reply(t.ignored(inr(upi.amount), who));
@@ -155,8 +169,7 @@ export class UpiFlow implements FlowHandler {
     }
 
     // Unknown payee: park quietly, ask the owner once at 7 PM.
-    const siteHint = turn.user.role === 'SUPERVISOR' && turn.state.activeSiteId ? turn.state.activeSiteId : turn.sites.length === 1 ? turn.sites[0].id : null;
-    const p = await this.payments.create({ ...base, status: 'PENDING_TAG', siteId: fresh?.siteId ?? siteHint });
+    const p = await this.payments.create({ ...base, status: 'PENDING_TAG', siteId: fresh?.siteId ?? siteHint(turn) });
     await this.dir.setLastAction(turn.user.phone, 'UPI', String(p.id));
     const saved = t.saved(inr(upi.amount), who, upi.utr ? t.utr(maskUtr(upi.utr)) : '');
     if (fresh) {
@@ -174,6 +187,46 @@ export class UpiFlow implements FlowHandler {
     const msg = saved + t.newPayee;
     if (turn.user.role === 'OWNER') await turn.reply({ kind: 'buttons', text: msg, buttons: [{ id: `upi_ask:${p.id}`, title: t.tagNow }] });
     else await turn.reply(msg);
+  }
+
+  /** "Rs. 7,500 → Yogesh Patel: that is your own name. Received, or paid someone?" It waits as pending meanwhile. */
+  private async askSelf(turn: Turn, base: Partial<UpiPayment>) {
+    const t = UPI(turn);
+    const p = await this.payments.create({ ...base, status: 'PENDING_TAG', siteId: siteHint(turn) });
+    await this.dir.setLastAction(turn.user.phone, 'UPI', String(p.id));
+    await turn.reply({
+      kind: 'buttons',
+      text: t.selfAsk(inr(p.amount), p.payeeName ?? ''),
+      buttons: [
+        { id: `upi_self:${p.id}:got`, title: t.selfGot },
+        { id: `upi_self:${p.id}:paid`, title: t.selfPaid },
+      ],
+    });
+  }
+
+  /** The answer to askSelf. Received: not an expense; for a supervisor it is site cash they now hold. */
+  async onSelf(turn: Turn, paymentId: string, choice: string) {
+    const t = UPI(turn);
+    const p = await this.payments.inCompany(turn.company.id, paymentId);
+    if (!p || p.status !== 'PENDING_TAG' || String(p.submittedBy) !== String(turn.user.id)) return turn.reply(t.selfGone);
+    if (choice !== 'got') return turn.reply(t.selfKept);
+    const supervisor = turn.user.role !== 'OWNER';
+    if (supervisor && !p.siteId) return turn.reply(t.selfNoSite);
+    await this.payments.update(turn.company.id, p.id, { status: 'IGNORED', category: 'PERSONAL' });
+    if (!supervisor) return turn.reply(t.selfIgnored(inr(p.amount)));
+    const siteId = p.siteId!;
+    const groupId = await this.ledger.creditImprest({
+      companyId: turn.company.id,
+      siteId,
+      holderId: turn.user.id,
+      amount: p.amount,
+      createdBy: turn.user.id,
+      sourceMessageId: turn.logId,
+    });
+    await this.dir.setLastAction(turn.user.phone, 'LEDGER', groupId);
+    const bal = await this.ledger.walletBalance(turn.company.id, turn.user.id, siteId);
+    const site = turn.sites.find((s) => String(s.id) === String(siteId))?.name ?? '';
+    return turn.reply({ kind: 'buttons', text: t.selfCash(inr(p.amount), site, inr(bal.balance)), buttons: [{ id: `undo:${groupId}`, title: t.undo }] });
   }
 
   /** A UTR already on record: saves this copy as DUPLICATE, says so, and tells the owner if someone else sent it. */

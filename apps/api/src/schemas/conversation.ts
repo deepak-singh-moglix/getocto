@@ -27,6 +27,7 @@ export type AwaitingType =
   | 'DEALER_PAY'
   | 'FIX_AMOUNT'
   | 'EXPENSE_REPEAT'
+  | 'CASH_KIND'
   | 'STOCK_FIX'
   | 'SHARE_PDF';
 

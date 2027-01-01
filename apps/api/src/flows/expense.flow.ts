@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CATEGORY_LABEL, ExpenseCategory, Interpretation, ExpenseItem } from '../common/types';
+import { CATEGORY_LABEL, ExpenseCategory, Interpretation } from '../common/types';
 import { fuzzyPick, inr, istTime } from '../common/util';
 import { AiService } from '../ai/ai.service';
 import { DirectoryService } from '../core/directory.service';
@@ -14,26 +14,11 @@ import { LedgerEntry } from '../schemas';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { langOf } from '../common/i18n';
 import { EXPENSE } from './text/expense.text';
+import { CashKind, PendingExpense, REPEAT_ADD_RE, REPEAT_SKIP_RE, REPEAT_WINDOW_MS, cashAnswerOf, cashKindOf, clarifyItems, sumOf } from './expense.helpers';
+
+export { REPEAT_WINDOW_MS } from './expense.helpers';
 
 const OCR_MIN = 0.75;
-
-/** An expense with the same total from the same person and site within this time is asked about before saving. */
-export const REPEAT_WINDOW_MS = 2 * 60 * 60_000;
-const REPEAT_ADD_RE = /^(haan|han|ha|yes|naya|nayi|new|alag|add|save)\b/i;
-const REPEAT_SKIP_RE = /^(nahi|nhi|nahin|no|wahi|wohi|same|skip|chhodo|mat)\b/i;
-
-/** An expense waiting for "new or the same one?" */
-interface PendingExpense {
-  siteId: string;
-  items: ExpenseItem[];
-  paidTo: string | null;
-  mediaIds: string[];
-  how: 'explicit' | 'only' | 'active';
-  /** The message the expense came from, when saved later from a button. */
-  sourceId?: string | null;
-}
-
-const sumOf = (items: ExpenseItem[]) => items.reduce((a, b) => a + b.amount, 0);
 
 /** Flow A: imprest credit, cash expenses (voice/text/parchi), balance, undo, correction, site switch. */
 @Injectable()
@@ -60,11 +45,19 @@ export class ExpenseFlow implements FlowHandler {
         undo: (t, [entry]) => this.undo(t, entry),
         fix_amt: (t, [entry, line]) => this.askFix(t, entry, line),
         repeat_exp: (t, [choice, key]) => this.onRepeat(t, choice, key),
+        cash_kind: (t, [choice, key]) => this.onCash(t, choice, key),
         switch_site: (t, [entry]) => this.askSwitch(t, entry),
         move: (t, [entry, site]) => this.moveGroup(t, entry, site),
         set_site: (t, [site]) => this.setActive(t, site),
       },
       replies: {
+        // "Kharcha tha" / "sirf cash" typed instead of tapping; anything else is a new message.
+        CASH_KIND: async (turn, _a, ctx) => {
+          const choice = cashAnswerOf(ctx.text);
+          if (!choice) return false;
+          await this.onCash(turn, choice);
+          return true;
+        },
         // "Naya hai" / "wahi hai" typed instead of tapping; anything else is a new message.
         EXPENSE_REPEAT: async (turn, _a, ctx) => {
           const choice = REPEAT_ADD_RE.test(ctx.text) ? 'add' : REPEAT_SKIP_RE.test(ctx.text) ? 'skip' : null;
@@ -89,23 +82,7 @@ export class ExpenseFlow implements FlowHandler {
           if (turn.media?.mimeType.startsWith('image/')) return false;
           const interp = await ctx.interpret('total amount and items of a blurry bill (parchi)');
           if (interp.intent === 'UNDO' || interp.intent === 'REPORT') return false;
-          // The model may read "450 ka cement bori 1" as a delivery; with an amount it is the bill's total.
-          const mat = interp.material;
-          const items: ExpenseItem[] =
-            interp.expense?.items ??
-            (interp.upi
-              ? [{ category: 'OTHER' as const, item: interp.upi.payeeName ?? 'Parchi', amount: interp.upi.amount }]
-              : mat?.amount
-                ? [
-                    {
-                      category: 'MATERIAL' as const,
-                      item: mat.items?.map((i) => i.material).join(', ') || 'Material',
-                      qty: mat.items?.length === 1 ? mat.items[0].qty : null,
-                      unit: mat.items?.length === 1 ? mat.items[0].unit : null,
-                      amount: mat.amount,
-                    },
-                  ]
-                : []);
+          const items = clarifyItems(interp);
           // No amount: "skip" drops the photo; anything else ("Hi", a question) is a new message.
           // Asking again here kept people stuck for the question's two hours.
           if (!items.length) {
@@ -128,6 +105,9 @@ export class ExpenseFlow implements FlowHandler {
     const engineers = await this.dir.companySupervisors(turn.company.id);
     const engineer = fuzzyPick(person, engineers, (e) => [e.name]);
     const t = EXPENSE(turn);
+    // Cash that may not be spending ("5000 site le ke aaya", an advance to someone not on the team): ask first.
+    const kind = amount ? cashKindOf(turn.user.role, !!interp.imprest?.self, person, !!engineer) : null;
+    if (kind && !(kind === 'team' && (await this.isKnownPayee(turn, person)))) return this.askCash(turn, kind, interp, amount, person, forcedSiteId);
     // Not one of the engineers ("Shyam ko 1000 bhej diye"): money paid to a worker or shop,
     // so it is an expense paid to them, not site cash.
     if (!engineer && person && amount) {
@@ -292,6 +272,63 @@ export class ExpenseFlow implements FlowHandler {
     const { siteName, key: _key, ...p } = a.data as PendingExpense & { siteName: string; key: string };
     if (!turn.sites.some((s) => String(s.id) === p.siteId)) return turn.reply(t.siteNotFound);
     return this.save(turn, p, siteName);
+  }
+
+  /** A subcontractor or dealer already in OCTO ("Raju Plumber ko 5000 advance"): paying them is an expense, no question. */
+  private async isKnownPayee(turn: Turn, person: string | null) {
+    const known = [...(await this.dir.companyTrades(turn.company.id)), ...(await this.dir.companyDealers(turn.company.id))];
+    return !!fuzzyPick(person, known, (k) => [k.name]);
+  }
+
+  /** "Was this spent, or only cash?" Nothing is saved until the answer; the question waits 30 minutes. */
+  private async askCash(turn: Turn, kind: CashKind, interp: Interpretation, amount: number, person: string | null, forcedSiteId?: string) {
+    const res = await this.sites.resolve(turn, interp, forcedSiteId);
+    if (!res) return;
+    const t = EXPENSE(turn);
+    const key = String(turn.logId ?? Date.now());
+    const p: PendingExpense = {
+      siteId: String(res.site.id),
+      items: [{ category: 'PETTY', item: person ?? t.cashItem, qty: null, unit: null, amount }],
+      paidTo: person,
+      mediaIds: turn.media ? [String(turn.media.id)] : [],
+      how: res.how,
+      sourceId: turn.logId ? String(turn.logId) : null,
+    };
+    await this.dir.setAwaiting(turn.user.phone, 'CASH_KIND', { ...p, kind, person, siteName: res.site.name, key }, 30);
+    await turn.reply({
+      kind: 'buttons',
+      text: t.cashAsk[kind](inr(amount), person ?? '', res.site.name),
+      buttons: [
+        { id: `cash_kind:exp:${key}`, title: t.cashExpBtn },
+        { id: `cash_kind:cash:${key}`, title: t.cashBtn[kind] },
+      ],
+    });
+  }
+
+  /** The answer to askCash: save it as an expense, or as what it really was. A button from an older question does nothing. */
+  async onCash(turn: Turn, choice: string, key?: string) {
+    const a = turn.state.awaiting;
+    const t = EXPENSE(turn);
+    if (a?.type !== 'CASH_KIND' || (key && a.data?.key !== key)) return turn.reply(t.repeatGone);
+    await this.dir.setAwaiting(turn.user.phone, null);
+    const { siteName, kind, person, key: _key, ...p } = a.data as PendingExpense & { siteName: string; kind: CashKind; person: string | null; key: string };
+    if (!turn.sites.some((s) => String(s.id) === p.siteId)) return turn.reply(t.siteNotFound);
+    if (choice === 'exp') return this.save(turn, p, siteName);
+    const amount = inr(sumOf(p.items));
+    if (kind === 'team') return turn.reply(t.cashNotTeam(amount, person ?? ''));
+    if (kind === 'own') return turn.reply(t.cashOwn(amount));
+    // A supervisor's own site cash: it adds to what they hold, like an imprest from the owner.
+    const groupId = await this.ledger.creditImprest({
+      companyId: turn.company.id,
+      siteId: p.siteId,
+      holderId: turn.user.id,
+      amount: sumOf(p.items),
+      createdBy: turn.user.id,
+      sourceMessageId: p.sourceId ?? turn.logId,
+    });
+    await this.dir.setLastAction(turn.user.phone, 'LEDGER', groupId);
+    const bal = await this.ledger.walletBalance(turn.company.id, turn.user.id, p.siteId);
+    return turn.reply({ kind: 'buttons', text: t.cashGot(amount, siteName, inr(bal.balance)), buttons: [{ id: `undo:${groupId}`, title: t.undo }] });
   }
 
   /* ───────── Balance ───────── */

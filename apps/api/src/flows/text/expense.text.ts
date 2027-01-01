@@ -56,6 +56,21 @@ export const EXPENSE = catalogue({
     repeatSkip: '✋ Wahi hai',
     repeatSkipped: '👍 Theek hai, dobara save nahi kiya.',
     repeatGone: 'Ye sawaal purana ho gaya. Kharcha naya hai to dobara bhejein.',
+    cashItem: 'Site cash',
+    cashAsk: {
+      team: (amount: string, person: string, site: string) =>
+        `💰 ${amount} → ${person} · ${site}\n${person} aapki OCTO team mein nahi hain. Ye *kharcha* tha (kaam ya saamaan ka), ya site ke liye *advance*?`,
+      own: (amount: string, _person: string, site: string) =>
+        `💰 ${amount} · ${site}\nYe site pe *kharch* hua, ya sirf cash site pe le gaye (abhi kharch nahi hua)?`,
+      got: (amount: string, _person: string, site: string) => `💰 ${amount} · ${site}\nYe cash aapko site ke liye *mila*, ya aapne *kharch* kiya?`,
+    },
+    cashExpBtn: '💸 Kharcha tha',
+    cashBtn: { team: '👷 Advance tha', own: '💼 Sirf cash tha', got: '📥 Mujhe mila' },
+    cashNotTeam: (amount: string, person: string) =>
+      `👍 ${amount} kharche mein nahi joda.\n${person} OCTO mein aapki team mein nahi hain, isliye advance unke naam nahi likh sakte. Pehle add karein: "${person} supervisor 98XXXXXXXX", phir "${amount} ${person} ko diye" dobara bhejein.`,
+    cashOwn: (amount: string) =>
+      `👍 ${amount} kharche mein nahi joda: ye aapka apna cash hai. Site pe jo kharch ho, woh bhejte rahein (jaise "800 ka diesel").`,
+    cashGot: (amount: string, site: string, bal: string) => `✅ ${amount} aapke site cash mein joda · ${site}\nSite Cash: *${bal}*`,
   },
   en: {
     parchiSkipped: 'Okay, skipped this bill.',
@@ -112,5 +127,19 @@ export const EXPENSE = catalogue({
     repeatSkip: '✋ Same one',
     repeatSkipped: '👍 Okay, not saved again.',
     repeatGone: 'That question has expired. If it is a new expense, please send it again.',
+    cashItem: 'Site cash',
+    cashAsk: {
+      team: (amount: string, person: string, site: string) =>
+        `💰 ${amount} → ${person} · ${site}\n${person} is not on your OCTO team. Was this an *expense* (for work or material), or an *advance* for the site?`,
+      own: (amount: string, _person: string, site: string) =>
+        `💰 ${amount} · ${site}\nWas this *spent* at the site, or did you just take the cash there (not spent yet)?`,
+      got: (amount: string, _person: string, site: string) => `💰 ${amount} · ${site}\nDid you *receive* this cash for the site, or did you *spend* it?`,
+    },
+    cashExpBtn: '💸 It was spent',
+    cashBtn: { team: '👷 An advance', own: '💼 Just cash', got: '📥 I received it' },
+    cashNotTeam: (amount: string, person: string) =>
+      `👍 ${amount} not added as an expense.\n${person} is not on your OCTO team, so the advance can't be put in their name. Add them first: "${person} supervisor 98XXXXXXXX", then send "Gave ${person} ${amount}" again.`,
+    cashOwn: (amount: string) => `👍 ${amount} not added as an expense: it is your own cash. Keep sending what gets spent at the site (e.g. "800 diesel").`,
+    cashGot: (amount: string, site: string, bal: string) => `✅ ${amount} added to your site cash · ${site}\nSite Cash: *${bal}*`,
   },
 });

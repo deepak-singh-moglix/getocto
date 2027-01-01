@@ -46,6 +46,15 @@ export const UPI = catalogue({
     askLabel: (payee: string) => `\nAage se ${payee} ke payments apne aap tag honge.\n\nInhe kya naam dein? (jaise "Sariya Dealer") — ya Skip.`,
     skip: 'Skip',
     labelSaved: (label: string) => `🏷️ Saved: ${label}`,
+    selfAsk: (amount: string, name: string) =>
+      `💰 ${amount} → *${name}*: ye aapka apna naam hai.\nYe paisa aapko *mila* (site ke liye), ya aapne kisi ko *pay* kiya?`,
+    selfGot: '📥 Mujhe mila',
+    selfPaid: '💸 Maine pay kiya',
+    selfGone: 'Ye payment ab pending nahi hai.',
+    selfKept: '👍 Theek hai. 7 PM ko Malik se poochenge ye kis site/head ka tha.',
+    selfIgnored: (amount: string) => `👍 ${amount} kharche mein nahi joda: aapko mila paisa hai.`,
+    selfCash: (amount: string, site: string, bal: string) => `✅ ${amount} aapke site cash mein joda · ${site}\nSite Cash: *${bal}*`,
+    selfNoSite: 'Kis site ke liye mila? Bolein, jaise "7500 mile Sector 57".',
   },
   en: {
     ownerOnly: 'This is only for the owner.',
@@ -92,5 +101,14 @@ export const UPI = catalogue({
       `\nFrom now on, payments to ${payee} will be tagged automatically.\n\nWhat should we call them? (e.g. "Sariya Dealer") — or Skip.`,
     skip: 'Skip',
     labelSaved: (label: string) => `🏷️ Saved: ${label}`,
+    selfAsk: (amount: string, name: string) =>
+      `💰 ${amount} → *${name}*: that is your own name.\nDid you *receive* this money (for the site), or did you *pay* someone?`,
+    selfGot: '📥 I received it',
+    selfPaid: '💸 I paid someone',
+    selfGone: 'This payment is no longer pending.',
+    selfKept: "👍 Okay. We'll ask the owner at 7 PM which site/head it was for.",
+    selfIgnored: (amount: string) => `👍 ${amount} not added as an expense: it is money you received.`,
+    selfCash: (amount: string, site: string, bal: string) => `✅ ${amount} added to your site cash · ${site}\nSite Cash: *${bal}*`,
+    selfNoSite: 'Which site was it for? Say it, e.g. "Received 7500 for Sector 57".',
   },
 });
