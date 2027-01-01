@@ -38,6 +38,8 @@ export abstract class LedgerService {
   abstract group(companyId: Oid, groupId: string): Promise<LedgerEntry[]>;
   /** One person's active expense entries on a site since a time, newest first: what they already logged. */
   abstract recentGroups(companyId: Oid, createdBy: Oid, siteId: Oid, since: Date): Promise<ExpenseGroup[]>;
+  /** A live cash expense on the site that IST day with this amount (one line or the whole entry): maybe the same spend as a UPI. */
+  abstract cashTwin(companyId: Oid, siteId: Oid, amount: number, day: Date): Promise<ExpenseGroup | null>;
   /** Whether a group still has active lines (a payment not undone). */
   abstract isGroupActive(companyId: Oid, groupId: string): Promise<boolean>;
   /** Marks a whole group (the fraud shield: DUPLICATE_IMAGE, RATE_SPIKE). */

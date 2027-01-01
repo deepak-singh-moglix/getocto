@@ -91,6 +91,10 @@ Supervisor site par verify karenge, phir Malik payment karenge.`,
     added: 'add ho gaye',
     updated: 'update ho gaye',
     supervisorAdded: (name: string, phone: string, status: string, sites: string) => `👷 ${name} (${phone}) ${status} → ${sites}`,
+    nameHint: (phone: string) => `\n\n✏️ Inka asli naam kya hai? Aise likhein: "Ramesh supervisor ${phone}"`,
+    alreadyTeam: (name: string, phone: string) =>
+      `ℹ️ ${phone} pehle se aapki team mein ${name} ke naam se hai, isliye dealer nahi banaya. Ek number ek hi role mein rehta hai.`,
+    alreadyDealer: (phone: string) => `ℹ️ ${phone} aapke dealer ka number hai, isliye supervisor nahi banaya. Ek number ek hi role mein rehta hai.`,
     supervisorWelcome: (name: string, by: string, company: string, sites: string, help: string) =>
       `🙏 Namaste ${name}! ${by} (${company}) ne aapko OCTO par ${sites} site ke liye add kiya hai.\n\n${help}`,
     ownerAddsDealer: 'Dealer sirf Malik add kar sakte hain.',
@@ -201,6 +205,10 @@ The supervisor will verify on site, then the owner will pay.`,
     added: 'added',
     updated: 'updated',
     supervisorAdded: (name: string, phone: string, status: string, sites: string) => `👷 ${name} (${phone}) ${status} → ${sites}`,
+    nameHint: (phone: string) => `\n\n✏️ What's their real name? Type it like: "Ramesh supervisor ${phone}"`,
+    alreadyTeam: (name: string, phone: string) =>
+      `ℹ️ ${phone} is already on your team as ${name}, so I didn't add them as a dealer. One number keeps one role.`,
+    alreadyDealer: (phone: string) => `ℹ️ ${phone} is your dealer's number, so I didn't add it as a supervisor. One number keeps one role.`,
     supervisorWelcome: (name: string, by: string, company: string, sites: string, help: string) =>
       `🙏 Hello ${name}! ${by} (${company}) has added you on OCTO for the ${sites} site.\n\n${help}`,
     ownerAddsDealer: 'Only the owner can add a dealer.',

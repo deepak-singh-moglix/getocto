@@ -17,6 +17,11 @@ import { QUERY } from './text/query.text';
 /** Flow C: 6 PM progress & labour prompt (utility template), replies and site photos. */
 @Injectable()
 export class ProgressFlow implements FlowHandler {
+  /** Photos closer than this are one album; the album's reply goes after QUIET_MS without another. */
+  static BURST_MS = 60_000;
+  static QUIET_MS = 8_000;
+  private readonly bursts = new Map<string, { last: number; more: number; total: number; timer: NodeJS.Timeout | null }>();
+
   constructor(
     private readonly progress: DailyProgressRepository,
     private readonly dir: DirectoryService,
@@ -102,17 +107,47 @@ export class ProgressFlow implements FlowHandler {
     });
 
     const t = PROGRESS(turn);
+    // An album: the 2 photos asked for get the usual reply, the rest one "N more saved" when they stop coming.
+    if (isPhoto && !work.length && !Object.keys(set).length && this.inBurst(turn, String(res.site.id), res.site.name, doc!.photoIds.length)) return;
     const labour = labourText(doc!);
     const parts: string[] = [];
     if (work.length) parts.push(t.work(work.join('; ')));
     if (labour) parts.push(t.labour(labour));
     if (isPhoto) parts.push(t.photoSaved(doc!.photoIds.length));
-    const need = doc!.photoIds.length < 2 ? t.needPhotos(2 - doc!.photoIds.length) : '';
+    // "kal wali hi photo hai": they answered about photos; don't ask again.
+    const aboutPhotos = !isPhoto && PHOTO_WORD_RE.test(turn.msg.text ?? '');
+    const need = doc!.photoIds.length < 2 && !aboutPhotos ? t.needPhotos(2 - doc!.photoIds.length) : '';
     // Photos asked for: the next ones without a caption belong to this report, not "ye kya hai?".
     if (need && (!turn.state.awaiting || turn.state.awaiting.type === 'PROGRESS') && !turn.group) {
       await this.dir.setAwaiting(turn.user.phone, 'PROGRESS', { siteId: String(res.site.id), dateKey }, PHOTO_WAIT_MINUTES);
     }
     await turn.reply(`${t.saved(res.site.name)}${parts.length ? '\n' + parts.join('\n') : ''}${need}`);
+  }
+
+  /**
+   * Photos of one album arrive a second or two apart. True when this photo follows another for the
+   * same site within BURST_MS: it is counted, and one reply goes when the burst ends.
+   */
+  private inBurst(turn: Turn, siteId: string, siteName: string, total: number): boolean {
+    const key = `${turn.user.phone}:${siteId}`;
+    const now = Date.now();
+    const b = this.bursts.get(key);
+    if (!b || now - b.last > ProgressFlow.BURST_MS) {
+      if (b?.timer) clearTimeout(b.timer);
+      this.bursts.set(key, { last: now, more: 0, total, timer: null });
+      return false;
+    }
+    b.last = now;
+    b.total = total;
+    // The 2 photos asked for keep their own "Photo 2 saved".
+    if (total <= 2) return false;
+    if (b.timer) clearTimeout(b.timer);
+    b.more++;
+    b.timer = setTimeout(() => {
+      this.bursts.delete(key);
+      turn.reply(PROGRESS(turn).morePhotos(b.more, siteName, b.total)).catch(() => undefined);
+    }, ProgressFlow.QUIET_MS);
+    return true;
   }
 
   /** The site's progress so far today, read-only. */
@@ -168,6 +203,9 @@ export class ProgressFlow implements FlowHandler {
     return this.progress.onDay(companyId, dateKey);
   }
 }
+
+/** A message that talks about photos ("kal wali hi photo hai", "pic bheji thi"). */
+const PHOTO_WORD_RE = /\b(photo|photos|foto|fotu|pic|pics|picture|tasveer|image)\b/i;
 
 /** How long caption-less photos count as site photos after a report that asked for them. */
 const PHOTO_WAIT_MINUTES = 30;

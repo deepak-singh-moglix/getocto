@@ -9,6 +9,9 @@ export type Actor =
 
 export { escapeRe } from '../common/util';
 
+/** A role or placeholder saved as a person's name ("Supervisor", "Contact"): a real name is still needed. */
+export const ROLE_NAME_RE = /^\s*(supervisor|supervisior|suprvisor|dealer|contact|munshi|engineer|site engineer|thekedar|contractor|owner|malik|ji|sir)\s*$/i;
+
 /** Who is who: companies, sites, owners, supervisors, dealers. */
 export abstract class DirectoryService {
   /** Who is messaging: looked up by phone across all companies (a phone belongs to one). */

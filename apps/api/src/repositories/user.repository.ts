@@ -50,6 +50,10 @@ export class UserRepository extends BaseRepository<User> {
     return this.model.updateOne({ _id: id, companyId }, { $set: { siteIds, active: true } });
   }
 
+  rename(companyId: Ref, id: Ref, name: string) {
+    return this.model.updateOne({ _id: id, companyId }, { $set: { name } });
+  }
+
   /** Whether this phone is an active owner of the company. */
   async isActiveOwner(companyId: Ref, phone: string): Promise<boolean> {
     return !!(await this.model.exists({ phone, role: 'OWNER', companyId, active: true }));

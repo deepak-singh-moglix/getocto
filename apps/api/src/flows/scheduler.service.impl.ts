@@ -106,7 +106,9 @@ export class SchedulerServiceImpl implements SchedulerService {
           for (const site of sites) {
             // An owner who is their own supervisor is asked about every site.
             const onSite = sups.filter((u) => u.siteIds.some((id) => String(id) === String(site.id)));
-            for (const sup of owner ? [...onSite, owner] : onSite) {
+            // One question per phone per site, however the people are saved.
+            const people = [...new Map((owner ? [...onSite, owner] : onSite).map((u) => [u.phone, u])).values()];
+            for (const sup of people) {
               if (job === 'progress-prompt') await this.progress.promptSupervisor(sup, site, langOf(sup, company));
               else await this.labour.promptSupervisor(sup, site, langOf(sup, company));
               sent++;

@@ -69,6 +69,7 @@ export class UpiFlow implements FlowHandler {
         upi_ask: (t, [payment]) => this.askOne(t, payment),
         upi_cat: (t, [payment, cat]) => this.onCategory(t, payment, cat as ExpenseCategory),
         upi_site: (t, [payment, cat, site]) => this.onSite(t, payment, cat as ExpenseCategory, site),
+        upi_twin: (t, [group]) => this.dropTwin(t, group),
         payee_skip: (t, [payee]) => this.setPayeeLabel(t, payee, null),
         upi_mat: (t, [payment, receipt]) => this.linkToMaterial(t, payment, receipt),
         upi_mat_no: (t, [payment]) => this.notForMaterial(t, payment),
@@ -422,15 +423,26 @@ export class UpiFlow implements FlowHandler {
       await this.postToLedger(tg as UpiPayment, payee, turn.user.id);
     }
 
+    // The same spend may already be in as cash (a bill photo of the fuel paid by UPI).
+    const twin = await this.ledger.cashTwin(p.companyId, site.id, p.amount, p.paidAt);
     await this.dir.setAwaiting(turn.user.phone, 'PAYEE_LABEL', { payeeId: String(payee.id) }, OPTIONAL_PROMPT_MINUTES);
     await turn.reply({
       kind: 'buttons',
       text:
         t.tagged(inr(p.amount), p.payeeName ?? t.payee, site.name, cat) +
         (others.length ? t.othersTagged(others.length) : '') +
+        (twin ? t.cashTwin(inr(twin.total), twin.items.join(', ') || t.payee) : '') +
         t.askLabel(p.payeeName ?? t.thisPayee),
-      buttons: [{ id: `payee_skip:${payee.id}`, title: t.skip }],
+      buttons: [...(twin ? [{ id: `upi_twin:${twin.groupId}`, title: t.twinDrop }] : []), { id: `payee_skip:${payee.id}`, title: t.skip }],
     });
+  }
+
+  /** [Cash entry hatao]: the cash copy of a UPI spend is reversed; the UPI stays. */
+  async dropTwin(turn: Turn, groupId: string) {
+    const t = UPI(turn);
+    if (turn.user.role !== 'OWNER') return turn.reply(t.tagOwnerOnly);
+    const n = await this.ledger.reverseGroup(turn.company.id, groupId, 'SAME_AS_UPI');
+    return turn.reply(n ? t.twinDropped : t.twinGone);
   }
 
   async setPayeeLabel(turn: Turn, payeeId: string, label: string | null) {

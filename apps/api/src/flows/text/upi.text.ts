@@ -44,6 +44,11 @@ export const UPI = catalogue({
     othersTagged: (n: number) => `\n+${n} aur payment isi payee ke auto-tag kiye.`,
     thisPayee: 'is payee',
     askLabel: (payee: string) => `\nAage se ${payee} ke payments apne aap tag honge.\n\nInhe kya naam dein? (jaise "Sariya Dealer") — ya Skip.`,
+    cashTwin: (amount: string, items: string) =>
+      `\n\n⚠️ Isi site par aaj ${amount} cash mein bhi likha hai (${items}). Agar ye wahi kharcha hai to cash wali entry hata dein, warna dono rahengi.`,
+    twinDrop: '↩️ Cash entry hatao',
+    twinDropped: '✅ Cash wali entry hata di. UPI wali rahi.',
+    twinGone: 'Ye cash entry pehle hi hat chuki hai.',
     skip: 'Skip',
     labelSaved: (label: string) => `🏷️ Saved: ${label}`,
     selfAsk: (amount: string, name: string) =>
@@ -99,6 +104,11 @@ export const UPI = catalogue({
     thisPayee: 'this payee',
     askLabel: (payee: string) =>
       `\nFrom now on, payments to ${payee} will be tagged automatically.\n\nWhat should we call them? (e.g. "Sariya Dealer") — or Skip.`,
+    cashTwin: (amount: string, items: string) =>
+      `\n\n⚠️ The same site also has ${amount} in cash today (${items}). If it's the same spend, remove the cash entry; otherwise both stay.`,
+    twinDrop: '↩️ Remove cash entry',
+    twinDropped: '✅ Removed the cash entry. The UPI one stays.',
+    twinGone: 'That cash entry was already removed.',
     skip: 'Skip',
     labelSaved: (label: string) => `🏷️ Saved: ${label}`,
     selfAsk: (amount: string, name: string) =>

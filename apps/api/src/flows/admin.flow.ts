@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { DEFAULT_LANG, Lang, langOf } from '../common/i18n';
 import { Interpretation, Role } from '../common/types';
-import { extractName, isGreeting, titleCase } from '../common/util';
-import { DirectoryService } from '../core/directory.service';
+import { extractName, isGreeting, normalizePhone, titleCase } from '../common/util';
+import { DirectoryService, ROLE_NAME_RE } from '../core/directory.service';
 import { MessagingService } from '../core/messaging.service';
 import { siteList, Turn } from './turn';
 import { MENU_BUTTON } from './menu';
@@ -247,6 +247,7 @@ export class AdminFlow implements FlowHandler {
       : turn.sites.length === 1
         ? [turn.sites[0]]
         : [];
+    if (await this.isDealerPhone(turn, p.phone)) return turn.reply(t.alreadyDealer(p.phone.replace(/\D/g, '').slice(-10)));
     if (!sites.length) {
       if (!turn.sites.length) return turn.reply(t.addSiteFirstMenu);
       return this.pickSiteFor(turn, { role: 'SUPERVISOR', name: titleCase(p.name), phone: p.phone.replace(/\D/g, '') });
@@ -259,8 +260,13 @@ export class AdminFlow implements FlowHandler {
         sites.map((s) => s.id),
       );
       const siteNames = sites.map((s) => s.name).join(', ');
-      await turn.reply(t.supervisorAdded(user.name, user.phone, created ? t.added : t.updated, siteNames));
+      await turn.reply(
+        t.supervisorAdded(user.name, user.phone, created ? t.added : t.updated, siteNames) +
+          (ROLE_NAME_RE.test(user.name) ? t.nameHint(user.phone.slice(-10)) : ''),
+      );
       if (sites.length === 1) await this.dir.setActiveSite(user.phone, sites[0].id);
+      // One welcome per person: adding them again (a second tap, another site) says nothing to them.
+      if (!created) return;
       // A new supervisor has no language of their own yet: the company's default.
       const lang = langOf(null, turn.company);
       const welcome = ADMIN(lang).supervisorWelcome(user.name, turn.user.name, turn.company.name, siteNames, helpText('SUPERVISOR', lang));
@@ -286,6 +292,10 @@ export class AdminFlow implements FlowHandler {
     if (turn.user.role !== 'OWNER') return turn.reply(t.ownerAddsDealer);
     const p = interp.person;
     if (!p?.name || !p.phone) return turn.reply(t.shareContact);
+    // A supervisor or owner of this company is not also its dealer (they'd get every message twice).
+    const who = await this.dir.resolve(normalizePhone(p.phone));
+    if (who.kind === 'user' && String(who.company.id) === String(turn.company.id))
+      return turn.reply(t.alreadyTeam(who.user.name, p.phone.replace(/\D/g, '').slice(-10)));
     const { dealer, created } = await this.dir.upsertDealer(turn.company.id, titleCase(p.name), p.phone);
     await turn.reply(t.dealerAdded(dealer.name, dealer.phone, created ? t.added : t.updated));
     if (created && dealer.phone) {
@@ -302,6 +312,11 @@ export class AdminFlow implements FlowHandler {
         },
       );
     }
+  }
+
+  private async isDealerPhone(turn: Turn, phone: string) {
+    const p = normalizePhone(phone);
+    return (await this.dir.companyDealers(turn.company.id)).some((d) => d.phone === p);
   }
 
   /* ───────── 1-tap role mapping (contact card or "Raj 98…") ───────── */

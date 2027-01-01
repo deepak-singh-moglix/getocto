@@ -3,7 +3,7 @@ import { Lang } from '../common/i18n';
 import { fuzzyPick, normalizePhone, titleCase } from '../common/util';
 import { AwaitingType, ConversationState, Site, User } from '../schemas';
 import { CompanyRepository, ConversationStateRepository, DealerRepository, SiteRepository, TradeRepository, UserRepository } from '../repositories';
-import { DirectoryService, Actor } from './directory.service';
+import { DirectoryService, Actor, ROLE_NAME_RE } from './directory.service';
 import { newId } from '../repositories';
 
 /** Who is who: companies, sites, owners, supervisors, dealers. */
@@ -97,6 +97,11 @@ export class DirectoryServiceImpl implements DirectoryService {
     const existing = await this.users.byPhoneAnyCompany(p);
     if (existing) {
       if (existing.companyId !== companyId) throw new Error('Ye number kisi aur company se juda hai.');
+      // Saved as "Supervisor" first, then added again with a real name: take the name.
+      if (ROLE_NAME_RE.test(existing.name) && !ROLE_NAME_RE.test(name) && name.trim()) {
+        existing.name = titleCase(name);
+        await this.users.rename(companyId, existing.id, existing.name);
+      }
       if (existing.role === 'SUPERVISOR') {
         existing.siteIds = [...new Set([...existing.siteIds, ...siteIds])];
         existing.active = true;

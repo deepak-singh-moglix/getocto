@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { ExpenseItem } from '../common/types';
-import { round2 } from '../common/util';
+import { istDateKey, istDayRange, round2 } from '../common/util';
 import { LedgerEntry } from '../schemas';
 import { EventsService } from './events.service';
 import { LedgerEntryRepository } from '../repositories';
@@ -102,6 +102,13 @@ export class LedgerServiceImpl implements LedgerService {
   async recentGroups(companyId: Oid, createdBy: Oid, siteId: Oid, since: Date): Promise<ExpenseGroup[]> {
     const rows = await this.entries.search(companyId, { kind: 'EXPENSE', siteIds: [siteId], createdBy, from: since }, { sort: 'created', limit: 100 });
     return groupTotals(rows);
+  }
+
+  async cashTwin(companyId: Oid, siteId: Oid, amount: number, day: Date): Promise<ExpenseGroup | null> {
+    const { start, end } = istDayRange(istDateKey(day));
+    const rows = await this.entries.search(companyId, { kind: 'EXPENSE', mode: 'CASH', siteIds: [siteId], from: start, to: end });
+    const hit = new Set(rows.filter((r) => Math.abs(r.amount - amount) < 1).map((r) => r.groupId));
+    return groupTotals(rows).find((g) => hit.has(g.groupId) || Math.abs(g.total - amount) < 1) ?? null;
   }
 
   /** Whether a group still has active lines (a payment not undone). */
