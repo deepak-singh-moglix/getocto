@@ -131,15 +131,24 @@ export const CANCEL_SUBSCRIPTION_RE =
 /** In a subscription message: the owner wants to stop it ("i want to cancel", "band karo"). */
 export const STOP_WISH_RE = /\b(cancel|band|bandh|stop|rok|roko|khatam|unsubscribe|nahi chahiye)\b/i;
 
+/** "Malik summary dedo", "summary bhejo", "pdf chahiye": the day's report, asked in a sentence. */
+export const SUMMARY_ASK_RE =
+  /\b(malik|owner)\s+summ?ary\b|\b(summ?ary|report|pdf)\s+(de|dedo|de do|dijiye|do|bhejo|bhej do|bhejiye|chahiye|chaiye|send|please)\b/;
+
+/** "can we talk?", "baat karni hai", "mujhe call karo": a person at OCTO, not the bot. */
+export const TALK_RE =
+  /\b(can we talk|can i talk|talk to (?:someone|a person|a human|the team|you)|call me|baat karni|baat karna|baat ho sakti|baat kar sakte|customer care|helpline)\b|^\s*(?:please\s+|pls\s+)?(?:mujhe\s+|hume\s+)?call\s+(?:karo|kijiye|kar do|kariye|karein)\s*[.!?]*\s*$/;
+
 /** Exact-ish one-word commands. */
 const commandStage: Stage = ({ t }) => {
   if (/^\s*(undo|cancel last|delete last|galat entry|last entry hatao|hatao)\s*$/.test(t)) return { intent: 'UNDO' };
-  if (/^\s*(report|hisaab|hisab|hisaab do|summary|aaj ka hisaab|daily report)\b/.test(t)) return { intent: 'REPORT' };
+  if (/^\s*(report|hisaab|hisab|hisaab do|summary|aaj ka hisaab|daily report)\b/.test(t) || SUMMARY_ASK_RE.test(t)) return { intent: 'REPORT' };
   if (/^\s*(balance|bal|kitna bacha|bacha|cash balance|imprest)\s*\??\s*$/.test(t)) return { intent: 'BALANCE' };
   if (/^\s*(sites?|meri sites|site list)\s*$/.test(t)) return { intent: 'LIST_SITES' };
   if (/^\s*(pending|untagged|tag|pending tag)\s*$/.test(t)) return { intent: 'PENDING_TAGS' };
   if (SUBSCRIPTION_RE.test(t) || CANCEL_SUBSCRIPTION_RE.test(t)) return { intent: 'SUBSCRIPTION' };
   if (isLanguageCommand(t)) return { intent: 'LANGUAGE', language: languageCommand(t) ?? null };
+  if (TALK_RE.test(t)) return { intent: 'TALK_TO_TEAM' };
   if (GREETING_RE.test(t)) return { intent: 'HELP' };
   return null;
 };

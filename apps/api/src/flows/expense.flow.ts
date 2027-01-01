@@ -384,10 +384,7 @@ export class ExpenseFlow implements FlowHandler {
     const last = turn.state.lastAction?.kind === 'LEDGER' ? turn.state.lastAction.id : null;
     const newAmount = interp.correction?.newAmount;
     const t = EXPENSE(turn);
-    if (!last || !newAmount) {
-      await turn.reply(t.whichFix);
-      return;
-    }
+    if (!last) return turn.reply(t.whichFix);
     const entries = await this.ledger.group(turn.company.id, last);
     const active = entries.filter((e) => e.status === 'ACTIVE');
     if (!active.length) {
@@ -396,6 +393,8 @@ export class ExpenseFlow implements FlowHandler {
     }
     const old = interp.correction?.oldAmount;
     const target = (old != null ? active.find((e) => e.amount === old) : undefined) ?? (active.length === 1 ? active[0] : undefined);
+    // "Amount badlo" with no new amount, or the same one again: ask for it.
+    if (!newAmount || newAmount === target?.amount) return this.askFix(turn, last, target && String(target.id));
     if (!target) {
       await turn.reply(t.whichLine(active.map((e) => `${e.item} ${inr(e.amount)}`).join(', ')));
       return;
@@ -420,6 +419,10 @@ export class ExpenseFlow implements FlowHandler {
   async applyFix(turn: Turn, groupId: string, entryId: string, newAmount: number) {
     const target = (await this.ownActive(turn, groupId)).find((e) => String(e.id) === entryId);
     if (!target) return turn.reply(EXPENSE(turn).entryGone);
+    if (target.amount === newAmount) {
+      await this.dir.setAwaiting(turn.user.phone, 'FIX_AMOUNT', { groupId, entryId }, 30);
+      return turn.reply(EXPENSE(turn).sameAmount(inr(newAmount)));
+    }
     return this.reissue(turn, groupId, target, newAmount);
   }
 

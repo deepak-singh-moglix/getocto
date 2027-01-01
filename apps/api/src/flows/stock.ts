@@ -15,6 +15,7 @@ const MATERIALS: { key: string; label: string; unit: string; re: RegExp }[] = [
   { key: 'ret', label: 'Ret', unit: 'trolley', re: /\b(ret|reti|rait|badarpur|sand|balu|baalu)\b/ },
   { key: 'rodi', label: 'Rodi', unit: 'trolley', re: /\b(rodi|gitti|giti|aggregate|grit|crusher)\b/ },
   { key: 'eent', label: 'Eent', unit: 'nos', re: /\b(eent|int|ient|brick|bricks|itt)\b/ },
+  { key: 'diesel', label: 'Diesel', unit: 'ltr', re: /\b(diesel|deisel|disel|dizel|dijal|deesal|hsd)\b/ },
 ];
 
 /** Words for each unit, mapped to one spelling, with a factor into it ("kg" → ton × 0.001). */
@@ -26,6 +27,7 @@ const UNITS: [RegExp, string, number][] = [
   [/^(trolley|trolly|trolleys|trali)$/, 'trolley', 1],
   [/^(nos|pcs|pieces?|piece)$/, 'nos', 1],
   [/^(hazar|hazaar|thousand)$/, 'nos', 1000],
+  [/^(l|ltr|ltrs|litre|litres|liter|liters|lit)$/, 'ltr', 1],
 ];
 
 /** Words that say a material went into the work (used / issued), not that it arrived. */

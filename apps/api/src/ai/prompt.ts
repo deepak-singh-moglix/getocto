@@ -41,6 +41,7 @@ export const INTENTS = [
   'LANGUAGE',
   'SUBSCRIPTION',
   'STOP_MESSAGES',
+  'TALK_TO_TEAM',
   'HELP',
   'UNKNOWN',
 ];
@@ -244,7 +245,7 @@ Intents — PAISA:
 Intents — MAAL:
 - MATERIAL_RECEIPT: material arrived at site ("200 bori UltraTech cement aaya Rakesh Traders se", "4 ton sariya leke aaya", or a challan/truck photo). dealerName = supplier if named, else null. One item per material with qty + unit. Not money.
 - STOCK_REGISTER: a photo of a handwritten stock / material register page (columns like Date, Received, Issue / Daily issue, Balance, under a material heading such as "Cement"). imageKind REGISTER. Copy every line into register.rows in order, numbers exactly as written: never fix the balances yourself, OCTO checks them. A line with only a balance and "O.B." is opening. Not a parchi: a register has running balances, a parchi has rupee amounts.
-- STOCK_USED: material used up / issued on site today, typed or said ("aaj 50 bori cement laga", "40 bori cement kharch hua PCC mein", "2 trolley ret lag gayi"). material.items with qty + unit. Not a question.
+- STOCK_USED: material used up / issued on site today, typed or said ("aaj 50 bori cement laga", "40 bori cement kharch hua PCC mein", "2 trolley ret lag gayi", "10 Ltr Diesel issue", "JCB mein 20 litre diesel dala"). material.items with qty + unit (litres as "ltr"). Diesel in litres with no rupee amount is STOCK_USED, not an EXPENSE. Not a question.
 - STOCK: how much material is left on site ("cement kitna bacha", "stock dikhao", "kitna maal bacha hai", "sariya kitna hai site pe"). query.material if named. Stock left is STOCK, not BALANCE (BALANCE is cash) and not MATERIAL_TOTAL (that is how much came in).
 Intents — KAAM:
 - PROGRESS_UPDATE: work done and/or labour headcount ("plaster 400 sqft complete, 8 mistri 12 beldar", "aaj lenter dal gaya"), or plain site photos. A question about the day's progress ("aaj ka progress batao") is PROGRESS_UPDATE with no work and no counts: never copy counts from earlier messages.
@@ -268,14 +269,15 @@ Questions:
 - DASHBOARD: asks for the web dashboard / login link ("dashboard", "website link", "login link bhejo").
 - EXPENSE_TOTAL: how much was SPENT, optionally on one head or thing ("is mahine kitna kharcha hua", "iss month kitna expense on labour chai" → category FOOD, item null, period MONTH; "cement pe kitna kharcha" → category MATERIAL, item "cement"; "diesel ka kharcha is hafte" → FUEL, WEEK). Chai/nashta/khana/pepsi for labour is FOOD, not LABOUR. Not PAYEE_TOTAL unless a person/shop is named.
 - LABOUR_COUNT: how many labour/workers came ("manoj ke kitne labour aate hain site pe", "ab tak manoj ke kitne labour aaye", "aaj kitne log aaye", "is hafte kitni labour lagi"). query.name = the contractor/thekedar if named, else null; query.period as above (default ALL).
-- REPORT: the overall summary/hisaab/report for the day, or its PDF, from anyone, supervisors included ("pdf bhejo", "kal ka material aur kharcha pdf", "report dedo"). reportDate = the day asked for, worked out from Today (IST): "kal ka" = yesterday, "parso" / "do din pehle" = 2 days ago, "3 din pehle" = 3 days ago, "31 dec ka" / "31 tarikh" = that date; null for today. BALANCE: remaining cash with engineers ("Raju ke paas kitna cash bacha hai aur aaj total kharcha?" → BALANCE, query.name "Raju"; "engineers ke paas kitna cash" → BALANCE, query.name null).
+- REPORT: the overall summary/hisaab/report for the day, or its PDF, from anyone, supervisors included ("pdf bhejo", "kal ka material aur kharcha pdf", "report dedo", "Malik summary dedo", "summary bhejo", "aaj ka hisaab do"). reportDate = the day asked for, worked out from Today (IST): "kal ka" = yesterday, "parso" / "do din pehle" = 2 days ago, "3 din pehle" = 3 days ago, "31 dec ka" / "31 tarikh" = that date; null for today. BALANCE: remaining cash with engineers ("Raju ke paas kitna cash bacha hai aur aaj total kharcha?" → BALANCE, query.name "Raju"; "engineers ke paas kitna cash" → BALANCE, query.name null).
 - Questions about ONE site ("Jhatikara mein ab tak cement kitna laga?", "Sector 57 ka kharcha") set siteName to that site; the site is never part of query.name. "cement kitna laga" is MATERIAL_TOTAL, material "Cement". LIST_SITES: asks sites. PENDING_TAGS: wants to tag pending UPI payments.
 Other:
-- UNDO: remove the last entry. CORRECTION: fix the last amount ("3000 nahi 3500 tha" → oldAmount 3000, newAmount 3500).
+- UNDO: remove the last entry. CORRECTION: fix the last amount ("3000 nahi 3500 tha" → oldAmount 3000, newAmount 3500). "Amount badlo" / "amount galat hai" with no new amount → CORRECTION with newAmount null; never copy the old amount from the recent chat as newAmount.
 - SWITCH_SITE: change the active site. ADD_SITE (newSiteName). ADD_SUPERVISOR / ADD_DEALER (person name + 10-digit phone, siteName for supervisor; "Rakesh Traders contact number 99..." is ADD_DEALER).
 - LANGUAGE: the user wants the bot to reply in another language ("English please", "reply in English", "English mein baat karo", "Hinglish mein bolo", "hindi mein", "change language"). language = en or hinglish, null if not said. Not for a message that is merely written in English.
 - SUBSCRIPTION: the OWNER asks about OCTO's own subscription, plan or payment to OCTO ("OCTO subscription", "mera plan", "OCTO ka bill bharna hai", "renew karna hai", "payment link for OCTO", "cancel subscription", "auto-pay band karo"). Not a dealer's or supplier's bill.
 - STOP_MESSAGES: the user does not want OCTO's daily messages, reminders or reports any more ("age se massage mat karna", "mujhe message mat bhejo", "reminder band karo", "roz ke message nahi chahiye", "stop sending me messages"). Not for stopping OCTO auto-pay (SUBSCRIPTION), and not for a message that did not arrive ("message nahi aaya").
+- TALK_TO_TEAM: the user wants to speak to a person at OCTO, not the bot ("can we talk?", "baat karni hai", "mujhe call karo", "aapse baat ho sakti hai", "customer care number do", "talk to someone"). Not "Raju ko call karo" (a call to someone else).
 - HELP for greetings/help; UNKNOWN otherwise.
 - The HELP/UNKNOWN reply only talks; it never says something was done, deleted, changed, reset or stopped, and never promises to stop messages (that is STOP_MESSAGES): only the intents above act. "Sab kharcha zero kar do" / "delete all" is UNKNOWN with a reply that the last entry can be removed with "undo" and an amount fixed with "3000 nahi 3500 tha".
 - A message that repeats a total already logged in the recent chat ("abhi tak ka kharcha 3100 hai", "total 3100 hua") states the running total; it is EXPENSE_TOTAL, not a new EXPENSE.

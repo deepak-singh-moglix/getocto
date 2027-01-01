@@ -2,7 +2,7 @@ import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, Not
 import type { Lead as LeadDto } from '@octo/shared';
 import type { Session } from '../auth/auth.service';
 import { Wire } from '../common/wire';
-import { config } from '../config';
+import { teamPhones } from '../common/team';
 import { MessagingService } from '../core/messaging.service';
 import { CompanyRepository, LeadRepository, UserRepository } from '../repositories';
 import { Company, Lead, LEAD_STATUSES, LeadActivity, LeadStatus } from '../schemas';
@@ -176,11 +176,7 @@ export class LeadsServiceImpl implements LeadsService {
   }
 
   private async notify(l: Lead) {
-    const to = (config.leadsNotifyPhone ?? '')
-      .split(',')
-      .map((p) => p.replace(/\D/g, ''))
-      .filter((p) => p.length >= 10)
-      .map((p) => (p.length === 10 ? `91${p}` : p));
+    const to = teamPhones();
     if (!to.length) return;
     const who = [l.name, l.company, l.city].filter(Boolean).join(', ');
     const text = `🆕 *Website demo request*\n${who}\n📞 +${l.phone}${l.sites ? `\n🏗️ Sites: ${l.sites}` : ''}${l.role ? ` · ${l.role}` : ''}${l.message ? `\n💬 ${l.message}` : ''}`;

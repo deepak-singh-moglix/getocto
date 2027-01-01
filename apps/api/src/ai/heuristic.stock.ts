@@ -7,7 +7,7 @@ import { materialKey, STOCK_MATERIAL_RE, USED_WORDS } from '../flows/stock';
  */
 
 const NUM = '(\\d+(?:\\.\\d+)?)';
-const STOCK_UNIT = '(bori|boriyan|bags?|tons?|tonne|mt|kg|quintal|qtl|trolley|trolly|trali|nos|pcs)';
+const STOCK_UNIT = '(bori|boriyan|bags?|tons?|tonne|mt|kg|quintal|qtl|trolley|trolly|trali|nos|pcs|ltrs?|litres?|liters?|lit|l)';
 const QTY_UNIT_RE = new RegExp(`${NUM}\\s*${STOCK_UNIT}\\b`);
 const QUESTION_RE = /\?|\b(kitna|kitne|kitni|kya|kab|kaun|batao|btao)\b/;
 const CASH_RE = /\b(cash|paisa|paise|budget|rupaye|rs|imprest|kharcha kitna)\b/;
@@ -74,7 +74,8 @@ export function stockUsed(t: string): Partial<Interpretation> | null {
   for (const clause of t.split(/,|\baur\b|\band\b|\bbhi\b/)) {
     const mat = clause.match(STOCK_MATERIAL_RE);
     const q = clause.match(QTY_UNIT_RE) ?? clause.match(new RegExp(`${NUM}\\s+(?=${STOCK_MATERIAL_RE.source})`));
-    if (!mat || !q) continue;
+    // Diesel is stock only in litres: "500 diesel kharch hua" is rupees.
+    if (!mat || !q || (materialKey(mat[0]).key === 'diesel' && !q[2])) continue;
     items.push({ material: materialKey(mat[0]).label, qty: parseFloat(q[1]), unit: q[2] ?? null });
   }
   return items.length ? { intent: 'STOCK_USED', material: { items } } : null;
