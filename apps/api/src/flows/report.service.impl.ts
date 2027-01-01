@@ -6,7 +6,7 @@ import { inr, isGreeting, istDateKey, istDateLabel, istDayRange, istTime, maskUt
 import { DirectoryService } from '../core/directory.service';
 import { LedgerService } from '../core/ledger.service';
 import { MediaService } from '../core/media.service';
-import { LedgerEntry } from '../schemas';
+import { DailyProgress, LedgerEntry, MaterialReceipt } from '../schemas';
 import { itemsText } from './material.flow';
 import { labourText, realWork } from './progress.flow';
 import {
@@ -39,53 +39,24 @@ export class ReportServiceImpl implements ReportService {
     private readonly media: MediaService,
   ) {}
 
-  async build(companyId: string, dateKey = istDateKey()): Promise<DailySummary> {
+  async build(companyId: string, dateKey = istDateKey(), siteIds?: string[]): Promise<DailySummary> {
     const { start, end } = istDayRange(dateKey);
     const company = await this.companyRepo.byId(companyId);
     const owner = await this.dir.owner(companyId);
-    const sites = await this.siteRepo.activeOf(companyId);
+    const only = siteIds ? new Set(siteIds.map(String)) : null;
+    const sites = (await this.siteRepo.activeOf(companyId)).filter((s) => !only || only.has(String(s.id)));
     const users = await this.userRepo.ofCompany(companyId);
-    const uname = (id: any) => users.find((u) => String(u.id) === String(id))?.name ?? '—';
-
-    const entries: LedgerEntry[] = await this.entries.search(companyId, { from: start, to: end });
-    const wallets = await this.ledger.wallets(companyId);
-    const receipts = await this.receipts.search(companyId, { from: start, to: end }, { oldest: true });
-    const progress = await this.progress.onDay(companyId, dateKey);
-    const pending = await this.payments.pending(companyId);
-    const alerts = await this.alerts.between(companyId, start, end);
-
-    const siteSummaries: SiteSummary[] = sites.map((s) => {
-      const sid = String(s.id);
-      const ex = entries.filter((e) => String(e.siteId) === sid && e.kind === 'EXPENSE' && e.category !== 'PERSONAL');
-      const cats = new Map<string, number>();
-      ex.forEach((e) => cats.set(e.category ?? 'OTHER', (cats.get(e.category ?? 'OTHER') ?? 0) + e.amount));
-      const pr = progress.find((p) => String(p.siteId) === sid);
-      const siteReceipts = receipts.filter((r) => String(r.siteId) === sid);
-      return {
-        siteId: sid,
-        name: s.name,
-        cash: round2(ex.filter((e) => e.mode === 'CASH').reduce((a, b) => a + b.amount, 0)),
-        upi: round2(ex.filter((e) => e.mode === 'UPI').reduce((a, b) => a + b.amount, 0)),
-        byCategory: [...cats.entries()].map(([category, amount]) => ({ category, amount: round2(amount) })).sort((a, b) => b.amount - a.amount),
-        wallets: wallets
-          .filter((w: any) => String(w.siteId) === sid)
-          .map((w: any) => {
-            const mine = entries.filter((e) => String(e.siteId) === sid && String(e.holderId) === String(w.holderId) && e.mode === 'CASH');
-            return {
-              engineer: uname(w.holderId),
-              givenToday: round2(mine.filter((e) => e.kind === 'IMPREST').reduce((a, b) => a + b.amount, 0)),
-              spentToday: round2(mine.filter((e) => e.kind === 'EXPENSE').reduce((a, b) => a + b.amount, 0)),
-              balance: round2(w.balance),
-            };
-          }),
-        materials: siteReceipts.map((r) => ({ text: itemsText(r), dealer: r.dealerName, status: r.status, at: istTime(r.createdAt) })),
-        // Spend says "Material ₹1,950": show it under material too, unless a delivery today carries that amount.
-        materialPaid: ex
-          .filter((e) => e.category === 'MATERIAL' && !siteReceipts.some((r) => r.amount != null && Math.abs(r.amount - e.amount) < 1))
-          .map((e) => ({ amount: e.amount, to: e.paidTo ?? '', item: e.item && e.item !== e.paidTo ? e.item : 'Material' })),
-        progress: pr ? { work: realWork(pr.work), labour: labourText(pr), photos: pr.photoIds.length } : null,
-      };
-    });
+    const day: DayData = {
+      uname: (id: any) => users.find((u) => String(u.id) === String(id))?.name ?? '—',
+      entries: await this.entries.search(companyId, { from: start, to: end }),
+      wallets: await this.ledger.wallets(companyId),
+      receipts: (await this.receipts.search(companyId, { from: start, to: end }, { oldest: true })).filter((r) => !only || only.has(String(r.siteId))),
+      progress: await this.progress.onDay(companyId, dateKey),
+    };
+    const pending = only ? [] : await this.payments.pending(companyId);
+    const alerts = only ? [] : await this.alerts.between(companyId, start, end);
+    const siteSummaries = sites.map((s) => siteSummary(String(s.id), s.name, day));
+    const receipts = day.receipts;
 
     const cash = round2(siteSummaries.reduce((a, b) => a + b.cash, 0));
     const upi = round2(siteSummaries.reduce((a, b) => a + b.upi, 0));
@@ -135,17 +106,69 @@ export class ReportServiceImpl implements ReportService {
   }
 
   /** Renders the 1-page branded PDF and stores it as media. */
-  async pdf(s: DailySummary, ownerPhone: string, companyId: string, lang: Lang = DEFAULT_LANG) {
-    const buf = await renderPdf(s, REPORT(lang).title);
+  async pdf(s: DailySummary, phone: string, companyId: string, lang: Lang = DEFAULT_LANG, forSite = false) {
+    const t = REPORT(lang);
+    const buf = await renderPdf(s, forSite ? t.siteTitle : t.title, forSite);
     return this.media.save({
       buffer: buf,
       mimeType: 'application/pdf',
-      filename: `OCTO_Malik_Summary_${s.dateKey}.pdf`,
-      phone: ownerPhone,
+      filename: forSite ? `OCTO_Site_Report_${s.dateKey}.pdf` : `OCTO_Malik_Summary_${s.dateKey}.pdf`,
+      phone,
       companyId,
       kind: 'REPORT',
     });
   }
+}
+
+/** One day's records for the whole company, loaded once and split per site. */
+interface DayData {
+  uname: (id: any) => string;
+  entries: LedgerEntry[];
+  wallets: any[];
+  receipts: MaterialReceipt[];
+  progress: DailyProgress[];
+}
+
+function siteSummary(sid: string, name: string, d: DayData): SiteSummary {
+  const ex = d.entries.filter((e) => String(e.siteId) === sid && e.kind === 'EXPENSE' && e.category !== 'PERSONAL');
+  const cats = new Map<string, number>();
+  ex.forEach((e) => cats.set(e.category ?? 'OTHER', (cats.get(e.category ?? 'OTHER') ?? 0) + e.amount));
+  const pr = d.progress.find((p) => String(p.siteId) === sid);
+  const siteReceipts = d.receipts.filter((r) => String(r.siteId) === sid);
+  return {
+    siteId: sid,
+    name,
+    cash: round2(ex.filter((e) => e.mode === 'CASH').reduce((a, b) => a + b.amount, 0)),
+    upi: round2(ex.filter((e) => e.mode === 'UPI').reduce((a, b) => a + b.amount, 0)),
+    byCategory: [...cats.entries()].map(([category, amount]) => ({ category, amount: round2(amount) })).sort((a, b) => b.amount - a.amount),
+    wallets: d.wallets
+      .filter((w: any) => String(w.siteId) === sid)
+      .map((w: any) => {
+        const mine = d.entries.filter((e) => String(e.siteId) === sid && String(e.holderId) === String(w.holderId) && e.mode === 'CASH');
+        return {
+          engineer: d.uname(w.holderId),
+          givenToday: round2(mine.filter((e) => e.kind === 'IMPREST').reduce((a, b) => a + b.amount, 0)),
+          spentToday: round2(mine.filter((e) => e.kind === 'EXPENSE').reduce((a, b) => a + b.amount, 0)),
+          balance: round2(w.balance),
+        };
+      }),
+    materials: siteReceipts.map((r) => ({ text: itemsText(r), dealer: r.dealerName, status: r.status, at: istTime(r.createdAt) })),
+    // Spend says "Material ₹1,950": show it under material too, unless a delivery today carries that amount.
+    materialPaid: ex
+      .filter((e) => e.category === 'MATERIAL' && !siteReceipts.some((r) => r.amount != null && Math.abs(r.amount - e.amount) < 1))
+      .map((e) => ({ amount: e.amount, to: e.paidTo ?? '', item: e.item && e.item !== e.paidTo ? e.item : 'Material' })),
+    progress: pr ? { work: realWork(pr.work), labour: labourText(pr), photos: pr.photoIds.length } : null,
+    expenses: [...ex]
+      .sort((a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime())
+      .map((e) => ({
+        at: istTime(e.occurredAt),
+        item: e.item || (CATEGORY_LABEL[e.category as ExpenseCategory] ?? 'Expense'),
+        to: e.paidTo ?? '',
+        amount: e.amount,
+        mode: e.mode ?? 'CASH',
+        by: d.uname(e.createdBy),
+      })),
+  };
 }
 
 /** Demo numbers for a new owner, on their own firm and site name. */
@@ -173,6 +196,7 @@ export function sampleSummary(companyName: string, siteName: string, now = new D
         materials: [{ text: '200 bori Cement', dealer: 'Sharma Traders', status: 'VERIFIED', at: '11:20 AM' }],
         materialPaid: [],
         progress: { work: ['2nd floor plaster', 'Lintel shuttering'], labour: '2 mistri, 5 beldar', photos: 3 },
+        expenses: [],
       },
     ],
     // No pending UPI: its line says to tap [Tag], and the sample has no buttons.
@@ -187,7 +211,7 @@ export function statusLabel(s: string) {
 }
 
 /** The owner's daily summary as a one-file PDF; `title` is "Malik Summary" / "Owner Summary". */
-function renderPdf(s: DailySummary, title: string): Promise<Buffer> {
+function renderPdf(s: DailySummary, title: string, forSite = false): Promise<Buffer> {
   const pdf = new PdfReport(`OCTO ${title} ${s.dateKey}`);
   pdf.banner({ title: 'OCTO', sub: title }, { title: s.companyName, sub: `${s.dateLabel}  ·  generated ${istTime(s.generatedAt)}` }, 70);
   const m = s.materialCounts;
@@ -200,10 +224,11 @@ function renderPdf(s: DailySummary, title: string): Promise<Buffer> {
     ],
     { height: 44, valueSize: 11 },
   );
-  spendSection(pdf, s);
+  if (forSite) expenseSection(pdf, s);
+  else spendSection(pdf, s);
   materialSection(pdf, s);
   progressSection(pdf, s);
-  upiSection(pdf, s);
+  if (!forSite) upiSection(pdf, s);
   return pdf.finish(() => 'Prepared with OCTO  ·  WhatsApp-first site ledger');
 }
 
@@ -222,11 +247,27 @@ function spendSection(pdf: PdfReport, s: DailySummary) {
   }
 }
 
+/** A supervisor's site report: every expense of the day, then cash in hand. */
+function expenseSection(pdf: PdfReport, s: DailySummary) {
+  pdf.heading('1. Expenses');
+  for (const site of s.sites) {
+    pdf.line(`${site.name}   —   ${inr(site.cash + site.upi)}  (Cash ${inr(site.cash)}, UPI ${inr(site.upi)})`, { bold: true });
+    if (!site.expenses.length) pdf.line('No expenses logged.', { indent: 10, color: PDF_MUTED });
+    for (const e of site.expenses)
+      pdf.line(`${e.at}   ${pdfText(e.item)}${e.to && e.to !== e.item ? ` — ${pdfText(e.to)}` : ''}   ${inr(e.amount)} ${e.mode === 'UPI' ? '(UPI)' : ''}`, {
+        indent: 10,
+      });
+    for (const w of site.wallets)
+      pdf.line(`${w.engineer}: received ${inr(w.givenToday)}, spent ${inr(w.spentToday)}, cash in hand ${inr(w.balance)}`, { indent: 10, color: PDF_MUTED });
+    pdf.space(3);
+  }
+}
+
 function materialSection(pdf: PdfReport, s: DailySummary) {
   pdf.heading('2. Material received');
   const mats = s.sites.flatMap((x) => x.materials.map((m) => ({ ...m, site: x.name })));
   const paid = s.sites.flatMap((x) => x.materialPaid.map((m) => ({ ...m, site: x.name })));
-  if (!mats.length && !paid.length) pdf.line('No deliveries logged today.', { color: PDF_MUTED });
+  if (!mats.length && !paid.length) pdf.line('No deliveries logged.', { color: PDF_MUTED });
   for (const m of mats) {
     const st = m.status === 'VERIFIED' ? 'CONFIRMED' : m.status === 'DISPUTED' ? 'DISPUTED' : 'PENDING';
     pdf.line(`[${st}]  ${m.site}: ${m.text} — ${m.dealer} (${m.at})`, { color: m.status === 'DISPUTED' ? PDF_RED : undefined });

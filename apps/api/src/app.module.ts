@@ -64,6 +64,7 @@ import { WagesService } from './flows/wages.service';
 import { WagesServiceImpl } from './flows/wages.service.impl';
 import { SiteOpsFlow } from './flows/site-ops.flow';
 import { LanguageFlow } from './flows/language.flow';
+import { ConsentFlow } from './flows/consent.flow';
 import { StockFlow } from './flows/stock.flow';
 import { StockService } from './flows/stock.service';
 import { StockServiceImpl } from './flows/stock.service.impl';
@@ -147,6 +148,7 @@ const FLOW_HANDLER_CLASSES = [
   WagesFlow,
   StockFlow,
   LanguageFlow,
+  ConsentFlow,
   BillingFlow,
   CrossFlowRoutes,
 ];

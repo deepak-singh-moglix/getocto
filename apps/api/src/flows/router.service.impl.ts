@@ -14,6 +14,7 @@ import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
 import { Company, ConversationState, Group, Media, MessageLog, Site, User } from '../schemas';
 import { AdminFlow, isSelfSupervisor } from './admin.flow';
+import { ConsentFlow } from './consent.flow';
 import { FlowRegistry, FlowRoutes } from './flow-registry';
 import { KhataFlow } from './khata.flow';
 import { LabourFlow } from './labour.flow';
@@ -44,12 +45,10 @@ type Extras = { transcriptHint?: string; receivedAt?: Date };
 /**
  * The single entry point for every inbound message from every channel.
  *   1. idempotency (provider message id)   2. store media   3. log + 24h window
- *   4. resolve who is speaking             5. button/list replies → deterministic handlers
- *   6. pending question (awaiting)         7. AI interpretation → flow by intent
+ *   4. STOP/START, then who is speaking     5. buttons → handlers   6. awaiting   7. AI → flow by intent
  * Messages from one phone are processed strictly in order.
  *
- * Groups: the conversation key (MessageLog.phone) is `g:<groupId>` and the sender is kept in
- * meta.from. Entries posted in a group are recorded silently-confirmed in the group; other
+ * Groups: the conversation key (MessageLog.phone) is `g:<groupId>`, the sender in meta.from. Entries posted in a group are recorded silently-confirmed in the group; other
  * chatter is ignored unless it mentions @octo. Cash balances and admin answers go private.
  */
 @Injectable()
@@ -74,6 +73,7 @@ export class RouterServiceImpl implements RouterService {
     private readonly khata: KhataFlow,
     private readonly labour: LabourFlow,
     private readonly trade: TradeFlow,
+    private readonly consent: ConsentFlow,
   ) {
     registry.add(RouterService.name, this.ownRoutes());
   }
@@ -178,7 +178,7 @@ export class RouterServiceImpl implements RouterService {
       await this.logs.update(log.id, { status: 'read' });
       this.events.emit({ type: 'message', message: { ...log, status: 'read' } });
       if (group) await this.dispatchGroup(msg, log, media, extras, group);
-      else await this.dispatch(msg, log, media, extras);
+      else if (!(await this.consent.onDirect(msg))) await this.dispatch(msg, log, media, extras);
     } catch (e) {
       this.log.error(e.stack ?? e);
       this.trace.fail(e);

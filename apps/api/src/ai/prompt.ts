@@ -40,6 +40,7 @@ export const INTENTS = [
   'STOCK',
   'LANGUAGE',
   'SUBSCRIPTION',
+  'STOP_MESSAGES',
   'HELP',
   'UNKNOWN',
 ];
@@ -266,15 +267,16 @@ Questions:
 - DASHBOARD: asks for the web dashboard / login link ("dashboard", "website link", "login link bhejo").
 - EXPENSE_TOTAL: how much was SPENT, optionally on one head or thing ("is mahine kitna kharcha hua", "iss month kitna expense on labour chai" → category FOOD, item null, period MONTH; "cement pe kitna kharcha" → category MATERIAL, item "cement"; "diesel ka kharcha is hafte" → FUEL, WEEK). Chai/nashta/khana/pepsi for labour is FOOD, not LABOUR. Not PAYEE_TOTAL unless a person/shop is named.
 - LABOUR_COUNT: how many labour/workers came ("manoj ke kitne labour aate hain site pe", "ab tak manoj ke kitne labour aaye", "aaj kitne log aaye", "is hafte kitni labour lagi"). query.name = the contractor/thekedar if named, else null; query.period as above (default ALL).
-- REPORT: the overall summary/hisaab/report for the day. BALANCE: remaining cash with engineers ("Raju ke paas kitna cash bacha hai aur aaj total kharcha?" → BALANCE, query.name "Raju"; "engineers ke paas kitna cash" → BALANCE, query.name null).
+- REPORT: the overall summary/hisaab/report for the day, or its PDF, from anyone, supervisors included ("pdf bhejo", "kal ka material aur kharcha pdf", "report dedo"). query.period YESTERDAY for kal/yesterday, else TODAY. BALANCE: remaining cash with engineers ("Raju ke paas kitna cash bacha hai aur aaj total kharcha?" → BALANCE, query.name "Raju"; "engineers ke paas kitna cash" → BALANCE, query.name null).
 - Questions about ONE site ("Jhatikara mein ab tak cement kitna laga?", "Sector 57 ka kharcha") set siteName to that site; the site is never part of query.name. "cement kitna laga" is MATERIAL_TOTAL, material "Cement". LIST_SITES: asks sites. PENDING_TAGS: wants to tag pending UPI payments.
 Other:
 - UNDO: remove the last entry. CORRECTION: fix the last amount ("3000 nahi 3500 tha" → oldAmount 3000, newAmount 3500).
 - SWITCH_SITE: change the active site. ADD_SITE (newSiteName). ADD_SUPERVISOR / ADD_DEALER (person name + 10-digit phone, siteName for supervisor; "Rakesh Traders contact number 99..." is ADD_DEALER).
 - LANGUAGE: the user wants the bot to reply in another language ("English please", "reply in English", "English mein baat karo", "Hinglish mein bolo", "hindi mein", "change language"). language = en or hinglish, null if not said. Not for a message that is merely written in English.
 - SUBSCRIPTION: the OWNER asks about OCTO's own subscription, plan or payment to OCTO ("OCTO subscription", "mera plan", "OCTO ka bill bharna hai", "renew karna hai", "payment link for OCTO", "cancel subscription", "auto-pay band karo"). Not a dealer's or supplier's bill.
+- STOP_MESSAGES: the user does not want OCTO's daily messages, reminders or reports any more ("age se massage mat karna", "mujhe message mat bhejo", "reminder band karo", "roz ke message nahi chahiye", "stop sending me messages"). Not for stopping OCTO auto-pay (SUBSCRIPTION), and not for a message that did not arrive ("message nahi aaya").
 - HELP for greetings/help; UNKNOWN otherwise.
-- The HELP/UNKNOWN reply only talks; it never says something was done, deleted, changed, reset or stopped, and never promises to stop messages: only the intents above act. "Sab kharcha zero kar do" / "delete all" is UNKNOWN with a reply that the last entry can be removed with "undo" and an amount fixed with "3000 nahi 3500 tha".
+- The HELP/UNKNOWN reply only talks; it never says something was done, deleted, changed, reset or stopped, and never promises to stop messages (that is STOP_MESSAGES): only the intents above act. "Sab kharcha zero kar do" / "delete all" is UNKNOWN with a reply that the last entry can be removed with "undo" and an amount fixed with "3000 nahi 3500 tha".
 - A message that repeats a total already logged in the recent chat ("abhi tak ka kharcha 3100 hai", "total 3100 hua") states the running total; it is EXPENSE_TOTAL, not a new EXPENSE.
 Recent chat: the Context may list the last few messages. Use them only to understand references ("ye", "wo", "abhi bheja", "jo tune bheja") and follow-up questions; the NEW message decides the intent, and never re-log an entry from the recent chat.
 - siteName only when the NEW message itself names a site. Never fill it from "Active site" or the recent chat ("1200 ka tempo bhada" → siteName null).

@@ -7,6 +7,7 @@ import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
 import { parseRecipient, SharingService } from '../core/sharing.service';
 import { Company, User } from '../schemas';
+import { Interpretation } from '../common/types';
 import { ReportService } from './report.service';
 import { Turn } from './turn';
 import { OutboundMessage } from '../channels/channel.types';
@@ -30,7 +31,7 @@ export class ReportFlow implements FlowHandler {
 
   routes(): FlowRoutes {
     return {
-      intents: { REPORT: (t) => this.onDemand(t) },
+      intents: { REPORT: (t, i) => this.onDemand(t, reportDay(i, t.msg.text)) },
       buttons: { report: (t) => this.onDemand(t), share_pdf: (t, [mediaId]) => this.askRecipient(t, mediaId) },
       replies: {
         // After [Share PDF]: "Gupta CA 98100 11111".
@@ -73,19 +74,35 @@ export class ReportFlow implements FlowHandler {
     }
   }
 
-  async onDemand(turn: Turn) {
-    if (turn.user.role !== 'OWNER') {
-      // Supervisors get their own site cash position, not the company report.
-      const t = REPORT(turn);
-      const lines = await Promise.all(
-        turn.sites.map(async (s) => {
-          const b = await this.ledger.walletBalance(turn.company.id, turn.user.id, s.id);
-          return t.walletLine(s.name, inr(b.given), inr(b.spent), inr(b.balance));
-        }),
-      );
-      return turn.reply(t.myAccounts(lines.join('\n')));
-    }
-    await this.sendSummary(turn.user, turn.company, false);
+  async onDemand(turn: Turn, dateKey = istDateKey()) {
+    if (turn.user.role !== 'OWNER') return this.siteReport(turn, dateKey);
+    await this.sendSummary(turn.user, turn.company, false, dateKey);
+  }
+
+  /** A supervisor's "report" / "pdf bhejo": their own sites' PDF for the day, and their cash in the caption. */
+  private async siteReport(turn: Turn, dateKey: string) {
+    const t = REPORT(turn);
+    const lines = await Promise.all(
+      turn.sites.map(async (s) => {
+        const b = await this.ledger.walletBalance(turn.company.id, turn.user.id, s.id);
+        return t.walletLine(s.name, inr(b.given), inr(b.spent), inr(b.balance));
+      }),
+    );
+    if (!turn.sites.length) return turn.reply(t.myAccounts(lines.join('\n')));
+    const s = await this.reports.build(
+      turn.company.id,
+      dateKey,
+      turn.sites.map((x) => String(x.id)),
+    );
+    // Another supervisor's cash on the same site is not theirs to see.
+    for (const site of s.sites) site.wallets = site.wallets.filter((w) => w.engineer === turn.user.name);
+    const pdf = await this.reports.pdf(s, turn.user.phone, turn.company.id, turn.lang, true);
+    return turn.reply({
+      kind: 'document',
+      mediaId: String(pdf.id),
+      filename: pdf.filename!,
+      caption: `${t.siteTitle} · ${s.dateLabel}\n${t.siteSpend(inr(s.totals.all))}\n\n${t.myAccounts(lines.join('\n'))}`,
+    });
   }
 
   /** The owner's daily summary, in the owner's language (their own choice, else the company's). */
@@ -133,4 +150,10 @@ export function summaryMessages(text: string, pendingUpi: number, doc: OutboundM
   const buttons = [...(pendingUpi ? [{ id: 'upi_next', title: t.tagUpi(pendingUpi) }] : []), ...share, ...dashboard, MENU_BUTTON].slice(0, 3);
   if (text.length <= 1024) return [{ kind: 'buttons', text, buttons }, doc];
   return [{ kind: 'text', text }, doc, { kind: 'buttons', text: t.whatNext, buttons }];
+}
+
+/** "kal ka report" / "yesterday pdf": yesterday; otherwise today. */
+export function reportDay(interp: Interpretation | null | undefined, text?: string | null, now = new Date()): string {
+  const yesterday = interp?.query?.period === 'YESTERDAY' || /\b(kal|kl|yesterday|pichle din)\b/i.test(text ?? '');
+  return istDateKey(yesterday ? new Date(now.getTime() - 24 * 3600 * 1000) : now);
 }

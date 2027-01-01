@@ -7,6 +7,8 @@ import { catalogue } from '../../common/i18n';
 export const REPORT = catalogue({
   hinglish: {
     title: 'Malik Summary',
+    siteTitle: 'Site Report',
+    siteSpend: (total: string) => `Kharcha: *${total}*`,
     myAccounts: (lines: string) => `📒 Aapka hisaab:\n${lines}`,
     walletLine: (site: string, given: string, spent: string, left: string) => `• ${site}: mila ${given}, kharcha ${spent}, bacha *${left}*`,
     tagUpi: (n: number) => `🧷 ${n} UPI tag karein`,
@@ -32,6 +34,8 @@ export const REPORT = catalogue({
   },
   en: {
     title: 'Owner Summary',
+    siteTitle: 'Site Report',
+    siteSpend: (total: string) => `Spent: *${total}*`,
     myAccounts: (lines: string) => `📒 Your accounts:\n${lines}`,
     walletLine: (site: string, given: string, spent: string, left: string) => `• ${site}: received ${given}, spent ${spent}, left *${left}*`,
     tagUpi: (n: number) => `🧷 Tag ${n} UPI`,

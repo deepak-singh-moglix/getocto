@@ -46,6 +46,8 @@ export interface ConversationState {
   activeSiteId?: Id | null;
   awaiting?: Awaiting | null;
   lastAction?: { kind: string; id: string; at: Date } | null;
+  /** Set when the person sent STOP: no business-initiated messages until START. */
+  optedOutAt?: Date | null;
 }
 export const ConversationStateSchema = new Schema<ConversationState>(
   {
@@ -56,6 +58,7 @@ export const ConversationStateSchema = new Schema<ConversationState>(
     activeSiteId: { type: ObjectId, default: null },
     awaiting: { type: Schema.Types.Mixed, default: null },
     lastAction: { type: Schema.Types.Mixed, default: null },
+    optedOutAt: { type: Date, default: null },
   },
   ts,
 );

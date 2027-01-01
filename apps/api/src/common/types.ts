@@ -67,6 +67,7 @@ export type Intent =
   | 'STOCK'
   | 'LANGUAGE'
   | 'SUBSCRIPTION'
+  | 'STOP_MESSAGES'
   | 'HELP'
   | 'UNKNOWN';
 

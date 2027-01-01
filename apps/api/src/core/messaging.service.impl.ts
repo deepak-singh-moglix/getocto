@@ -45,6 +45,15 @@ export class MessagingServiceImpl implements MessagingService {
     return !!st?.lastInboundAt && Date.now() - new Date(st.lastInboundAt).getTime() < WINDOW_MS;
   }
 
+  async isOptedOut(phone: string): Promise<boolean> {
+    return !!(await this.states.byPhone(phone))?.optedOutAt;
+  }
+
+  async setOptedOut(phone: string, out: boolean) {
+    await this.states.patch(phone, { optedOutAt: out ? new Date() : null });
+    this.log.log(`opt-out: ${out ? 'STOP' : 'START'} - phone: ${phone}`);
+  }
+
   /** Reply inside an open conversation (the user just messaged us). */
   async send(phone: string, msg: OutboundMessage, meta?: any) {
     const channel = await this.channelFor(phone);
@@ -91,9 +100,13 @@ export class MessagingServiceImpl implements MessagingService {
 
   /**
    * Business-initiated message (scheduler, dealer ping, alerts). Sends the free-form version
-   * when the 24h window is open, otherwise the approved template.
+   * when the 24h window is open, otherwise the approved template; nothing to a person who opted out.
    */
   async sendProactive(phone: string, freeform: OutboundMessage | OutboundMessage[], template: TemplateSpec, meta?: any) {
+    if (await this.isOptedOut(phone)) {
+      this.log.log(`proactive: SKIPPED - to: ${phone} - opted out - template: ${template.name}`);
+      return 'skipped' as const;
+    }
     if (await this.isWindowOpen(phone)) {
       const list = Array.isArray(freeform) ? freeform : [freeform];
       this.log.log(`proactive: FREEFORM - to: ${phone} - 24h window open - messages: ${list.length}`);
