@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { ReportServiceImpl } from '../../src/flows/report.service.impl';
-import { ReportFlow, reportDay } from '../../src/flows/report.flow';
+import { ReportFlow } from '../../src/flows/report.flow';
+import { reportDay } from '../../src/flows/report-day';
 
 const at = (h: number) => new Date(`2026-12-31T${String(h).padStart(2, '0')}:00:00+05:30`);
 const entries = [
@@ -84,6 +85,29 @@ describe('which day', () => {
   test('"kal ka material aur kharcha pdf" is yesterday', () => assert.equal(reportDay(null, 'kal ka material aur kharcha pdf', now), '2026-12-31'));
   test('Gemini YESTERDAY is yesterday', () => assert.equal(reportDay({ query: { name: null, period: 'YESTERDAY' } } as any, 'pdf', now), '2026-12-31'));
   test('"pdf bhejo" is today', () => assert.equal(reportDay(null, 'pdf bhejo', now), '2027-01-01'));
+});
+
+describe('which day: the real "do din pehle ka pdf chahiye" at 00:13 on 2 Jan', () => {
+  const now = new Date('2027-01-01T18:43:00Z'); // 2 Jan 00:13 IST
+  const cases: [string, string][] = [
+    ['do din pehle ka pdf chahiye', '2026-12-31'],
+    ['2 din pahle ka report', '2026-12-31'],
+    ['teen din pehle ka pdf', '2026-12-30'],
+    ['3 days ago report', '2026-12-30'],
+    ['parso ka pdf', '2026-12-31'],
+    ['kal ka pdf', '2027-01-01'],
+    ['31 dec ka pdf', '2026-12-31'],
+    ['pdf 28 december', '2026-12-28'],
+    ['dec 29 report', '2026-12-29'],
+    ['30/12 ka report', '2026-12-30'],
+    ['30 tarikh ka pdf', '2026-12-30'],
+    ['2 bag cement wala pdf', '2027-01-02'],
+    ['pdf bhejo', '2027-01-02'],
+  ];
+  for (const [t, want] of cases) test(`"${t}" → ${want}`, () => assert.equal(reportDay(null, t, now), want));
+  test('Gemini reportDate wins', () => assert.equal(reportDay({ reportDate: '2026-12-31' } as any, 'pdf', now), '2026-12-31'));
+  test('a future date from the AI is ignored', () => assert.equal(reportDay({ reportDate: '2027-01-05' } as any, 'pdf', now), '2027-01-02'));
+  test('nonsense from the AI falls back to the text', () => assert.equal(reportDay({ reportDate: 'kal' } as any, 'do din pehle', now), '2026-12-31'));
 });
 
 describe('supervisor asks for the PDF', () => {

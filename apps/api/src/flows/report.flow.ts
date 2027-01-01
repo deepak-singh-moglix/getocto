@@ -7,7 +7,6 @@ import { MediaService } from '../core/media.service';
 import { MessagingService } from '../core/messaging.service';
 import { parseRecipient, SharingService } from '../core/sharing.service';
 import { Company, User } from '../schemas';
-import { Interpretation } from '../common/types';
 import { ReportService } from './report.service';
 import { Turn } from './turn';
 import { OutboundMessage } from '../channels/channel.types';
@@ -16,6 +15,7 @@ import { goId } from './tap';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { REPORT } from './text/report.text';
 import { isRecordId } from '../repositories';
+import { reportDay } from './report-day';
 
 /** Flow D: "Report" / "Hisaab" on demand, and the 7 PM push. */
 @Injectable()
@@ -150,10 +150,4 @@ export function summaryMessages(text: string, pendingUpi: number, doc: OutboundM
   const buttons = [...(pendingUpi ? [{ id: 'upi_next', title: t.tagUpi(pendingUpi) }] : []), ...share, ...dashboard, MENU_BUTTON].slice(0, 3);
   if (text.length <= 1024) return [{ kind: 'buttons', text, buttons }, doc];
   return [{ kind: 'text', text }, doc, { kind: 'buttons', text: t.whatNext, buttons }];
-}
-
-/** "kal ka report" / "yesterday pdf": yesterday; otherwise today. */
-export function reportDay(interp: Interpretation | null | undefined, text?: string | null, now = new Date()): string {
-  const yesterday = interp?.query?.period === 'YESTERDAY' || /\b(kal|kl|yesterday|pichle din)\b/i.test(text ?? '');
-  return istDateKey(yesterday ? new Date(now.getTime() - 24 * 3600 * 1000) : now);
 }

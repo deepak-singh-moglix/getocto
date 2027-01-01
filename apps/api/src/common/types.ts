@@ -143,6 +143,8 @@ export interface Interpretation {
   query?: { name: string | null; period?: QueryPeriod | null; material?: string | null; category?: ExpenseCategory | null; item?: string | null } | null;
   /** LANGUAGE: the reply language asked for ("English mein baat karo" → en); null = ask which. */
   language?: 'en' | 'hinglish' | null;
+  /** REPORT: the day asked for (YYYY-MM-DD), null for today. */
+  reportDate?: string | null;
   /** ADD_WORKER: "Raju mistri 900 roz". */
   worker?: { name: string; kind?: string | null; dailyRate?: number | null } | null;
   /** ATTENDANCE: labour photo head count and/or names present. */

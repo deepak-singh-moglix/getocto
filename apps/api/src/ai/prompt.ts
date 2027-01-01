@@ -211,6 +211,7 @@ export const SCHEMA = {
       required: ['material', 'rows'],
     },
     language: { type: ['string', 'null'], enum: ['en', 'hinglish', null], description: 'LANGUAGE only: the reply language asked for' },
+    reportDate: { ...str, description: 'REPORT only: the day asked for as YYYY-MM-DD, worked out from Today; null for today' },
     reply: { ...str, description: 'Only for HELP/UNKNOWN: a short friendly reply, in the reply language given in Context' },
   },
   required: ['intent', 'confidence'],
@@ -267,7 +268,7 @@ Questions:
 - DASHBOARD: asks for the web dashboard / login link ("dashboard", "website link", "login link bhejo").
 - EXPENSE_TOTAL: how much was SPENT, optionally on one head or thing ("is mahine kitna kharcha hua", "iss month kitna expense on labour chai" → category FOOD, item null, period MONTH; "cement pe kitna kharcha" → category MATERIAL, item "cement"; "diesel ka kharcha is hafte" → FUEL, WEEK). Chai/nashta/khana/pepsi for labour is FOOD, not LABOUR. Not PAYEE_TOTAL unless a person/shop is named.
 - LABOUR_COUNT: how many labour/workers came ("manoj ke kitne labour aate hain site pe", "ab tak manoj ke kitne labour aaye", "aaj kitne log aaye", "is hafte kitni labour lagi"). query.name = the contractor/thekedar if named, else null; query.period as above (default ALL).
-- REPORT: the overall summary/hisaab/report for the day, or its PDF, from anyone, supervisors included ("pdf bhejo", "kal ka material aur kharcha pdf", "report dedo"). query.period YESTERDAY for kal/yesterday, else TODAY. BALANCE: remaining cash with engineers ("Raju ke paas kitna cash bacha hai aur aaj total kharcha?" → BALANCE, query.name "Raju"; "engineers ke paas kitna cash" → BALANCE, query.name null).
+- REPORT: the overall summary/hisaab/report for the day, or its PDF, from anyone, supervisors included ("pdf bhejo", "kal ka material aur kharcha pdf", "report dedo"). reportDate = the day asked for, worked out from Today (IST): "kal ka" = yesterday, "parso" / "do din pehle" = 2 days ago, "3 din pehle" = 3 days ago, "31 dec ka" / "31 tarikh" = that date; null for today. BALANCE: remaining cash with engineers ("Raju ke paas kitna cash bacha hai aur aaj total kharcha?" → BALANCE, query.name "Raju"; "engineers ke paas kitna cash" → BALANCE, query.name null).
 - Questions about ONE site ("Jhatikara mein ab tak cement kitna laga?", "Sector 57 ka kharcha") set siteName to that site; the site is never part of query.name. "cement kitna laga" is MATERIAL_TOTAL, material "Cement". LIST_SITES: asks sites. PENDING_TAGS: wants to tag pending UPI payments.
 Other:
 - UNDO: remove the last entry. CORRECTION: fix the last amount ("3000 nahi 3500 tha" → oldAmount 3000, newAmount 3500).
