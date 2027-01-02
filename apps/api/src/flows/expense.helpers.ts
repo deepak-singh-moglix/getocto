@@ -2,6 +2,12 @@ import { ExpenseItem, Interpretation } from '../common/types';
 
 /** An expense with the same total from the same person and site within this time is asked about before saving. */
 export const REPEAT_WINDOW_MS = 2 * 60 * 60_000;
+/**
+ * A bill photo with the same total, same person and site this soon after is nearly always the same
+ * bill sent again (an album, a forward, a second angle): asked about instead of saved. Longer apart,
+ * two bills of one amount are common, and the reused-photo check alerts the owner instead.
+ */
+export const PHOTO_REPEAT_MS = 15 * 60_000;
 export const REPEAT_ADD_RE = /^(haan|han|ha|yes|naya|nayi|new|alag|add|save)\b/i;
 export const REPEAT_SKIP_RE = /^(nahi|nhi|nahin|no|wahi|wohi|same|skip|chhodo|mat)\b/i;
 
@@ -59,4 +65,27 @@ export function clarifyItems(interp: Interpretation): ExpenseItem[] {
       amount: mat.amount,
     },
   ];
+}
+
+type Label = Record<'fixAmountBtn' | 'undo' | 'switchSiteBtn' | 'repeatAdd' | 'repeatSkip', string>;
+
+/** Under a saved expense: [Amount badlo] [Undo], and [Switch Site] first when the active site was assumed. */
+export function savedButtons(groupId: string, t: Label, switchable: boolean) {
+  const b = [
+    { id: `fix_amt:${groupId}`, title: t.fixAmountBtn },
+    { id: `undo:${groupId}`, title: t.undo },
+  ];
+  return switchable ? [{ id: `switch_site:${groupId}`, title: t.switchSiteBtn }, ...b] : b;
+}
+
+export function repeatButtons(key: string, t: Label) {
+  return [
+    { id: `repeat_exp:add:${key}`, title: t.repeatAdd },
+    { id: `repeat_exp:skip:${key}`, title: t.repeatSkip },
+  ];
+}
+
+/** Copy 3, 4… of one album: "new or the same?" for this total on this site is already asked; once is enough. */
+export function repeatAsked(a: { type?: string; data?: any } | null | undefined, p: Pick<PendingExpense, 'siteId' | 'items'>): boolean {
+  return a?.type === 'EXPENSE_REPEAT' && a.data?.siteId === p.siteId && sumOf(a.data.items ?? []) === sumOf(p.items);
 }

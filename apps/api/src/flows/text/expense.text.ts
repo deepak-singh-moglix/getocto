@@ -56,6 +56,8 @@ export const EXPENSE = catalogue({
     repeatAdd: '➕ Naya kharcha',
     repeatSkip: '✋ Wahi hai',
     repeatSkipped: '👍 Theek hai, dobara save nahi kiya.',
+    repeatAgain: (total: string) =>
+      `📎 Ye bhi usi ${total} bill ki photo lagti hai: dobara save nahi kiya. Alag kharcha ho to upar ke sawaal mein "➕ Naya kharcha" dabayein.`,
     repeatGone: 'Ye sawaal purana ho gaya. Kharcha naya hai to dobara bhejein.',
     cashItem: 'Site cash',
     cashAsk: {
@@ -128,6 +130,8 @@ export const EXPENSE = catalogue({
     repeatAdd: '➕ New expense',
     repeatSkip: '✋ Same one',
     repeatSkipped: '👍 Okay, not saved again.',
+    repeatAgain: (total: string) =>
+      `📎 This looks like the same ${total} bill again: not saved. If it is a separate expense, tap "➕ New expense" on the question above.`,
     repeatGone: 'That question has expired. If it is a new expense, please send it again.',
     cashItem: 'Site cash',
     cashAsk: {

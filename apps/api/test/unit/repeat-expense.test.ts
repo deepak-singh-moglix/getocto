@@ -7,6 +7,7 @@ import { ExpenseFlow } from '../../src/flows/expense.flow';
 import { groupTotals } from '../../src/core/ledger.service.impl';
 import { CANT_DO, claimsAction } from '../../src/ai/ai.service.impl';
 import { GeminiEngine } from '../../src/ai/gemini.engine';
+import { istTime } from '../../src/common/util';
 
 const SITE = { id: 's1', name: 'Baily Square Patna' };
 const ITEMS = [
@@ -23,7 +24,7 @@ function setup(earlier: { groupId: string; total: number; items: string[]; at: D
     setLastAction: async () => undefined,
   };
   const ledger = {
-    recentGroups: async () => earlier,
+    recentGroups: async (_c: string, _u: string, _s: string, since: Date) => earlier.filter((g) => g.at >= since),
     recordExpenses: async (p: any) => (recorded.push(p), `g${recorded.length}`),
     walletBalance: async () => ({ given: 0, spent: 3100, balance: -3100 }),
   };
@@ -48,7 +49,8 @@ function setup(earlier: { groupId: string; total: number; items: string[]; at: D
 }
 
 describe('the same expense sent again', () => {
-  const twoPm = new Date('2026-12-31T08:30:00Z');
+  // Half an hour ago: inside the 2-hour window for typed entries, outside the 15 minutes for a bill photo.
+  const twoPm = new Date(Date.now() - 30 * 60_000);
 
   test('a first expense is saved at once', async () => {
     const s = setup();
@@ -61,7 +63,7 @@ describe('the same expense sent again', () => {
     const s = setup([{ groupId: 'g0', total: 3100, items: ['Ply unloading', 'Lock'], at: twoPm }]);
     await s.flow.expense(s.turn('m2'), s.interp());
     assert.equal(s.recorded.length, 0);
-    assert.match(s.sent[0].text, /Rs\. 3,100 abhi 0?2:00 pm par bhi save hua tha \(Ply unloading, Lock\)/i);
+    assert.ok(s.sent[0].text.includes(`Rs. 3,100 abhi ${istTime(twoPm)} par bhi save hua tha (Ply unloading, Lock)`));
     assert.deepEqual(
       s.sent[0].buttons.map((b: any) => b.id),
       ['repeat_exp:add:m2', 'repeat_exp:skip:m2'],
@@ -101,8 +103,8 @@ describe('the same expense sent again', () => {
     assert.equal(s.recorded.length, 1);
   });
 
-  test('a bill photo is saved, so the reused-photo check can alert the owner', async () => {
-    const s = setup([{ groupId: 'g0', total: 3100, items: [], at: twoPm }]);
+  test('a bill photo an hour later is saved, so the reused-photo check can alert the owner', async () => {
+    const s = setup([{ groupId: 'g0', total: 3100, items: [], at: new Date(Date.now() - 60 * 60_000) }]);
     const t = { ...s.turn(), media: { id: 'img1', mimeType: 'image/jpeg' } };
     const flow = s.flow as any;
     flow.media = { setMeta: async () => undefined };
@@ -185,5 +187,40 @@ describe('Gemini busy', () => {
     globalThis.fetch = (async () => (calls++, answer(400, { error: { message: 'bad request' } }))) as any;
     await assert.rejects(engine().ask('s', 'u'), /Gemini 400/);
     assert.equal(calls, 1);
+  });
+});
+
+// Real chat, 2 Jan 2027: one Rs. 49,955 diesel bill sent 6 times within a minute was saved 6 times.
+describe('the same bill photo sent again within minutes', () => {
+  const photo = (s: ReturnType<typeof setup>, id: string) => {
+    (s.flow as any).media = { setMeta: async () => undefined, get: async () => null };
+    return { ...s.turn(`m-${id}`), media: { id, mimeType: 'image/jpeg' } };
+  };
+  test('asks "naya ya wahi" and saves nothing', async () => {
+    const s = setup([{ groupId: 'g0', total: 3100, items: ['Ply unloading'], at: new Date(Date.now() - 60_000) }]);
+    await s.flow.expense(photo(s, 'img2'), { ...s.interp(), ocrConfidence: 0.95 });
+    assert.equal(s.recorded.length, 0);
+    assert.match(s.sent[0].text, /naya\* kharcha hai, ya wahi/);
+    assert.equal(s.state.awaiting.type, 'EXPENSE_REPEAT');
+  });
+  test('copy 3 of the album gets one line, not a second question', async () => {
+    const s = setup([{ groupId: 'g0', total: 3100, items: ['Ply unloading'], at: new Date(Date.now() - 60_000) }]);
+    await s.flow.expense(photo(s, 'img2'), { ...s.interp(), ocrConfidence: 0.95 });
+    const question = s.state.awaiting;
+    await s.flow.expense(photo(s, 'img3'), { ...s.interp(), ocrConfidence: 0.95 });
+    assert.equal(s.recorded.length, 0);
+    assert.match(s.sent[1], /usi Rs\. 3,100 bill ki photo lagti hai: dobara save nahi kiya/);
+    assert.equal(s.state.awaiting, question);
+  });
+  test('[➕ Naya kharcha] saves it and still runs the reused-photo check on its photo', async () => {
+    const s = setup([{ groupId: 'g0', total: 3100, items: ['Ply unloading'], at: new Date(Date.now() - 60_000) }]);
+    const checked: any[] = [];
+    await s.flow.expense(photo(s, 'img2'), { ...s.interp(), ocrConfidence: 0.95 });
+    const flow = s.flow as any;
+    flow.media = { setMeta: async () => undefined, get: async (id: string) => ({ id, mimeType: 'image/jpeg' }) };
+    flow.guard = { checkRateSpike: async () => undefined, checkDuplicateImage: async (m: any) => void checked.push(m.id) };
+    await s.flow.onRepeat(s.turn('m-tap'), 'add', s.state.awaiting.data.key);
+    assert.equal(s.recorded.length, 1);
+    assert.deepEqual(checked, ['img2']);
   });
 });

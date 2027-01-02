@@ -191,6 +191,8 @@ export interface SiteDetail {
 /** GET /dash/ledger — one row each. */
 export interface LedgerRow {
   id: string;
+  /** The entries saved together (one bill, one message): removed together. */
+  groupId?: string | null;
   at: string;
   site: string;
   kind: 'IMPREST' | 'EXPENSE';
@@ -205,6 +207,13 @@ export interface LedgerRow {
   by: string;
   mediaId: string | null;
   personal: boolean;
+}
+
+/** What "Remove entry" took out. */
+export interface RemovedEntry {
+  groupId: string;
+  lines: number;
+  amount: number;
 }
 
 /** A dealer's running account: bills and payments, oldest first. */

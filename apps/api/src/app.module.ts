@@ -106,6 +106,8 @@ import { ErasureServiceImpl } from './platform/erasure.service.impl';
 import { PlatformService } from './platform/platform.service';
 import { PlatformServiceImpl } from './platform/platform.service.impl';
 import { PortalReportService } from './dashboard/portal-report.service';
+import { PortalLedgerService } from './dashboard/portal-ledger.service';
+import { PortalLedgerServiceImpl } from './dashboard/portal-ledger.service.impl';
 import { PortalReportServiceImpl } from './dashboard/portal-report.service.impl';
 import { PortalService } from './dashboard/portal.service';
 import { PortalServiceImpl } from './dashboard/portal.service.impl';
@@ -168,6 +170,7 @@ const SERVICES = [
   { provide: ErasureService, useClass: ErasureServiceImpl },
   { provide: PortalService, useClass: PortalServiceImpl },
   { provide: PortalReportService, useClass: PortalReportServiceImpl },
+  { provide: PortalLedgerService, useClass: PortalLedgerServiceImpl },
   { provide: AuthService, useClass: AuthServiceImpl },
   { provide: RazorpayGateway, useClass: RazorpayGatewayImpl },
   { provide: BillingService, useClass: BillingServiceImpl },
@@ -219,6 +222,7 @@ instrumentProviders(
     ErasureServiceImpl,
     PortalServiceImpl,
     PortalReportServiceImpl,
+    PortalLedgerServiceImpl,
     LeadsServiceImpl,
     PublicServiceImpl,
     WebChatServiceImpl,

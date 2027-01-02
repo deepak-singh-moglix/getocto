@@ -14,7 +14,21 @@ import { LedgerEntry } from '../schemas';
 import { FlowHandler, FlowRoutes } from './flow-registry';
 import { langOf } from '../common/i18n';
 import { EXPENSE } from './text/expense.text';
-import { CashKind, PendingExpense, REPEAT_ADD_RE, REPEAT_SKIP_RE, REPEAT_WINDOW_MS, cashAnswerOf, cashKindOf, clarifyItems, sumOf } from './expense.helpers';
+import {
+  CashKind,
+  PendingExpense,
+  PHOTO_REPEAT_MS,
+  REPEAT_ADD_RE,
+  REPEAT_SKIP_RE,
+  REPEAT_WINDOW_MS,
+  cashAnswerOf,
+  cashKindOf,
+  clarifyItems,
+  repeatAsked,
+  repeatButtons,
+  savedButtons,
+  sumOf,
+} from './expense.helpers';
 
 export { REPEAT_WINDOW_MS } from './expense.helpers';
 
@@ -193,8 +207,8 @@ export class ExpenseFlow implements FlowHandler {
       how: res.how,
     };
     // "Abhi tak ka total 3100" after logging 3100 is the same money again: ask before counting it twice.
-    // Not for a bill photo: the reused-photo check below alerts the owner, and a tap must not skip it.
-    const earlier = interp.engine === 'tap' || isImage || clarify.length ? undefined : await this.repeatOf(turn, p);
+    // A bill photo only within minutes (the same bill sent again); later, the reused-photo check alerts the owner.
+    const earlier = interp.engine === 'tap' || clarify.length ? undefined : await this.repeatOf(turn, p, isImage ? PHOTO_REPEAT_MS : REPEAT_WINDOW_MS);
     if (earlier) return this.askRepeat(turn, p, earlier, res.site.name);
     if (clarify.length) await this.dir.setAwaiting(turn.user.phone, null);
     await this.save(turn, p, res.site.name);
@@ -225,24 +239,20 @@ export class ExpenseFlow implements FlowHandler {
       text += t.remaining(inr(bal.balance));
       if (bal.balance < 0) text += t.overspent;
     }
-    const buttons = [
-      { id: `fix_amt:${groupId}`, title: t.fixAmountBtn },
-      { id: `undo:${groupId}`, title: t.undo },
-    ];
-    if (p.how === 'active' && turn.sites.length > 1) buttons.unshift({ id: `switch_site:${groupId}`, title: t.switchSiteBtn });
-    await turn.reply({ kind: 'buttons', text, buttons });
+    await turn.reply({ kind: 'buttons', text, buttons: savedButtons(groupId, t, p.how === 'active' && turn.sites.length > 1) });
 
-    // Silent owner-only checks.
-    if (turn.media?.mimeType.startsWith('image/')) {
-      await this.media.setMeta(turn.media.id, { kind: 'PARCHI' });
-      await this.guard.checkDuplicateImage({ ...turn.media, kind: 'PARCHI' }, turn.user, total, { groupId });
+    // Silent owner-only checks. After [➕ Naya kharcha] the bill photo came with the earlier message.
+    const photo = turn.media ?? (p.mediaIds?.[0] ? await this.media.get(p.mediaIds[0]) : null);
+    if (photo?.mimeType.startsWith('image/')) {
+      await this.media.setMeta(photo.id, { kind: 'PARCHI' });
+      await this.guard.checkDuplicateImage({ ...photo, kind: 'PARCHI' }, turn.user, total, { groupId });
     }
     await this.guard.checkRateSpike(turn.company.id, groupId, p.items, siteName);
   }
 
   /** The same person's entry with the same total on the same site in the last two hours, if any. */
-  private async repeatOf(turn: Turn, p: PendingExpense): Promise<ExpenseGroup | undefined> {
-    const since = new Date(Date.now() - REPEAT_WINDOW_MS);
+  private async repeatOf(turn: Turn, p: PendingExpense, windowMs: number): Promise<ExpenseGroup | undefined> {
+    const since = new Date(Date.now() - windowMs);
     const total = sumOf(p.items);
     return (await this.ledger.recentGroups(turn.company.id, turn.user.id, p.siteId, since)).find((g) => g.total === total);
   }
@@ -250,15 +260,13 @@ export class ExpenseFlow implements FlowHandler {
   /** "Rs. 3,100 was saved at 2:00 PM too: new, or the same one?" The entry waits 30 minutes for the answer. */
   private async askRepeat(turn: Turn, p: PendingExpense, earlier: ExpenseGroup, siteName: string) {
     const t = EXPENSE(turn);
+    if (repeatAsked(turn.state.awaiting, p)) return turn.reply(t.repeatAgain(inr(sumOf(p.items))));
     const key = String(turn.logId ?? Date.now());
     await this.dir.setAwaiting(turn.user.phone, 'EXPENSE_REPEAT', { ...p, sourceId: turn.logId ? String(turn.logId) : null, siteName, key }, 30);
     await turn.reply({
       kind: 'buttons',
       text: t.repeatAsk(inr(sumOf(p.items)), istTime(earlier.at), earlier.items.join(', '), siteName),
-      buttons: [
-        { id: `repeat_exp:add:${key}`, title: t.repeatAdd },
-        { id: `repeat_exp:skip:${key}`, title: t.repeatSkip },
-      ],
+      buttons: repeatButtons(key, t),
     });
   }
 

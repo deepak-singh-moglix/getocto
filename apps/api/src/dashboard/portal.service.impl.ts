@@ -456,36 +456,6 @@ export class PortalServiceImpl implements PortalService {
   }
 
   /** Every ledger line in the range, filterable by site and type. */
-  async ledgerRows(phone: string, r: Range, siteId?: string) {
-    const { user, company, sites } = await this.dash.user(phone);
-    const ids = siteId ? sites.filter((s) => idStr(s.id) === siteId).map((s) => s.id) : sites.map((s) => s.id);
-    if (siteId && !ids.length) throw new NotFoundException('Site not found');
-    const mine = user.role !== 'OWNER' ? { madeOrHeldBy: user.id } : {};
-    const [rows, people] = await Promise.all([
-      this.entries.search(company.id, { siteIds: ids, from: r.start, to: r.end, ...mine }, { limit: 5000 }),
-      this.userRepo.ofCompany(company.id),
-    ]);
-    const who = (id: unknown) => people.find((p) => idStr(p.id) === idStr(id))?.name ?? '';
-    const siteName = (id: unknown) => sites.find((s) => idStr(s.id) === idStr(id))?.name ?? '';
-    return rows.map((e) => ({
-      id: idStr(e.id),
-      at: e.occurredAt,
-      site: siteName(e.siteId),
-      kind: e.kind,
-      mode: e.mode,
-      category: e.kind === 'IMPREST' ? 'Cash given' : label(e.category),
-      item: e.kind === 'IMPREST' ? `Imprest to ${who(e.holderId)}` : (e.item ?? ''),
-      qty: e.qty,
-      unit: e.unit,
-      amount: e.amount,
-      paidTo: e.paidTo,
-      holder: who(e.holderId),
-      by: who(e.createdBy),
-      mediaId: e.mediaIds[0] ? idStr(e.mediaIds[0]) : null,
-      personal: e.category === 'PERSONAL',
-    }));
-  }
-
   async dealers(phone: string) {
     const { user, company } = await this.dash.user(phone);
     if (user.role !== 'OWNER') throw new ForbiddenException();

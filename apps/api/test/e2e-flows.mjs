@@ -440,6 +440,12 @@ async function phaseA() {
   await send(SUNIL, { file: { buf: bill, type: 'image/png', name: 'bill1.png' }, text: 'Cement 2 bori 900' });
   expect((await lastOut(SUNIL)).text.includes('900'), 'first parchi saved');
   await send(SUNIL, { file: { buf: bill, type: 'image/png', name: 'bill2.png' }, text: 'Cement 2 bori 900' });
+  // 2 Jan: one diesel bill sent 6 times in a minute was saved 6 times. Now the same total minutes later asks first.
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('naya') && r.payload.buttons.some((b) => b.id.startsWith('repeat_exp:add')), 'the same bill again minutes later asks before saving');
+  await send(SUNIL, { file: { buf: bill, type: 'image/png', name: 'bill3.png' }, text: 'Cement 2 bori 900' });
+  expect((await lastOut(SUNIL)).text.includes('dobara save nahi kiya'), 'a third copy gets one line, not a second question');
+  await send(SUNIL, { interactive: r.payload.buttons.find((b) => b.id.startsWith('repeat_exp:add')) });
   r = await lastOut(OWNER);
   expect(
     r.text.includes('Duplicate parchi') && r.payload.buttons.some((b) => b.title.includes('View Both')),

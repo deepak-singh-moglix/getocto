@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import { Sess, SessionGuard } from '../auth/auth.guards';
 import type { Session } from '../auth/auth.service';
 import { DashboardService } from './dashboard.service';
+import { PortalLedgerService } from './portal-ledger.service';
 import { PortalReportService } from './portal-report.service';
 import { PortalService } from './portal.service';
 import type {
@@ -17,6 +18,7 @@ import type {
   LedgerRow,
   Overview,
   PortalMe,
+  RemovedEntry,
   SiteDetail,
   TokenResponse,
 } from '@octo/shared';
@@ -35,6 +37,7 @@ export class DashboardController {
     private readonly dash: DashboardService,
     private readonly portal: PortalService,
     private readonly reports: PortalReportService,
+    private readonly ledgerRows: PortalLedgerService,
   ) {}
 
   @Post('magic')
@@ -93,7 +96,15 @@ export class DashboardController {
   @Get('ledger')
   @UseGuards(SessionGuard)
   async ledger(@Sess() s: Session, @Query('from') from?: string, @Query('to') to?: string, @Query('site') site?: string): Promise<Wire<LedgerRow[]>> {
-    return this.portal.ledgerRows(dashUser(s), this.portal.range(from, to), site || undefined);
+    return this.ledgerRows.rows(dashUser(s), this.portal.range(from, to), site || undefined);
+  }
+
+  /** The owner removes a wrong entry (its whole group), with a reason. */
+  @Post('ledger/:group/remove')
+  @HttpCode(200)
+  @UseGuards(SessionGuard)
+  async removeEntry(@Sess() s: Session, @Param('group') group: string, @Body() body: { reason?: string }): Promise<RemovedEntry> {
+    return this.ledgerRows.remove(dashUser(s), group, body?.reason ?? '');
   }
 
   @Get('labour')

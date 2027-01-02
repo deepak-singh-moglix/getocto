@@ -1,112 +1,14 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { inr, lakh, Portal, when } from './portal';
-import type { LedgerRow as Row } from '@octo/shared';
+import type { LedgerRow as Row, RemovedEntry } from '@octo/shared';
 
 /** The full ledger across sites with filters and totals. */
 @Component({
   selector: 'pt-money',
   imports: [FormsModule],
-  template: `
-    <div class="head">
-      <div>
-        <h1>Money</h1>
-        <p>Every rupee recorded · {{ p.rangeLabel() }}</p>
-      </div>
-      <div class="actions"><a class="btn" [href]="p.reportUrl('ledger', 'csv', site() || null)">⬇ Excel (CSV)</a></div>
-    </div>
-    <div class="head">
-      <select [ngModel]="site()" (ngModelChange)="site.set($event)" aria-label="Site">
-        <option value="">All sites</option>
-        @for (s of p.me()?.sites ?? []; track s.id) {
-          <option [value]="s.id">{{ s.name }}</option>
-        }
-      </select>
-      <div class="seg">
-        @for (k of kinds; track k.id) {
-          <button [class.on]="kind() === k.id" (click)="kind.set(k.id)">{{ k.label }}</button>
-        }
-      </div>
-      <input type="search" placeholder="Search item, paid to, person" [ngModel]="q()" (ngModelChange)="q.set($event)" style="flex:1;min-width:200px" />
-    </div>
-    <div class="kpis">
-      <div class="kpi hl">
-        <span class="k">Spent</span><span class="v">{{ lakh(totals().spent) }}</span
-        ><span class="f">{{ totals().count }} entries</span>
-      </div>
-      <div class="kpi">
-        <span class="k">Cash</span><span class="v">{{ lakh(totals().cash) }}</span>
-      </div>
-      <div class="kpi">
-        <span class="k">UPI</span><span class="v">{{ lakh(totals().upi) }}</span>
-      </div>
-      <div class="kpi">
-        <span class="k">Cash given to engineers</span><span class="v">{{ lakh(totals().given) }}</span>
-      </div>
-    </div>
-    <section class="card">
-      <div class="tw">
-        <table class="ledger">
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Site</th>
-              <th>Head</th>
-              <th>Item</th>
-              <th>Paid to</th>
-              <th>Mode</th>
-              <th class="hide-sm">By</th>
-              <th class="num">Amount</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (e of shown(); track e.id) {
-              <tr>
-                <td class="nowrap c-when">{{ when(e.at) }}</td>
-                <td class="c-site">{{ e.site }}</td>
-                <td class="c-head">
-                  @if (e.kind === 'IMPREST') {
-                    <span class="tag ok">Cash given</span>
-                  } @else if (e.personal) {
-                    <span class="tag">Personal</span>
-                  } @else {
-                    {{ e.category }}
-                  }
-                </td>
-                <td class="c-item">
-                  {{ e.item }}
-                  @if (e.qty) {
-                    <span class="sub">{{ e.qty }} {{ e.unit }}</span>
-                  }
-                </td>
-                <td class="c-to">{{ e.paidTo || '–' }}</td>
-                <td class="c-mode">{{ e.mode === 'UPI' ? 'UPI' : 'Cash' }}</td>
-                <td class="hide-sm c-by">{{ e.by }}</td>
-                <td class="num c-amt">
-                  <b>{{ inr(e.amount) }}</b>
-                </td>
-                <td class="c-bill">
-                  @if (e.mediaId) {
-                    <a [href]="p.media(e.mediaId)" target="_blank">Bill</a>
-                  }
-                </td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="9" class="empty">{{ rows() ? 'No entries match.' : 'Loading…' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      @if (filtered().length > shown().length) {
-        <p class="center">
-          <button class="btn" (click)="limit.set(limit() + 200)">Show more ({{ filtered().length - shown().length }} left)</button>
-        </p>
-      }
-    </section>
-  `,
+  templateUrl: './money.html',
+  styleUrl: './money.scss',
 })
 export class PortalMoney {
   readonly p = inject(Portal);
@@ -130,6 +32,16 @@ export class PortalMoney {
     );
   });
   readonly shown = computed(() => this.filtered().slice(0, this.limit()));
+  /** Only the owner removes entries; a supervisor uses [Undo] in the chat. */
+  readonly canRemove = computed(() => this.p.me()?.role === 'OWNER');
+  /** The entry being removed: every line saved with it goes too. */
+  readonly removing = signal<{ groupId: string; lines: Row[]; total: number } | null>(null);
+  readonly reason = signal('');
+  readonly busy = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly note = signal<string | null>(null);
+  /** Bumped to load the rows again after a removal. */
+  private readonly reload = signal(0);
   readonly totals = computed(() => {
     const f = this.filtered();
     const exp = f.filter((e) => e.kind === 'EXPENSE' && !e.personal);
@@ -143,8 +55,36 @@ export class PortalMoney {
     };
   });
 
+  ask(e: Row) {
+    const lines = (this.rows() ?? []).filter((r) => r.groupId === e.groupId);
+    this.reason.set('');
+    this.error.set(null);
+    this.removing.set({ groupId: e.groupId!, lines, total: lines.reduce((a, b) => a + b.amount, 0) });
+  }
+
+  close() {
+    if (!this.busy()) this.removing.set(null);
+  }
+
+  async remove(groupId: string) {
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const r = await this.p.post<RemovedEntry>(`/ledger/${encodeURIComponent(groupId)}/remove`, { reason: this.reason().trim() });
+      this.removing.set(null);
+      this.note.set(`Removed ${inr(r.amount)}. Site cash is updated.`);
+      setTimeout(() => this.note.set(null), 4000);
+      this.reload.update((n) => n + 1);
+    } catch (e: any) {
+      this.error.set(e?.error?.message ?? 'Could not remove it. Try again.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   constructor() {
     effect(() => {
+      this.reload();
       const extra: Record<string, string> = this.site() ? { site: this.site() } : {};
       this.p.from();
       this.p.to();

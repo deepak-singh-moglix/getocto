@@ -1,0 +1,136 @@
+<div class="head">
+  <div>
+    <h1>Money</h1>
+    <p>Every rupee recorded · {{ p.rangeLabel() }}</p>
+  </div>
+  <div class="actions"><a class="btn" [href]="p.reportUrl('ledger', 'csv', site() || null)">⬇ Excel (CSV)</a></div>
+</div>
+<div class="head">
+  <select [ngModel]="site()" (ngModelChange)="site.set($event)" aria-label="Site">
+    <option value="">All sites</option>
+    @for (s of p.me()?.sites ?? []; track s.id) {
+      <option [value]="s.id">{{ s.name }}</option>
+    }
+  </select>
+  <div class="seg">
+    @for (k of kinds; track k.id) {
+      <button [class.on]="kind() === k.id" (click)="kind.set(k.id)">{{ k.label }}</button>
+    }
+  </div>
+  <input type="search" placeholder="Search item, paid to, person" [ngModel]="q()" (ngModelChange)="q.set($event)" style="flex: 1; min-width: 200px" />
+</div>
+<div class="kpis">
+  <div class="kpi hl">
+    <span class="k">Spent</span><span class="v">{{ lakh(totals().spent) }}</span
+    ><span class="f">{{ totals().count }} entries</span>
+  </div>
+  <div class="kpi">
+    <span class="k">Cash</span><span class="v">{{ lakh(totals().cash) }}</span>
+  </div>
+  <div class="kpi">
+    <span class="k">UPI</span><span class="v">{{ lakh(totals().upi) }}</span>
+  </div>
+  <div class="kpi">
+    <span class="k">Cash given to engineers</span><span class="v">{{ lakh(totals().given) }}</span>
+  </div>
+</div>
+<section class="card">
+  <div class="tw">
+    <table class="ledger">
+      <thead>
+        <tr>
+          <th>When</th>
+          <th>Site</th>
+          <th>Head</th>
+          <th>Item</th>
+          <th>Paid to</th>
+          <th>Mode</th>
+          <th class="hide-sm">By</th>
+          <th class="num">Amount</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (e of shown(); track e.id) {
+          <tr>
+            <td class="nowrap c-when">{{ when(e.at) }}</td>
+            <td class="c-site">{{ e.site }}</td>
+            <td class="c-head">
+              @if (e.kind === 'IMPREST') {
+                <span class="tag ok">Cash given</span>
+              } @else if (e.personal) {
+                <span class="tag">Personal</span>
+              } @else {
+                {{ e.category }}
+              }
+            </td>
+            <td class="c-item">
+              {{ e.item }}
+              @if (e.qty) {
+                <span class="sub">{{ e.qty }} {{ e.unit }}</span>
+              }
+            </td>
+            <td class="c-to">{{ e.paidTo || '–' }}</td>
+            <td class="c-mode">{{ e.mode === 'UPI' ? 'UPI' : 'Cash' }}</td>
+            <td class="hide-sm c-by">{{ e.by }}</td>
+            <td class="num c-amt">
+              <b>{{ inr(e.amount) }}</b>
+            </td>
+            <td class="c-bill">
+              @if (e.mediaId) {
+                <a [href]="p.media(e.mediaId)" target="_blank">Bill</a>
+              }
+              @if (canRemove() && e.groupId) {
+                <button class="rm" (click)="ask(e)" [attr.aria-label]="'Remove entry ' + e.item + ' ' + inr(e.amount)">Remove</button>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="9" class="empty">{{ rows() ? 'No entries match.' : 'Loading…' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (filtered().length > shown().length) {
+    <p class="center">
+      <button class="btn" (click)="limit.set(limit() + 200)">Show more ({{ filtered().length - shown().length }} left)</button>
+    </p>
+  }
+</section>
+
+@if (note(); as n) {
+  <p class="note" role="status">{{ n }}</p>
+}
+@if (removing(); as r) {
+  <div class="scrim" (click)="close()"></div>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="rm-title">
+    <h2 id="rm-title">Remove this entry?</h2>
+    <p class="sub">
+      Saved {{ when(r.lines[0].at) }} by {{ r.lines[0].by || 'someone' }} · {{ r.lines[0].site }}.
+      @if (r.lines.length > 1) {
+        It was saved together with {{ r.lines.length - 1 }} more line{{ r.lines.length > 2 ? 's' : '' }}, so all of them go:
+      }
+    </p>
+    <ul class="lines">
+      @for (l of r.lines; track l.id) {
+        <li>
+          <span>{{ l.kind === 'IMPREST' ? l.item : l.category + (l.item ? ' · ' + l.item : '') }}</span><b>{{ inr(l.amount) }}</b>
+        </li>
+      }
+    </ul>
+    <p class="sub">Site cash and reports update at once. The entry stays in the history as removed, with your reason.</p>
+    <label for="rm-reason">Why remove it?</label>
+    <textarea id="rm-reason" rows="2" placeholder="e.g. Same diesel bill sent 6 times" [ngModel]="reason()" (ngModelChange)="reason.set($event)"></textarea>
+    @if (error(); as err) {
+      <p class="err">{{ err }}</p>
+    }
+    <div class="acts">
+      <button class="btn" (click)="close()" [disabled]="busy()">Cancel</button>
+      <button class="btn danger" (click)="remove(r.groupId)" [disabled]="busy() || reason().trim().length < 3">
+        {{ busy() ? 'Removing…' : 'Remove ' + inr(r.total) }}
+      </button>
+    </div>
+  </div>
+}

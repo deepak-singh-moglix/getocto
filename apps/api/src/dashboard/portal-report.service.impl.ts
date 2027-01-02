@@ -4,6 +4,7 @@ import { inr, istDateKey, istDateLabel, istTime } from '../common/util';
 import { PortalReportService } from './portal-report.service';
 import type { DealerAccount, LedgerRow, Overview, PortalMe, SiteDetail } from '@octo/shared';
 import { Wire } from '../common/wire';
+import { PortalLedgerService } from './portal-ledger.service';
 import { PortalService, Range } from './portal.service';
 
 /** The portal's answer as the browser gets it: ids and dates as strings. */
@@ -50,7 +51,10 @@ interface PdfData {
 /** Downloadable reports for the owner portal: CSV for spreadsheets, a PDF for sharing. */
 @Injectable()
 export class PortalReportServiceImpl implements PortalReportService {
-  constructor(private readonly portal: PortalService) {}
+  constructor(
+    private readonly portal: PortalService,
+    private readonly ledgerRows: PortalLedgerService,
+  ) {}
 
   private readonly tables: Record<Exclude<ReportType, 'dealers'>, (c: CsvScope) => Promise<Table>> = {
     summary: (c) => this.summaryTable(c),
@@ -107,7 +111,7 @@ export class PortalReportServiceImpl implements PortalReportService {
   }
 
   private async ledgerTable({ phone, r, siteId }: CsvScope): Promise<Table> {
-    const rows = plain<LedgerRow[]>(await this.portal.ledgerRows(phone, r, siteId));
+    const rows = plain<LedgerRow[]>(await this.ledgerRows.rows(phone, r, siteId));
     return {
       head: ['Date', 'Time', 'Site', 'Type', 'Mode', 'Category', 'Item', 'Qty', 'Unit', 'Amount', 'Paid to', 'Cash holder', 'Entered by'],
       rows: rows.map((e) => [

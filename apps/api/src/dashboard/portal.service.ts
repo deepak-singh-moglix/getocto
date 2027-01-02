@@ -1,4 +1,4 @@
-import type { AlertRow, BudgetInput, BudgetView, DealerAccount, LabourGrid, LedgerRow, Overview, PortalMe, SiteDetail, WageSheetView } from '@octo/shared';
+import type { AlertRow, BudgetInput, BudgetView, DealerAccount, LabourGrid, Overview, PortalMe, SiteDetail, WageSheetView } from '@octo/shared';
 import { Wire } from '../common/wire';
 
 /** A portal date range: YYYY-MM-DD bounds (IST, inclusive) and the days in it. */
@@ -24,8 +24,6 @@ export abstract class PortalService {
   abstract overview(phone: string, r: Range): Promise<Wire<Overview>>;
   /** One site in full for the range. */
   abstract site(phone: string, siteId: string, r: Range): Promise<Wire<SiteDetail>>;
-  /** Every ledger line in the range, optionally one site only. */
-  abstract ledgerRows(phone: string, r: Range, siteId?: string): Promise<Wire<LedgerRow[]>>;
   /** Labour across sites: attendance per site per day and subcontractor jobs. */
   abstract labour(phone: string, r: Range): Promise<Wire<LabourGrid>>;
   abstract dealers(phone: string): Promise<Wire<DealerAccount[]>>;
