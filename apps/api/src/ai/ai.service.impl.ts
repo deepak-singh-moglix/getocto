@@ -6,6 +6,7 @@ import { AiContext, AiEngine, AiInput, JsonTask, LlmTrace } from './ai.types';
 import { LlmAuditService } from './llm-audit.service';
 import { GeminiEngine } from './gemini.engine';
 import { GREETING_RE, HeuristicEngine, isLanguageCommand } from './heuristic.engine';
+import { stockReportAsk } from './heuristic.stock';
 import { extractJson, OpenAICompatEngine } from './openai-compat.engine';
 import { AiService } from './ai.service';
 import { TraceService } from '../core/trace.service';
@@ -169,6 +170,13 @@ export class AiServiceImpl implements AiService {
           ? 'Sorry, I misunderstood. What did you want to ask? Please type it again.'
           : 'Maaf kijiye, galat samjha. Aap kya poochna chahte the? Dobara likh dein.';
       return { ...r, intent: 'UNKNOWN', reply: r.reply || sorry };
+    }
+    // "Diesel issue report" asks for litres; a model reads it as rupees spent on fuel.
+    const asked = said ?? '';
+    const litres = r.intent === 'EXPENSE_TOTAL' && asked && !input.images?.length ? stockReportAsk(asked) : null;
+    if (litres) {
+      this.log.warn(`${r.engine ?? 'engine'} read "${asked.slice(0, 60)}" as EXPENSE_TOTAL; it asks for ${litres.query?.material} used`);
+      return { ...r, ...litres, engine: `${r.engine ?? 'llm'}+rules` } as Interpretation;
     }
     if (!t || input.audio || input.images?.length || r.intent === 'MATERIAL_TOTAL') return r;
     // The model only chatted ("stock register ki photo bhejiye") where the rules read a plain ask to see something.

@@ -327,8 +327,12 @@ async function dashboard(companyId) {
       r.payload.buttons.map((b) => b.title).join('|') === '👷 Supervisor|🔧 Trade/Subcon|🚚 Material Dealer',
     'bare name + number asks Supervisor / Trade / Dealer',
   );
-  await send(OWNER, { interactive: r.payload.buttons.find((b) => b.title.includes('Dealer')) });
-  expect((await lastOut(OWNER)).text.includes('Dealer Raj'), 'tapping Dealer adds Raj as a dealer');
+  // A model that misreads it (no question) would crash the run here; the FAIL above already says so.
+  const dealerBtn = r.payload?.buttons?.find((b) => b.title.includes('Dealer'));
+  if (dealerBtn) {
+    await send(OWNER, { interactive: dealerBtn });
+    expect((await lastOut(OWNER)).text.includes('Dealer Raj'), 'tapping Dealer adds Raj as a dealer');
+  } else await send(OWNER, { text: 'add dealer Raj 9876501234' });
   await send(OWNER, { text: 'add dealer Mohan Traders 9876501235' });
   expect((await lastOut(OWNER)).text.includes('Dealer Mohan Traders'), '"add dealer …" still adds directly');
   await send(OWNER, { text: 'rakesh se ab tak kitna maal liya?' });
@@ -1228,6 +1232,12 @@ async function stockRegister() {
   await tap(SUNIL, find(r, 'stock_dir:out'));
   r = await lastOut(SUNIL);
   expect(r.text.includes('Kharch likha') && r.text.includes('pata nahi') && !/-\d/.test(r.text), '[Laga] with no diesel in: no minus stock');
+  const laga = r;
+  // 2 Jan: "Diesel issue report" got the rupees spent on fuel; it asks for litres.
+  await send(SUNIL, { text: 'Diesel issue report' });
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('Diesel hisaab') && r.text.includes('600') && !r.text.includes('Rs.'), '"Diesel issue report" shows litres, not rupees');
+  r = laga;
   await tap(SUNIL, find(r, 'stock_undo:'));
   await send(SUNIL, { interactive: { id: `stock_undo:${regId}`, title: '↩️ Undo' } });
   await send(SUNIL, { text: 'gitti kitna bacha' });

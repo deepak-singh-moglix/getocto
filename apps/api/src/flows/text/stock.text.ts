@@ -80,6 +80,15 @@ export const STOCK = catalogue({
     noStock: (site: string, filtered: boolean) =>
       `📦 ${site}: abhi ${filtered ? 'is maal ka ' : ''}koi stock record nahi.\nStock register ki photo bhejein, ya likhein: "aaj 50 bori cement laga".`,
     stockHead: (site: string) => `📦 *${site} stock*`,
+    historyHead: (material: string, site: string) => `📦 *${material} hisaab* · ${site}`,
+    historyCols: ['Din', 'Aaya', 'Laga'] as [string, string, string],
+    historyOpening: (qty: string, day: string) => `Opening ${qty} (${day})`,
+    historyTotals: (inQty: string, used: string) => `Kul aaya *${inQty}* · kul laga *${used}*`,
+    historyLeft: (qty: string) => `Bacha: *${qty}*`,
+    historyUnknown: (material: string, unit: string) =>
+      `Bacha: pata nahi (${material} aaya hua likha nahi). Aane par likhein: "1000 ${unit} ${material.toLowerCase()} aaya".`,
+    historyNone: (material: string) => `Abhi tak ${material.toLowerCase()} ka aana ya lagna nahi likha.`,
+    historyOlder: (n: number) => `(pichhle ${n} din dikhaye)`,
     rate: (material: string, qty: string) => `${material} roz ~${qty}`,
     rates: (list: string) => `Kharch: ${list}`,
     runningOut: (materials: string, n: number) => `⚠️ ${materials} ${n} din mein khatam ho sakta hai. Indent bhejein.`,
@@ -160,6 +169,15 @@ export const STOCK = catalogue({
     noStock: (site: string, filtered: boolean) =>
       `📦 ${site}: no stock record${filtered ? ' for this material' : ''} yet.\nSend a photo of the stock register, or type: "50 bags cement used today".`,
     stockHead: (site: string) => `📦 *${site} stock*`,
+    historyHead: (material: string, site: string) => `📦 *${material} report* · ${site}`,
+    historyCols: ['Day', 'In', 'Used'] as [string, string, string],
+    historyOpening: (qty: string, day: string) => `Opening ${qty} (${day})`,
+    historyTotals: (inQty: string, used: string) => `Total in *${inQty}* · total used *${used}*`,
+    historyLeft: (qty: string) => `Left: *${qty}*`,
+    historyUnknown: (material: string, unit: string) =>
+      `Left: unknown (no ${material.toLowerCase()} logged as arriving). When it comes, type: "1000 ${unit} ${material.toLowerCase()} arrived".`,
+    historyNone: (material: string) => `No ${material.toLowerCase()} arriving or used logged yet.`,
+    historyOlder: (n: number) => `(last ${n} days shown)`,
     rate: (material: string, qty: string) => `${material} ~${qty}/day`,
     rates: (list: string) => `Usage: ${list}`,
     runningOut: (materials: string, n: number) => `⚠️ ${materials} may run out in ${days(n)}. Send an indent.`,

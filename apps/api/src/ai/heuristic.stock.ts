@@ -1,5 +1,5 @@
 import { Interpretation, MaterialItem, RegisterLine } from '../common/types';
-import { materialKey, STOCK_MATERIAL_RE, USED_WORDS } from '../flows/stock';
+import { materialKey, STOCK_MATERIAL_RE, USE_REPORT_RE, USED_WORDS } from '../flows/stock';
 
 /*
  * Offline reading of stock messages: a register page typed out (or as a photo caption),
@@ -61,10 +61,23 @@ export function parseRegister(raw: string, today: string): Interpretation['regis
 /** "cement kitna bacha", "stock dikhao": stock left on site (not cash, not deliveries). */
 export function stockQuestion(t: string): Partial<Interpretation> | null {
   if (CASH_RE.test(t)) return null;
+  const report = stockReportAsk(t);
+  if (report) return report;
   const mat = t.match(STOCK_MATERIAL_RE);
   const asksLeft = /\b(bacha|bache|bachi|baki|baaki|left|kitna hai|kitni hai)\b/.test(t) && (!!mat || /\b(maal|saman|samaan|material)\b/.test(t));
   if (!/\bstock\b/.test(t) && !asksLeft) return null;
   return { intent: 'STOCK', query: { name: null, material: mat ? materialKey(mat[0]).label : null } };
+}
+
+/**
+ * "Diesel issue report", "cement consumption": one material's arrived / used / left, in its own unit.
+ * No number (a number is a use to log: "10 ltr diesel issue") and no rupee word.
+ */
+export function stockReportAsk(text: string): Partial<Interpretation> | null {
+  const t = text.toLowerCase();
+  const mat = t.match(STOCK_MATERIAL_RE);
+  if (!mat || /\d/.test(t) || CASH_RE.test(t) || /₹|\b(kharcha|paise|paisa|rupay\w*|amount|cost)\b/.test(t) || !USE_REPORT_RE.test(t)) return null;
+  return { intent: 'STOCK', query: { name: null, material: materialKey(mat[0]).label } };
 }
 
 /** "aaj 50 bori cement laga, 2 trolley ret bhi": material used today (never a question or money). */

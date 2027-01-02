@@ -28,6 +28,20 @@ export interface RegisterPlan {
   lastWritten: number | null;
 }
 
+/** One material's movement on a site, day by day since its count started: "diesel issue report". */
+export interface StockHistory {
+  material: string;
+  unit: string;
+  /** Left now (negative: more used than logged as arriving). */
+  left: number;
+  /** The opening the count restarts from, if any. */
+  opening: { dateKey: string; qty: number } | null;
+  /** Days with a delivery or use, oldest first (at most the last 14). */
+  days: { dateKey: string; in: number; used: number }[];
+  totalIn: number;
+  totalUsed: number;
+}
+
 export interface UseResult {
   batchId: string;
   lines: { key: string; material: string; qty: number; unit: string }[];
@@ -41,6 +55,8 @@ export interface UseResult {
 export abstract class StockService {
   /** Stock of every material the site has seen, biggest first. */
   abstract levels(companyId: string, siteId: string): Promise<StockLevel[]>;
+  /** Arrived and used per day for one material (`key` from materialKey), or null if the site never had it. */
+  abstract history(companyId: string, siteId: string, key: string): Promise<StockHistory | null>;
   /** What saving this draft page would write, and the stock before and after. */
   abstract plan(reg: StockRegister): Promise<RegisterPlan>;
   /**

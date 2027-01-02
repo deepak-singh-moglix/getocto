@@ -4,7 +4,7 @@ import { istDateKey } from '../common/util';
 import { MaterialReceipt, StockEntry, StockRegister, Transfer } from '../schemas';
 import { MaterialReceiptRepository, StockEntryRepository, StockRegisterRepository, TransferRepository } from '../repositories';
 import { materialKey, normQty, round3 } from './stock';
-import { RegisterPlan, StockLevel, StockService, UseResult } from './stock.service';
+import { RegisterPlan, StockHistory, StockLevel, StockService, UseResult } from './stock.service';
 import { newId } from '../repositories';
 
 /** One change to a site's stock, in the material's own unit. OPENING sets the count; the rest add (+) or take (−). */
@@ -74,6 +74,11 @@ export class StockServiceImpl implements StockService {
         return { ...l, perDay, daysLeft: perDay && l.qty > 0 ? Math.floor(l.qty / perDay) : null };
       })
       .sort((a, b) => b.qty - a.qty);
+  }
+
+  async history(companyId: string, siteId: string, key: string): Promise<StockHistory | null> {
+    const { moves } = await this.load(companyId, siteId);
+    return moveHistory(moves, key);
   }
 
   async plan(reg: StockRegister): Promise<RegisterPlan> {
@@ -228,4 +233,37 @@ function transferMoves(transfers: Transfer[], siteId: string): Move[] {
     if (String(t.fromSiteId) === String(siteId)) return itemMoves(t.items, t.createdAt, 'OUT');
     return t.status === 'RECEIVED' ? itemMoves(t.items, t.receivedAt ?? t.createdAt, 'IN') : [];
   });
+}
+
+/** Per-day arrived / used for one material, in its main unit, since its latest opening. */
+export function moveHistory(moves: Move[], key: string): StockHistory | null {
+  const mine = moves.filter((m) => m.key === key);
+  if (!mine.length) return null;
+  // The unit most of its moves use ("ltr" for diesel); a stray unit is left out rather than mixed in.
+  const count = (u: string) => mine.filter((m) => m.unit === u).length;
+  const level = [...tally(mine).values()].sort((a, b) => count(b.unit) - count(a.unit))[0];
+  const same = mine.filter((m) => m.unit === level.unit);
+  const opening =
+    same
+      .filter((m) => m.kind === 'OPENING')
+      .sort((a, b) => a.dateKey.localeCompare(b.dateKey))
+      .pop() ?? null;
+  const byDay = new Map<string, { in: number; used: number }>();
+  for (const m of same) {
+    if (m.kind === 'OPENING' || (opening && m.dateKey < opening.dateKey)) continue;
+    const d = byDay.get(m.dateKey) ?? { in: 0, used: 0 };
+    if (m.kind === 'IN') d.in = round3(d.in + m.qty);
+    else d.used = round3(d.used + m.qty);
+    byDay.set(m.dateKey, d);
+  }
+  const days = [...byDay].map(([dateKey, d]) => ({ dateKey, ...d })).sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  return {
+    material: level.material,
+    unit: level.unit,
+    left: level.qty,
+    opening: opening ? { dateKey: opening.dateKey, qty: opening.qty } : null,
+    days: days.slice(-14),
+    totalIn: round3(days.reduce((s, d) => s + d.in, 0)),
+    totalUsed: round3(days.reduce((s, d) => s + d.used, 0)),
+  };
 }

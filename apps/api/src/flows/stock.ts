@@ -131,3 +131,9 @@ export function rowLabel(r: RegisterRow, lang: Lang = DEFAULT_LANG): string {
 /** Register fields a user can correct, with how a button names them (Hinglish; `STOCK(lang).fields` for others). */
 export const ROW_FIELDS = { opening: 'Opening', received: 'Aaya', used: 'Kharch', balance: 'Bacha' } as const;
 export type RowField = keyof typeof ROW_FIELDS;
+
+/**
+ * "Diesel issue report", "diesel consumption", "kitne litre diesel use hua": a report of one material's
+ * use in its own unit. Words only a quantity report uses; "kharcha" / "laga" can mean rupees, so they stay out.
+ */
+export const USE_REPORT_RE = /\b(issue|issued|consumption|consumed?|usage|use|used|litres?|liters?|ltrs?)\b/;

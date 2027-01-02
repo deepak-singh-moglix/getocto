@@ -25,6 +25,7 @@ import {
   rowLabel,
   USE_SAID_RE,
 } from './stock';
+import { historyMessage } from './stock.report';
 import { RegisterPlan, StockLevel, StockService } from './stock.service';
 import { goId, parseAmount } from './tap';
 import { STOCK } from './text/stock.text';
@@ -358,11 +359,13 @@ export class StockFlow implements FlowHandler {
     });
   }
 
-  /** "cement kitna bacha", "stock": the site's stock, with days left at the recent rate. */
+  /** "stock": the site's stock, with days left. One material ("diesel issue report"): its days, in its unit. */
   async show(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
     const want = interp.query?.material ? materialKey(interp.query.material).key : null;
+    const history = want ? await this.stock.history(turn.company.id, res.site.id, want) : null;
+    if (history) return turn.reply(historyMessage(res.site.name, history, turn.lang));
     const levels = (await this.stock.levels(turn.company.id, res.site.id)).filter((l) => !want || l.key === want);
     if (!levels.length) {
       return turn.reply({
