@@ -58,3 +58,25 @@ describe('AiService guard', () => {
     assert.equal((await ai.interpret({ text: 'aaj 20 bori cement laga' }, ctx)).intent, 'STOCK_USED');
   });
 });
+
+describe('a model that only chats about a plain ask', () => {
+  const chatty = (reply: string) => {
+    const ai = new AiServiceImpl({ record() {} } as any, new TraceServiceImpl({ create: async () => {} } as any));
+    (ai as any).gemini = { name: 'fake', interpret: async () => ({ intent: 'HELP', confidence: 0.8, reply }) };
+    return ai;
+  };
+  // Real chat, 2 Jan: "Stock Register" got "Sir, stock register ki photo bhejiye, main usko save kar lunga."
+  test('"Stock Register" shows the stock', async () => {
+    const r = await chatty('Sir, stock register ki photo bhejiye, main usko save kar lunga.').interpret({ text: 'Stock Register' }, ctx);
+    assert.equal(r.intent, 'STOCK');
+  });
+  test('"Malik summary dedo" sends the report', async () => {
+    assert.equal((await chatty('Ji').interpret({ text: 'Malik summary dedo' }, ctx)).intent, 'REPORT');
+  });
+  test('a real chat reply stays ("thank you")', async () => {
+    assert.equal((await chatty('Welcome!').interpret({ text: 'thank you' }, ctx)).intent, 'HELP');
+  });
+  test('a write is never taken from the rules ("500 chai" stays with the model)', async () => {
+    assert.equal((await chatty('Kya?').interpret({ text: '500 chai' }, ctx)).intent, 'HELP');
+  });
+});

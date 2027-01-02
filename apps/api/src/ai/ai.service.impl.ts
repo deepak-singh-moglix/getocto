@@ -171,6 +171,14 @@ export class AiServiceImpl implements AiService {
       return { ...r, intent: 'UNKNOWN', reply: r.reply || sorry };
     }
     if (!t || input.audio || input.images?.length || r.intent === 'MATERIAL_TOTAL') return r;
+    // The model only chatted ("stock register ki photo bhejiye") where the rules read a plain ask to see something.
+    if (r.intent === 'UNKNOWN' || r.intent === 'HELP') {
+      const h = await this.heuristic.interpret(input, ctx);
+      if (READ_ONLY_ASKS.has(h.intent)) {
+        this.log.warn(`${r.engine ?? 'engine'} only replied to "${t.slice(0, 60)}"; the rules read ${h.intent}`);
+        return { ...h, engine: `${r.engine ?? 'llm'}+rules` };
+      }
+    }
     if (!OVERRIDABLE.has(r.intent) || /\d/.test(t) || !QUESTION_RE.test(t)) return r;
     const h = await this.heuristic.interpret(input, ctx);
     if (h.intent !== 'MATERIAL_TOTAL') return r;
@@ -224,6 +232,8 @@ export function missingPayload(r: Interpretation): keyof Interpretation | null {
 }
 
 // STOCK_USED: "cement kitna laga?" asks for a total; it does not report usage.
+/** Asks that only show something (nothing is saved): safe for the rules to answer when a model just chatted. */
+const READ_ONLY_ASKS = new Set<string>(['STOCK', 'REPORT', 'BALANCE', 'LIST_SITES', 'DASHBOARD', 'TALK_TO_TEAM']);
 const OVERRIDABLE = new Set<string>(['MATERIAL_RECEIPT', 'PAYEE_TOTAL', 'EXPENSE', 'UNKNOWN', 'HELP', 'STOCK_USED']);
 
 const QUESTION_RE = /\b(kitna|kitni|kitne|kitta|kya kya|kaun kaun|how much|how many)\b|\?\s*$/i;
