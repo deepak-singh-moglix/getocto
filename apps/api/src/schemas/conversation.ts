@@ -29,6 +29,7 @@ export type AwaitingType =
   | 'EXPENSE_REPEAT'
   | 'CASH_KIND'
   | 'STOCK_FIX'
+  | 'STOCK_DIR'
   | 'SHARE_PDF';
 
 export interface Awaiting {

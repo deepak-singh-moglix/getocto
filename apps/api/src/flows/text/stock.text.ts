@@ -70,13 +70,20 @@ export const STOCK = catalogue({
     askUsed: 'Kitna maal laga? Jaise: "aaj 50 bori cement laga"',
     usedHead: (site: string) => `📉 *Kharch likha* · ${site}`,
     usedLine: (material: string, qty: string, left: string, low: string) => `• ${material} ${qty} → bacha ${left}${low}`,
+    usedNoStock: (material: string, qty: string) => `• ${material} ${qty} likha · bacha: pata nahi`,
+    addIn: (material: string, unit: string) =>
+      `\nℹ️ ${material} aaya hua likha nahi hai, isliye bacha nahi bata sakte. Aane par likhein: "100 ${unit} ${material.toLowerCase()} aaya", ya stock register ki photo bhejein.`,
+    askDir: (items: string) => `📦 ${items}: ye site par *aaya* ya *laga* (kharch hua)?`,
+    dirIn: '📥 Aaya',
+    dirOut: '📉 Laga',
+    dirGone: 'Ye sawaal purana ho gaya. Dobara likhein, jaise "600 ltr diesel aaya" ya "600 ltr diesel laga".',
     noStock: (site: string, filtered: boolean) =>
       `📦 ${site}: abhi ${filtered ? 'is maal ka ' : ''}koi stock record nahi.\nStock register ki photo bhejein, ya likhein: "aaj 50 bori cement laga".`,
     stockHead: (site: string) => `📦 *${site} stock*`,
     rate: (material: string, qty: string) => `${material} roz ~${qty}`,
     rates: (list: string) => `Kharch: ${list}`,
     runningOut: (materials: string, n: number) => `⚠️ ${materials} ${n} din mein khatam ho sakta hai. Indent bhejein.`,
-    minusStock: 'Minus stock = opening nahi pata. Register ki photo bhejein.',
+    minusStock: '? = aaya hua maal likha nahi, isliye bacha nahi pata. Aane par likhein ("1000 ltr diesel aaya") ya register ki photo bhejein.',
     lowLong: (n: number) => ` ⚠️ ~${n} din ka`,
 
     // planLines: what saving a page will do
@@ -143,13 +150,20 @@ export const STOCK = catalogue({
     askUsed: 'How much material was used? E.g. "50 bags cement used today"',
     usedHead: (site: string) => `📉 *Usage logged* · ${site}`,
     usedLine: (material: string, qty: string, left: string, low: string) => `• ${material} ${qty} → left ${left}${low}`,
+    usedNoStock: (material: string, qty: string) => `• ${material} ${qty} logged · left: unknown`,
+    addIn: (material: string, unit: string) =>
+      `\nℹ️ No ${material.toLowerCase()} arrivals are logged, so I can't say what's left. When it comes, type: "100 ${unit} ${material.toLowerCase()} arrived", or send a photo of the stock register.`,
+    askDir: (items: string) => `📦 ${items}: did this *arrive* at site or was it *used*?`,
+    dirIn: '📥 Arrived',
+    dirOut: '📉 Used',
+    dirGone: 'That question has expired. Type it again, like "600 ltr diesel arrived" or "600 ltr diesel used".',
     noStock: (site: string, filtered: boolean) =>
       `📦 ${site}: no stock record${filtered ? ' for this material' : ''} yet.\nSend a photo of the stock register, or type: "50 bags cement used today".`,
     stockHead: (site: string) => `📦 *${site} stock*`,
     rate: (material: string, qty: string) => `${material} ~${qty}/day`,
     rates: (list: string) => `Usage: ${list}`,
     runningOut: (materials: string, n: number) => `⚠️ ${materials} may run out in ${days(n)}. Send an indent.`,
-    minusStock: 'Minus stock = opening balance unknown. Send a photo of the register.',
+    minusStock: '? = no arrivals logged, so what\'s left is unknown. Type it when it comes ("1000 ltr diesel arrived") or send a photo of the register.',
     lowLong: (n: number) => ` ⚠️ ~${days(n)} left`,
 
     planOpening: (qty: string, day: string, already: boolean) => `• Opening ${qty} (${day})${already ? ': already there' : ''}`,

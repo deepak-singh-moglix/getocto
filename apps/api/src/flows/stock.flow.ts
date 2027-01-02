@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { OutboundMessage } from '../channels/channel.types';
 import { DEFAULT_LANG, Lang } from '../common/i18n';
-import { Interpretation, RegisterLine } from '../common/types';
+import { Interpretation, MaterialItem, RegisterLine } from '../common/types';
 import { fuzzyPick, istDateKey } from '../common/util';
 import { DirectoryService } from '../core/directory.service';
 import { MediaService } from '../core/media.service';
@@ -11,7 +11,20 @@ import { FlowHandler, FlowRoutes } from './flow-registry';
 import { MaterialFlow } from './material.flow';
 import { MENU_BUTTON } from './menu';
 import { SiteResolver } from './site.resolver';
-import { dayLabel, materialKey, mismatchLines, normQty, qtyText, registerTable, round3, ROW_FIELDS, RowField, rowLabel } from './stock';
+import {
+  dayLabel,
+  IN_SAID_RE,
+  materialKey,
+  mismatchLines,
+  normQty,
+  qtyText,
+  registerTable,
+  round3,
+  ROW_FIELDS,
+  RowField,
+  rowLabel,
+  USE_SAID_RE,
+} from './stock';
 import { RegisterPlan, StockLevel, StockService } from './stock.service';
 import { goId, parseAmount } from './tap';
 import { STOCK } from './text/stock.text';
@@ -56,8 +69,18 @@ export class StockFlow implements FlowHandler {
         stock_cancel: (t, [id]) => this.cancel(t, id),
         stock_undo: (t, [id]) => this.undo(t, id),
         stock_dealer: (t, [id, receiptId, dealerId]) => this.onDealer(t, id, receiptId, dealerId),
+        stock_dir: (t, [how]) => this.onDirection(t, how === 'in'),
       },
       replies: {
+        // "aaya" / "laga" typed instead of tapping after "600 l diesel".
+        STOCK_DIR: async (turn, _a, ctx) => {
+          const said = ctx.text.trim().toLowerCase();
+          if (turn.media || said.split(/\s+/).length > 3) return false;
+          const isIn = IN_SAID_RE.test(said);
+          if (!isIn && !USE_SAID_RE.test(said)) return false;
+          await this.onDirection(turn, isIn);
+          return true;
+        },
         // The one number asked for after [Aaya] / [Kharch] / [Bacha].
         STOCK_FIX: async (turn, a, ctx) => {
           if (ctx.isSkip) {
@@ -268,21 +291,69 @@ export class StockFlow implements FlowHandler {
   }
 
   /** "aaj 50 bori cement laga": use typed in chat. */
+  /**
+   * Material used, typed or said. "aaya" in it means it arrived (a delivery); a bare
+   * "600 l diesel" says neither, so OCTO asks before saving either way.
+   */
   async used(turn: Turn, interp: Interpretation, forcedSiteId?: string) {
     const items = interp.material?.items?.filter((i) => i.qty) ?? [];
     const t = STOCK(turn);
     if (!items.length) return turn.reply(t.askUsed);
+    const said = (interp.transcript ?? turn.msg.text ?? '').toLowerCase();
+    const saysUse = USE_SAID_RE.test(said);
+    if (!saysUse && IN_SAID_RE.test(said)) return this.arrived(turn, interp, items, forcedSiteId);
     const res = await this.sites.resolve(turn, interp, forcedSiteId);
     if (!res) return;
-    const done = await this.stock.recordUse(turn.company.id, res.site.id, turn.user.id, items, istDateKey());
-    const levels = await this.stock.levels(turn.company.id, res.site.id);
+    if (said && !saysUse) {
+      await this.dir.setAwaiting(turn.user.phone, 'STOCK_DIR', { siteId: res.site.id, items }, 30);
+      return turn.reply({
+        kind: 'buttons',
+        text: t.askDir(items.map((i) => qtyText(i.qty!, i.unit ?? '') + ' ' + i.material).join(', ')),
+        buttons: [
+          { id: 'stock_dir:in', title: t.dirIn },
+          { id: 'stock_dir:out', title: t.dirOut },
+        ],
+      });
+    }
+    return this.recordUsed(turn, items, res.site.id, res.site.name);
+  }
+
+  /** [Aaya] / [Laga] after a bare "600 l diesel". */
+  private async onDirection(turn: Turn, isIn: boolean) {
+    const a = turn.state.awaiting;
+    if (a?.type !== 'STOCK_DIR' || !a.data?.items?.length) return turn.reply(STOCK(turn).dirGone);
+    await this.dir.setAwaiting(turn.user.phone, null);
+    const items: MaterialItem[] = a.data.items;
+    if (isIn) return this.arrived(turn, { intent: 'MATERIAL_RECEIPT', confidence: 1 } as Interpretation, items, a.data.siteId);
+    const site = turn.sites.find((s) => String(s.id) === String(a.data.siteId));
+    if (!site) return turn.reply(STOCK(turn).dirGone);
+    return this.recordUsed(turn, items, site.id, site.name);
+  }
+
+  /** It came to site: a delivery like any other (the dealer is asked for, and can be skipped). */
+  private arrived(turn: Turn, interp: Interpretation, items: MaterialItem[], siteId?: string) {
+    const material = { ...interp.material, items, dealerName: interp.material?.dealerName ?? null };
+    return this.material.receive(turn, { ...interp, intent: 'MATERIAL_RECEIPT', material }, siteId);
+  }
+
+  private async recordUsed(turn: Turn, items: MaterialItem[], siteId: string, siteName: string) {
+    const t = STOCK(turn);
+    const done = await this.stock.recordUse(turn.company.id, siteId, turn.user.id, items, istDateKey());
+    const levels = await this.stock.levels(turn.company.id, siteId);
+    const unknown: { material: string; unit: string }[] = [];
     const lines = done.lines.map((l) => {
       const now = levels.find((x) => x.key === l.key && x.unit === l.unit);
-      return t.usedLine(l.material, qtyText(l.qty, l.unit), qtyText(now?.qty ?? 0, l.unit), lowNote(now, false, turn.lang));
+      // Used more than OCTO saw arrive: the opening is missing, so what is left is not known.
+      if (!now || now.qty < 0) {
+        unknown.push({ material: l.material, unit: l.unit });
+        return t.usedNoStock(l.material, qtyText(l.qty, l.unit));
+      }
+      return t.usedLine(l.material, qtyText(l.qty, l.unit), qtyText(now.qty, l.unit), lowNote(now, false, turn.lang));
     });
+    const hint = unknown.length ? t.addIn(unknown[0].material, unknown[0].unit) : '';
     return turn.reply({
       kind: 'buttons',
-      text: [t.usedHead(res.site.name), ...lines].join('\n'),
+      text: [t.usedHead(siteName), ...lines].join('\n') + hint,
       buttons: [{ id: `stock_undo:${done.batchId}`, title: '↩️ Undo' }, stockButton(turn.lang)],
     });
   }
@@ -337,7 +408,10 @@ export function stockMessage(siteName: string, levels: StockLevel[], lang: Lang 
   const t = STOCK(lang);
   const rows = levels
     .slice(0, 15)
-    .map((l) => `${l.material.slice(0, 10).padEnd(10)} ${qtyText(l.qty, l.unit).padStart(12)}${l.qty < 0 ? '  ⚠️' : lowNote(l, true, lang)}`);
+    .map(
+      (l) =>
+        `${l.material.slice(0, 10).padEnd(10)} ${(l.qty < 0 ? `? ${l.unit}` : qtyText(l.qty, l.unit)).padStart(12)}${l.qty < 0 ? '  ⚠️' : lowNote(l, true, lang)}`,
+    );
   const low = levels.filter((l) => l.daysLeft != null && l.daysLeft <= LOW_DAYS);
   const rate = levels
     .filter((l) => l.perDay)

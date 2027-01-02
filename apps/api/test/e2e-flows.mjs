@@ -1215,6 +1215,14 @@ async function stockRegister() {
   await tap(SUNIL, find(r, 'stock_undo:'));
   await send(SUNIL, { text: 'gitti kitna bacha' });
   expect((await lastOut(SUNIL)).text.includes('40 trolley'), '[Undo] puts it back');
+  // 2 Jan: "600 l diesel" was saved as used and the stock went to -600.
+  await send(SUNIL, { text: '600 ltr diesel' });
+  r = await lastOut(SUNIL);
+  expect(!!find(r, 'stock_dir:in') && !!find(r, 'stock_dir:out'), 'a bare "600 ltr diesel" asks arrived or used');
+  await tap(SUNIL, find(r, 'stock_dir:out'));
+  r = await lastOut(SUNIL);
+  expect(r.text.includes('Kharch likha') && r.text.includes('pata nahi') && !/-\d/.test(r.text), '[Laga] with no diesel in: no minus stock');
+  await tap(SUNIL, find(r, 'stock_undo:'));
   await send(SUNIL, { interactive: { id: `stock_undo:${regId}`, title: '↩️ Undo' } });
   await send(SUNIL, { text: 'gitti kitna bacha' });
   expect((await lastOut(SUNIL)).text.includes('koi stock record nahi'), 'undoing the page takes all of it back');

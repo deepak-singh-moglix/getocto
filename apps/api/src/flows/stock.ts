@@ -33,6 +33,12 @@ const UNITS: [RegExp, string, number][] = [
 /** Words that say a material went into the work (used / issued), not that it arrived. */
 export const USED_WORDS = /\b(laga|lagi|lage|lag gaya|lag gayi|kharch|kharcha hua|kharch hua|use|used|issue|issued|khapat|khapa|nikla|nikli)\b/;
 
+/** Used, said loosely or with a typo ("khrch hua", "JCB mein dala"): a chat line with none of these and no "aaya" says no direction. */
+export const USE_SAID_RE =
+  /\b(laga|lagi|lage|lag|kharch\w*|khrch\w*|kharc\w*|use|used|issue|issued|khapat|khapa|nikla|nikli|nikala|dala|daala|dali|dale|daal|daali|consumed?|chala|chali)\b/;
+/** Arrived: "aaya", "mila", "aa gaya". */
+export const IN_SAID_RE = /\b(aaya|aya|aaye|aayi|aai|aa gaya|aa gayi|aa gaye|mila|mile|received|recd|arrived|delivered|kharida|kharide)\b/;
+
 /** Words that name a stock material, for spotting stock questions and use entries. */
 export const STOCK_MATERIAL_RE = new RegExp(MATERIALS.map((m) => m.re.source).join('|'));
 
