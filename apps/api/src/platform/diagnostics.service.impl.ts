@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { BugReport, ErrorChat, ErrorGroup, ErrorReport } from '@octo/shared';
-import { dayFile, istDays, isNoise, LogLine, maskPhones, problemKey, readLines } from '../common/log-files';
+import { cleanLine, dayFile, istDays, isNoise, LogLine, problemKey, readLines } from '../common/log-files';
 import { logDir } from '../common/logger';
 import { istDateKey } from '../common/util';
 import { CompanyRepository, isRecordId, MessageLogRepository, MessageTraceRepository } from '../repositories';
@@ -66,7 +66,7 @@ export class DiagnosticsServiceImpl implements DiagnosticsService {
     const lines = rid ? await this.linesOf(rid, msg.createdAt) : [];
     const names = trace ? await this.companyNames([trace]) : new Map<string, string>();
     return {
-      text: maskPhones(reportText({ msg, trace, before, after, rid, lines, company: trace?.who.companyId ? names.get(String(trace.who.companyId)) : null })),
+      text: cleanLine(reportText({ msg, trace, before, after, rid, lines, company: trace?.who.companyId ? names.get(String(trace.who.companyId)) : null })),
     };
   }
 
@@ -118,12 +118,12 @@ export function groupLines(lines: LogLine[]): Grouped[] {
     if (l.at < g.firstAt) g.firstAt = l.at;
     if (l.at >= g.lastAt) {
       g.lastAt = l.at;
-      g.message = maskPhones(l.message);
-      g.more = l.more.map(maskPhones);
+      g.message = cleanLine(l.message);
+      g.more = l.more.map(cleanLine);
     }
     if (l.rid && !g.rids.includes(l.rid)) g.rids.unshift(l.rid);
   }
-  for (const g of map.values()) if (!g.message) g.message = maskPhones(lines.find((l) => problemKey(l) === g.key)!.message);
+  for (const g of map.values()) if (!g.message) g.message = cleanLine(lines.find((l) => problemKey(l) === g.key)!.message);
   return [...map.values()].sort((a, b) => (a.level === b.level ? b.lastAt.localeCompare(a.lastAt) : a.level === 'error' ? -1 : 1));
 }
 
@@ -132,7 +132,7 @@ function chatOf(t: MessageTrace, names: Map<string, string>): ErrorChat {
     messageLogId: t.messageLogId ? String(t.messageLogId) : null,
     conv: t.conv,
     at: new Date(t.receivedAt).toISOString(),
-    text: t.text ? maskPhones(t.text) : null,
+    text: t.text ? cleanLine(t.text) : null,
     who: t.who.name ? `${t.who.name}${t.who.role ? ` (${t.who.role})` : ''}` : null,
     company: t.who.companyId ? (names.get(String(t.who.companyId)) ?? null) : null,
   };

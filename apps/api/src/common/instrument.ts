@@ -21,6 +21,13 @@ const SECRET_ARGS: Record<string, number[] | 'all'> = {
   'AuthService.verify': [0],
   'AuthService.verifyLink': [0],
   'DashboardService.verifyOtp': [1],
+  // Sign-in and share links: whoever has the token can open the page.
+  'DashboardService.magic': [0],
+  'KhataService.forLink': [0],
+  'PublicService.khataPage': [0],
+  'PublicController.khataPage': [0],
+  'SharingService.open': [0],
+  'SharingController.open': [0],
 };
 /** Methods whose result is itself a secret (a signed token). */
 const SECRET_RESULTS = new Set(['AuthService.sign', 'AuthService.signLink']);
@@ -103,9 +110,14 @@ export function showArgs(method: string, args: unknown[]): string {
   return args.map((a, i) => (secret === 'all' || secret?.includes(i) ? REDACTED : show(a, extra))).join(', ');
 }
 
+/** Signed tokens (base64url payload "eyJ…" + "." + signature), wherever they appear: a sign-in link works for whoever reads it. */
+export function hideTokens(s: string): string {
+  return s.replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '[redacted]');
+}
+
 /** One argument or result, in full, as JSON (ids and dates readable; binary data shows only its size; secrets and Razorpay key ids masked). */
 export function show(v: unknown, extraKeys?: RegExp): string {
-  return json(v, extraKeys).replace(/rzp_(test|live)_[A-Za-z0-9]+/g, 'rzp_$1_[redacted]');
+  return hideTokens(json(v, extraKeys)).replace(/rzp_(test|live)_[A-Za-z0-9]+/g, 'rzp_$1_[redacted]');
 }
 
 function json(v: unknown, extraKeys?: RegExp): string {

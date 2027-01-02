@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { describe, test } from 'node:test';
-import { dayFile, istDays, isNoise, maskPhones, parseLine, problemKey, readLines } from '../../src/common/log-files';
+import { cleanLine, dayFile, istDays, isNoise, maskPhones, parseLine, problemKey, readLines } from '../../src/common/log-files';
+import { showArgs } from '../../src/common/instrument';
+import { safeUrl } from '../../src/common/logger';
 import { groupLines, messageLine, reportText } from '../../src/platform/diagnostics.service.impl';
 
 const RID = 'octo-wa-OyIeJjNGm5_rX32x4kWV4';
@@ -116,5 +118,35 @@ describe('bug report text', () => {
     assert.match(text, /Trace: none/);
     assert.match(text, /OCTO replied\n\(nothing\)/);
     assert.match(text, /none found/);
+  });
+});
+
+describe('what the logs and pages never show', () => {
+  const TOKEN = 'eyJrIjoiZGFzaCIsInAiOiI5MTk2NDM1NzE1OTEiLCJleHAiOjE3OTg3MDgyNDYxMDV9.9mJqw0ck75by7bbsPI8XR_nHE0LTp8MYpRIPNAY1RUg';
+  test('a dashboard link token is not logged as an argument', () => {
+    assert.equal(showArgs('DashboardService.magic', [TOKEN]), '[redacted]');
+    assert.doesNotMatch(showArgs('Anything.else', [{ note: `link ${TOKEN}` }]), /eyJ/);
+  });
+  test('share and khata links are not logged', () => {
+    assert.equal(showArgs('SharingService.open', ['AbCdEfGhIjKlMnOpQrStUvWx', 'ua', 'GET']), '[redacted], "ua", "GET"');
+    assert.equal(safeUrl('/api/s/AbCdEfGhIjKlMnOpQrStUvWx'), '/api/s/[redacted]');
+  });
+  test('lines already in the log are cleaned on the page', () => {
+    const s = cleanLine(`method: DashboardService.magic: FAILED - args: ("${TOKEN}") - from 919643571591 GET /api/s/AbCdEfGhIjKlMnOpQrStUvWx`);
+    assert.doesNotMatch(s, /eyJ|AbCdEf|9643571591/);
+    assert.match(s, /\[redacted\].*…1591.*\/api\/s\/\[redacted\]/);
+  });
+  test('the same webhook warning for two messages is one problem', () => {
+    const a = parseLine(
+      '2027-01-02 13:33:00.000 [warn] [-]: [WhatsAppAdapter] webhook message wamid.HBgMOTE3MzgzMDUwMTkyFQIAEhggQTUyQ0ZCNzE3NjE5RjA2Mzc4REFFQ0Y3ODEyMkZGQ0YA: type unsupported',
+    )!;
+    const b = parseLine(
+      '2027-01-01 18:05:00.000 [warn] [-]: [WhatsAppAdapter] webhook message wamid.HBgMOTE4NzA4MTk5MTEyFQIAEhggQUNBMkZEQThBQ0RFNUE4NDY5QkVGNjRDOEI4RDU0QUYA: type unsupported',
+    )!;
+    const c = parseLine(
+      '2027-01-01 18:05:00.000 [warn] [-]: [WhatsAppAdapter] webhook message wamid.HBgMOTE4NzA4MTk5MTEyFQIAEhggQUM4MTNBMjM2NTNBQzIzMzFBNkFGRjQxRjU5QTZGNzUA: type video',
+    )!;
+    assert.equal(problemKey(a), problemKey(b));
+    assert.notEqual(problemKey(a), problemKey(c));
   });
 });

@@ -77,6 +77,7 @@ export function problemKey(l: Pick<LogLine, 'level' | 'context' | 'message'>): s
     .replace(/"[^"]*"/g, '"…"')
     .replace(/\b[0-9a-f]{24}\b/g, '#')
     .replace(/\bocto-\w+-[\w-]{21}\b/g, '#')
+    .replace(/\bwamid\.[\w=+/-]+/g, 'wamid#')
     .replace(/\d+(\.\d+)?/g, '#')
     .slice(0, 160);
   return `${l.level}|${l.context ?? ''}|${m}`;
@@ -85,6 +86,11 @@ export function problemKey(l: Pick<LogLine, 'level' | 'context' | 'message'>): s
 /** Request noise, not a fault: a 4xx answer to an HTTP call (the reason is logged on its own line). */
 export function isNoise(l: Pick<LogLine, 'context' | 'message'>): boolean {
   return l.context === 'Http' && / - status: 4\d\d\b/.test(l.message);
+}
+
+/** What the admin pages show of a log line: phones cut to their last 4 digits, sign-in and share tokens hidden (lines written before they were hidden in the log). */
+export function cleanLine(s: string): string {
+  return maskPhones(s.replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '[redacted]').replace(/\/api\/s\/[A-Za-z0-9_-]{16,64}/g, '/api/s/[redacted]'));
 }
 
 /** Phone numbers down to their last 4 digits: a bug report may be pasted anywhere. */

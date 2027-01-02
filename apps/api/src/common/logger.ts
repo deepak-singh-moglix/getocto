@@ -146,6 +146,7 @@ export function safeUrl(url: string): string {
     url
       .replace(/^\/(d|k)\/[^/?#]+/, '/$1/[redacted]')
       .replace(/^\/api\/public\/khata\/[^/?#]+/, '/api/public/khata/[redacted]')
+      .replace(/^\/api\/s\/[^/?#]+/, '/api/s/[redacted]')
       // Any other signed token in a path segment (base64url payload "eyJ…" + "." + signature).
       .replace(/\/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '/[redacted]')
       .replace(/([?&](?:token|code|hub\.verify_token|access_token|password)=)[^&#]*/gi, '$1[redacted]')
