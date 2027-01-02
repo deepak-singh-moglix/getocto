@@ -287,7 +287,51 @@ export interface MessageTraceDto {
   error?: string | null;
   replies: number;
   steps: TraceStep[];
+  /** The message's request id in the server logs (messages since the Errors page went live). */
+  requestId?: string | null;
   createdAt: string;
+}
+
+/** Admin "Errors": one problem from the server's warning and error log, with its occurrences. */
+export interface ErrorGroup {
+  key: string;
+  level: 'error' | 'warn';
+  /** The part of the app that logged it ("Router", "GeminiEngine"). */
+  context: string | null;
+  /** The latest line of it, phone numbers shortened. */
+  message: string;
+  count: number;
+  firstAt: string;
+  lastAt: string;
+  /** The stack or extra lines of the latest one. */
+  more: string[];
+  /** Chat messages it happened on, newest first (only those with a trace). */
+  chats: ErrorChat[];
+  /** Other request ids it happened in (HTTP calls, scheduled jobs). */
+  otherRequests: number;
+}
+
+export interface ErrorChat {
+  messageLogId: string | null;
+  conv: string;
+  at: string;
+  text: string | null;
+  who: string | null;
+  company: string | null;
+}
+
+export interface ErrorReport {
+  days: number;
+  /** False when the server writes no log files (LOG_DIR off). */
+  logsOn: boolean;
+  groups: ErrorGroup[];
+  /** Lines read; capped, so a very noisy day shows its first part only. */
+  lines: number;
+}
+
+/** "Copy bug report": one chat message as plain text, ready to paste. */
+export interface BugReport {
+  text: string;
 }
 
 /**

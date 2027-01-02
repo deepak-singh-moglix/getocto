@@ -3,6 +3,7 @@ import { Bubble } from './bubble';
 import type { MessageTraceDto } from '@octo/shared';
 import { ChatMessage, Person, ROLE_LABEL } from './models';
 import { Store } from './store';
+import { copyText } from './ui/clipboard';
 import { initials } from './wa-format';
 
 @Component({
@@ -37,12 +38,37 @@ export class Chat {
 
   async openTrace(msg: ChatMessage) {
     this.traceView.set({ msg, loading: true });
+    this.reportText.set(null);
+    this.reportState.set('idle');
     try {
       const trace = await this.store.trace(msg.id);
       if (this.traceView()?.msg === msg) this.traceView.set({ msg, trace, loading: false });
     } catch {
       this.traceView.set({ msg, trace: null, loading: false });
     }
+  }
+
+  /** "Copy bug report" in the trace panel: idle, fetching, or copied. */
+  readonly reportState = signal<'idle' | 'busy' | 'done'>('idle');
+  /** A report the browser would not copy, shown to select by hand. */
+  readonly reportText = signal<string | null>(null);
+
+  async copyReport(msg: ChatMessage) {
+    this.reportState.set('busy');
+    this.reportText.set(null);
+    try {
+      const { text } = await this.store.bugReport(msg.id);
+      if (await copyText(text)) {
+        this.reportState.set('done');
+        setTimeout(() => this.reportState.set('idle'), 2500);
+        return;
+      }
+      this.reportText.set(text);
+    } catch (e: any) {
+      this.hint.set(e?.error?.message ?? 'Could not build the bug report');
+      setTimeout(() => this.hint.set(''), 4000);
+    }
+    this.reportState.set('idle');
   }
 
   /** 840 → "840 ms", 2300 → "2.3 s". */

@@ -24,6 +24,8 @@ const SECRET_ARGS: Record<string, number[] | 'all'> = {
 };
 /** Methods whose result is itself a secret (a signed token). */
 const SECRET_RESULTS = new Set(['AuthService.sign', 'AuthService.signLink']);
+/** Methods whose result is log text itself (the Errors page, a bug report): only its size is logged, or the log would copy itself. */
+const BULKY_RESULTS = new Set(['DiagnosticsService.errors', 'DiagnosticsService.bugReport', 'DiagnosticsController.errors', 'DiagnosticsController.bugReport']);
 /** Object keys whose value is a secret, wherever they appear in an argument or a result. */
 const SECRET_KEYS = /^(password|pass|token|accesstoken|access_token|secret|apikey|api_key|authorization|signature)$/i;
 /** Extra secret keys for one method (an OTP body's `code`, which elsewhere is a harmless error code). */
@@ -55,7 +57,8 @@ export function instrument(cls: Ctor, opts: InstrumentOptions = {}, name = cls.n
       if (!isPromise(out)) return out;
       return out.then(
         (r) => {
-          const result = SECRET_RESULTS.has(`${name}.${key}`) ? REDACTED : show(r);
+          const id = `${name}.${key}`;
+          const result = SECRET_RESULTS.has(id) ? REDACTED : BULKY_RESULTS.has(id) ? `[${JSON.stringify(r ?? null).length} chars]` : show(r);
           log.log(`method: ${name}.${key}: COMPLETED - args: (${shown()}) - result: ${result} - total_time: ${elapsedMs(t0)}ms`);
           return r;
         },

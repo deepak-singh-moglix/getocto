@@ -16,6 +16,11 @@ export class MessageTraceRepository extends BaseRepository<MessageTrace> {
     return this.one(this.model.findOne({ messageLogId }).sort({ createdAt: -1 }).lean());
   }
 
+  /** The traces of these log request ids. */
+  byRequestIds(ids: string[]) {
+    return this.many(this.model.find({ requestId: { $in: ids } }).lean());
+  }
+
   /** Newest first; one conversation when `conv` is given. */
   latest(conv: string | null, limit: number) {
     return this.many(

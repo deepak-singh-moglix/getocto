@@ -61,11 +61,14 @@ export class TraceServiceImpl implements TraceService {
 
   /** One chat message: its own request id, so its log lines can be read start to finish. */
   begin<T>(start: TraceStart, fn: () => Promise<T>): Promise<T> {
-    return withRequest(newRequestId('wa'), () => {
+    const rid = newRequestId('wa');
+    return withRequest(rid, () => {
       this.log.log(
         `turn: START - from: ${start.phone} - channel: ${start.channel} - type: ${start.kind}${start.text ? ` - text: ${logText(start.text)}` : ''}`,
       );
-      return this.als.run(draftOf(start), fn);
+      const live = draftOf(start);
+      live.doc.requestId = rid;
+      return this.als.run(live, fn);
     });
   }
 

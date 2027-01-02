@@ -31,6 +31,8 @@ export interface MessageTrace {
   error?: string | null;
   replies: number;
   steps: TraceStep[];
+  /** The request id its log lines carry (logger.ts). */
+  requestId?: string | null;
   createdAt: Date;
 }
 
@@ -58,6 +60,7 @@ export const MessageTraceSchema = new Schema<MessageTrace>(
     error: { type: String, default: null },
     replies: { type: Number, default: 0 },
     steps: { type: Schema.Types.Mixed, default: [] },
+    requestId: { type: String, default: null, index: true },
   },
   { timestamps: { createdAt: true, updatedAt: false }, collection: 'message_traces', minimize: false },
 );

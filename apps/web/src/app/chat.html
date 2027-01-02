@@ -82,7 +82,19 @@
         <div class="sheet-head">
           <button aria-label="Close" (click)="traceView.set(null)">✕</button>
           <b>⏱ Message trace</b>
+          <button
+            class="copy-report"
+            (click)="copyReport(tv.msg)"
+            [disabled]="reportState() === 'busy'"
+            title="The message, OCTO's replies, this trace, the chat before it and the server log lines, as text to paste"
+          >
+            {{ reportState() === 'done' ? 'Copied ✓' : reportState() === 'busy' ? 'Copying…' : '📋 Copy bug report' }}
+          </button>
         </div>
+        @if (reportText(); as text) {
+          <p class="trace-note">The browser would not copy it. Select all the text below and copy it.</p>
+          <textarea class="report-text" readonly [value]="text"></textarea>
+        }
         @if (tv.loading) {
           <p class="trace-note">Loading…</p>
         } @else if (tv.trace; as t) {

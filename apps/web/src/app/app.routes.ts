@@ -46,6 +46,7 @@ export const routes: Routes = [
       { path: 'customers/:id', loadComponent: () => import('./pages/admin/customer').then((m) => m.CustomerPage), title: 'Customer · OCTO Admin' },
       { path: 'billing', loadComponent: () => import('./pages/admin/billing').then((m) => m.BillingPage), title: 'Billing · OCTO Admin' },
       { path: 'people', loadComponent: () => import('./pages/admin/people').then((m) => m.PeoplePage), title: 'People & sites · OCTO Admin' },
+      { path: 'errors', loadComponent: () => import('./pages/admin/errors').then((m) => m.ErrorsPage), title: 'Errors · OCTO Admin' },
       { path: 'failed-sends', loadComponent: () => import('./pages/admin/failed-sends').then((m) => m.FailedSendsPage), title: 'Delivery · OCTO Admin' },
       { path: 'ai-usage', loadComponent: () => import('./pages/admin/ai-usage').then((m) => m.AiUsagePage), title: 'AI usage · OCTO Admin' },
       { path: 'operations', loadComponent: () => import('./pages/admin/operations').then((m) => m.OperationsPage), title: 'Tools · OCTO Admin' },

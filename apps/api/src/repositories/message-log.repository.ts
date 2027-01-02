@@ -51,6 +51,32 @@ export class MessageLogRepository extends BaseRepository<MessageLog> {
     return this.one(this.model.findOneAndUpdate({ direction: 'out', externalId, status: { $in: before } }, { $set: { status } }, opts).lean());
   }
 
+  /** One message by id (admin bug report). */
+  byIdAnyCompany(id: string) {
+    return this.one(this.model.findById(id).lean());
+  }
+
+  /** A conversation's messages around a time: `before` up to it and `after` from it, oldest first. */
+  async around(conv: string, at: Date, before: number, after: number) {
+    const [older, newer] = await Promise.all([
+      this.many(
+        this.model
+          .find({ phone: conv, createdAt: { $lt: at } })
+          .sort({ createdAt: -1, _id: -1 })
+          .limit(before)
+          .lean(),
+      ),
+      this.many(
+        this.model
+          .find({ phone: conv, createdAt: { $gte: at } })
+          .sort({ createdAt: 1, _id: 1 })
+          .limit(after)
+          .lean(),
+      ),
+    ]);
+    return [...older.reverse(), ...newer];
+  }
+
   /** A conversation's latest messages, newest first. */
   history(conv: string, limit: number) {
     return this.many(this.model.find({ phone: conv }).sort({ createdAt: -1, _id: -1 }).limit(limit).lean());

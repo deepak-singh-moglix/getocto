@@ -38,6 +38,7 @@ export class AdminConsole implements OnInit, OnDestroy {
         { path: 'billing', label: 'Billing', icon: 'card' },
         { path: 'ai-usage', label: 'AI usage', icon: 'cpu' },
         { path: 'failed-sends', label: 'Delivery', icon: 'alert' },
+        { path: 'errors', label: 'Errors', icon: 'bug' },
       ],
     },
     {
@@ -60,7 +61,7 @@ export class AdminConsole implements OnInit, OnDestroy {
       ],
     },
   ];
-  private static readonly BUSINESS = new Set(['home', 'leads', 'customers', 'ai-usage', 'failed-sends', 'erase']);
+  private static readonly BUSINESS = new Set(['home', 'leads', 'customers', 'ai-usage', 'failed-sends', 'errors', 'erase']);
 
   private readonly url = toSignal(
     this.router.events.pipe(

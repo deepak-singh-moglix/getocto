@@ -355,3 +355,28 @@
   font-size: 13px;
   color: var(--muted, #64748b);
 }
+.sheet-head .copy-report {
+  margin-left: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}
+.report-text {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 32px);
+  height: 240px;
+  margin: 0 16px 12px;
+  font-family: ui-monospace, monospace;
+  font-size: 11.5px;
+}

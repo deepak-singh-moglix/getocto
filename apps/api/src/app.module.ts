@@ -97,6 +97,9 @@ import { LeadsController } from './leads/leads.controller';
 import { LeadsService } from './leads/leads.service';
 import { LeadsServiceImpl } from './leads/leads.service.impl';
 import { PlatformController } from './platform/platform.controller';
+import { DiagnosticsController } from './platform/diagnostics.controller';
+import { DiagnosticsService } from './platform/diagnostics.service';
+import { DiagnosticsServiceImpl } from './platform/diagnostics.service.impl';
 import { ErasureController } from './platform/erasure.controller';
 import { ErasureService } from './platform/erasure.service';
 import { ErasureServiceImpl } from './platform/erasure.service.impl';
@@ -161,6 +164,7 @@ const SERVICES = [
   { provide: DevService, useClass: DevServiceImpl },
   { provide: PublicService, useClass: PublicServiceImpl },
   { provide: PlatformService, useClass: PlatformServiceImpl },
+  { provide: DiagnosticsService, useClass: DiagnosticsServiceImpl },
   { provide: ErasureService, useClass: ErasureServiceImpl },
   { provide: PortalService, useClass: PortalServiceImpl },
   { provide: PortalReportService, useClass: PortalReportServiceImpl },
@@ -211,6 +215,7 @@ instrumentProviders(
     AuthServiceImpl,
     DashboardServiceImpl,
     PlatformServiceImpl,
+    DiagnosticsServiceImpl,
     ErasureServiceImpl,
     PortalServiceImpl,
     PortalReportServiceImpl,
@@ -230,6 +235,7 @@ const CONTROLLERS = [
   DashboardController,
   LeadsController,
   PlatformController,
+  DiagnosticsController,
   ErasureController,
   BillingController,
   BillingAdminController,
